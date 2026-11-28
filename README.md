@@ -129,17 +129,29 @@
 
 #### Supported Devices
 
-| Device                       | Read                | Control             |
-| ---------------------------- | ------------------- | ------------------- |
-| EcoFlow PowerOcean Plus      | ✅ Confirmed        | ✅ Confirmed        |
-| EcoFlow PowerOcean 3-phase   | ✅ Confirmed        | ✅ Confirmed        |
-| EcoFlow PowerOcean 1-phase   | ✅ Confirmed        | ✅ Confirmed        |
-| EcoFlow PowerOcean DC Fit    | ❓ Untested         | ❓ Untested         |
-| EcoFlow Ocean 2 3-phase      | ⚠️ Partial[^ocean2] | ✅ Confirmed        |
-| EcoFlow Ocean 2 1-phase      | ⚠️ Partial[^ocean2] | ✅ Confirmed        |
-| EcoFlow Ocean 2 Plus 1-phase | ⚠️ Partial[^ocean2] | ⚠️ Partial[^ocean2] |
+| Device                       | Read         | Control      |
+| ---------------------------- | ------------ | ------------ |
+| EcoFlow PowerOcean Plus      | ✅ Confirmed | ✅ Confirmed |
+| EcoFlow PowerOcean 3-phase   | ✅ Confirmed | ✅ Confirmed |
+| EcoFlow PowerOcean 1-phase   | ✅ Confirmed | ✅ Confirmed |
+| EcoFlow PowerOcean DC Fit    | ❓ Untested  | ❓ Untested  |
+| EcoFlow Ocean 2 3-phase      | ⚠️ Partial   | ✅ Confirmed |
+| EcoFlow Ocean 2 1-phase      | ⚠️ Partial   | ✅ Confirmed |
+| EcoFlow Ocean 2 Plus 1-phase | ⚠️ Partial   | ⚠️ Partial   |
 
-[^ocean2]: Some Ocean 2 users report a wrong battery count and battery values ([#139](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/139), [#251](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/251)), grid energy stuck at 0 ([#218](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/218), [#251](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/251)) and grid power not matching the app ([#254](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/254)). On the Ocean 2 Plus, charging over Modbus stops at about 3.4 kW and the battery reserve is ignored ([#144](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/144)). The inverter reports these values itself, so it seems to be EcoFlow's Modbus support for the Ocean 2 that is incomplete, not the integration. For grid energy, switch on **Calculation of grid energy** in the settings.
+<details>
+<summary>⚠️ Ocean 2: known gaps</summary>
+
+Some Ocean 2 users report:
+
+- The battery count and per-battery values are wrong ([#139](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/139), [#251](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/251)).
+- Grid import and export energy stay at 0 ([#218](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/218), [#251](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/251)).
+- Grid power doesn't match the EcoFlow app ([#254](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/254)).
+- On the Ocean 2 Plus, charging over Modbus stops at about 3.4 kW and the battery reserve is ignored ([#144](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/144)).
+
+These values come from the inverter itself, so EcoFlow's Modbus support for the Ocean 2 looks incomplete. For grid energy, switch on **Calculation of grid energy** in the settings.
+
+</details>
 
 Running an untested model? The **Run register scan** action reads your inverter against the register map this integration expects, without writing anything, and puts the report in the diagnostics download. Attaching it to an issue is what makes a device supportable, see [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/README.md#register-scan). [scripts/register_scan.py](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/scripts/register_scan.py) does the same from a computer, see [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/CONTRIBUTING.md#register-scan).
 
