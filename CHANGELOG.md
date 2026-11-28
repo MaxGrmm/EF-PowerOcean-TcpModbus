@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The README marks the Ocean 2 models as partially supported, with the known gaps and their issues, as EcoFlow's Modbus support for this series looks incomplete.
+
 ## [2.11.0] - 2026-11-26
 
 ### Added
