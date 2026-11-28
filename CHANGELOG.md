@@ -8,6 +8,10 @@
 - Fault codes 80 (PV3 hardware overcurrent) and 583 (Energy storage module knob OFF) are named, from the EcoFlow portal.
 - Fault code 256 is named Battery temperature too low, after what the EcoFlow portal calls it (Batterie-Untertemperatur). A PowerOcean Three Phase reports it once per battery pack while it heats the batteries.
 
+### Changed
+
+- The README marks the Ocean 2 models as partially supported, with the known gaps and their issues, as EcoFlow's Modbus support for this series looks incomplete.
+
 ## [2.11.0] - 2026-11-26
 
 ### Added
