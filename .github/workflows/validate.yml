@@ -139,7 +139,8 @@ jobs:
       - name: Check the harness loads against the beta
         id: harness
         run: |
-          if python -c "import pytest_homeassistant_custom_component.plugins" 2> "$RUNNER_TEMP/harness.txt"; then
+          # Import Home Assistant first, as pytest does (see pyproject.toml).
+          if python -c "import homeassistant, pytest_homeassistant_custom_component.plugins" 2> "$RUNNER_TEMP/harness.txt"; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Harness incompatible with this beta: $(tail -1 "$RUNNER_TEMP/harness.txt")"
