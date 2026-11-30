@@ -77,6 +77,10 @@ strict_equality = false
 disable_error_code = ["method-assign"]
 
 [tool.pytest.ini_options]
+# Load Home Assistant before the plugins: from 2026.12 its package __init__
+# aliases httpx to httpx2, which fails once a plugin such as respx has
+# imported httpx.
+addopts = "-p homeassistant"
 pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
