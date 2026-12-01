@@ -11,7 +11,6 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_platform
 from homeassistant.util.yaml import load_yaml_dict
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import InverterModel
@@ -20,6 +19,7 @@ from custom_components.ef_powerocean_tcpmodbus.switch import (
     MODBUS_CONTROL_SWITCH,
 )
 from tests.fake_inverter import HOST, FakeInverter
+from tests.harness import MockConfigEntry
 from tests.test_startup import _enable_every_entity, _fill_registers
 
 INTEGRATION = Path(const.__file__).parent

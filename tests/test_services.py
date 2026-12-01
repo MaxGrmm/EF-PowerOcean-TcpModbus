@@ -13,11 +13,11 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import services
 from custom_components.ef_powerocean_tcpmodbus.const import DOMAIN
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import ControlFeature
+from tests.harness import MockConfigEntry
 
 
 @pytest.fixture

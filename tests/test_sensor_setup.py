@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import cast
 
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, sensor
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
@@ -14,6 +13,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
     InverterModel,
     ReserveSource,
 )
+from tests.harness import MockConfigEntry
 
 
 async def effective_reserve(hass, reserve_in_force):

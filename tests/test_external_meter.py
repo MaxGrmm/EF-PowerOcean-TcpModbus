@@ -13,7 +13,6 @@ from typing import cast
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, sensor
 from custom_components.ef_powerocean_tcpmodbus.coordinator import (
@@ -21,6 +20,7 @@ from custom_components.ef_powerocean_tcpmodbus.coordinator import (
     EcoflowCoordinator,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
+from tests.harness import MockConfigEntry
 
 INTEGRATION = er.RegistryEntryDisabler.INTEGRATION
 USER = er.RegistryEntryDisabler.USER

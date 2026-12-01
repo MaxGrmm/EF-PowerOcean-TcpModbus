@@ -11,6 +11,7 @@
 ### Changed
 
 - The README marks the Ocean 2 models as partially supported, with the known gaps and their issues, as EcoFlow's Modbus support for this series looks incomplete.
+- Tests run on Home Assistant's own [pytest-homeassistant](https://pypi.org/project/pytest-homeassistant/) from 2026.11 on, as pytest-homeassistant-custom-component stopped at 2026.10. Home Assistant 2025.12.0 is still tested with the latter.
 
 ## [2.11.0] - 2026-11-26
 

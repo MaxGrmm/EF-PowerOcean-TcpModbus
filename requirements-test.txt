@@ -1,3 +1,4 @@
-pytest-homeassistant-custom-component==0.13.375
+pytest-homeassistant==2026.11.3
+pytest-cov==7.1.0
 pymodbus>=3.16.2,<4
 modbus-connection[tmodbus]==4.12.8

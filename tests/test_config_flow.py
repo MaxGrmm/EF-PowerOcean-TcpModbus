@@ -15,7 +15,6 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pymodbus.exceptions import ModbusException
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import config_flow, const
 from custom_components.ef_powerocean_tcpmodbus.health import watchdog
@@ -26,6 +25,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import RegisterType
 from tests.fake_inverter import HOST, FakeInverter
+from tests.harness import MockConfigEntry
 
 SERIAL = "HJ31ZAS2TEST0001"
 

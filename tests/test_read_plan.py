@@ -15,7 +15,6 @@ import pytest
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityDescription
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions
 from custom_components.ef_powerocean_tcpmodbus.control import ControlInputs
@@ -33,6 +32,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.telemetry import TelemetryData
+from tests.harness import MockConfigEntry
 
 REGISTERS = frozenset(register_map.REGISTERS_BY_KEY)
 # Grid Power is integrated into grid energy, so it is read whatever is shown, and

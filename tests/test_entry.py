@@ -19,10 +19,6 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_capture_events,
-)
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, logbook
 from custom_components.ef_powerocean_tcpmodbus.diagnostics import (
@@ -38,6 +34,10 @@ from custom_components.ef_powerocean_tcpmodbus.services import (
     SERVICE_SET_BATTERY_COMMAND,
 )
 from tests.fake_inverter import HOST, FakeInverter
+from tests.harness import (
+    MockConfigEntry,
+    async_capture_events,
+)
 
 SERIAL = "HJ31ZAS2TEST0001"
 

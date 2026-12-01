@@ -27,10 +27,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_capture_events,
-)
 
 from custom_components.ef_powerocean_tcpmodbus import PLATFORMS, const, definitions
 from custom_components.ef_powerocean_tcpmodbus import coordinator as coordinator_module
@@ -49,6 +45,10 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import InverterModel
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import RegisterType
 from tests.fake_inverter import HOST, FakeInverter
+from tests.harness import (
+    MockConfigEntry,
+    async_capture_events,
+)
 
 
 async def test_uses_the_shared_connection_where_home_assistant_has_one(

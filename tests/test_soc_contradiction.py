@@ -10,7 +10,6 @@ import pytest
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, diagnostics
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
@@ -18,6 +17,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
 from tests.fake_inverter import HOST, FakeInverter
+from tests.harness import MockConfigEntry
 from tests.test_startup import _fill_registers
 
 SYSTEM_SOC = register_map.REGISTERS_BY_KEY["battery_soc"].address
