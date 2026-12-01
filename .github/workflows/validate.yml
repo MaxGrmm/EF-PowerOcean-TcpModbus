@@ -68,14 +68,16 @@ jobs:
           - ha: tested
             python: "3.14"
             requirement: "-r requirements-test.txt"
-          # The oldest release hacs.json allows; below this, our tests fail
+          # The oldest release hacs.json allows; below this, our tests fail.
+          # Home Assistant publishes pytest-homeassistant from 2026.11 on, so
+          # older releases use the community harness, which stopped at 2026.10.
           - ha: "2025.12.0"
             python: "3.13"
             requirement: "pytest-homeassistant-custom-component==0.13.298 'pycares<5'"
           # Newest Home Assistant, unpinned; an early warning for coming releases
           - ha: latest
             python: "3.14"
-            requirement: "pytest-homeassistant-custom-component"
+            requirement: "pytest-homeassistant"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -101,8 +103,8 @@ jobs:
             --cov-report=term-missing --cov-report=json
           python .github/scripts/check_coverage.py coverage.json
 
-  # Newest Home Assistant beta, forced over the harness, about a week before each
-  # release; the same as latest when no beta is out. Scheduled and manual runs only.
+  # Newest Home Assistant beta, about a week before each release; the same as
+  # latest when no beta is out. Scheduled and manual runs only.
   unit-tests-beta:
     name: Unit tests (Home Assistant beta)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -112,42 +114,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      # Home Assistant publishes its harness with each release, beta included,
+      # pinned to that release.
       - name: Install the newest Home Assistant beta
         run: |
-          python -m pip install pytest-homeassistant-custom-component uv
-          echo "Home Assistant $(python .github/scripts/ha_newest_version.py)"
-          python .github/scripts/ha_newest_version.py --overrides > "$RUNNER_TEMP/overrides.txt"
-          # Keep the newest harness: fail on a clash rather than backtrack to an
-          # ancient one that drags pytest back to 6.
-          HARNESS=$(python -m pip show pytest-homeassistant-custom-component | sed -n 's/^Version: //p')
-          uv pip install --python "$(which python)" --prerelease=allow \
-            --override "$RUNNER_TEMP/overrides.txt" \
-            "pytest-homeassistant-custom-component==$HARNESS"
+          python -m pip install packaging
+          VERSION=$(python .github/scripts/ha_newest_version.py)
+          echo "Home Assistant $VERSION"
+          python -m pip install "pytest-homeassistant==$VERSION"
       - name: Install our requirements the way Home Assistant does
         run: |
           python .github/scripts/ha_requirements.py
           python -m pip install $(python .github/scripts/ha_requirements.py) \
             --constraint "$(python .github/scripts/ha_requirements.py --constraints)"
-          # The harness pins an older Home Assistant than the beta we forced; that
-          # mismatch is the point. Fail on any other incompatibility.
-          PROBLEMS=$(python -m pip check | grep -v \
-            -e "^pytest-homeassistant-custom-component " \
-            -e "^No broken requirements found" || true)
-          if [ -n "$PROBLEMS" ]; then echo "$PROBLEMS"; exit 1; fi
-      # A harness built for an older release may not even load against the beta;
-      # warn about that rather than fail, since our code is not involved.
-      - name: Check the harness loads against the beta
-        id: harness
-        run: |
-          # Import Home Assistant first, as pytest does (see pyproject.toml).
-          if python -c "import homeassistant, pytest_homeassistant_custom_component.plugins" 2> "$RUNNER_TEMP/harness.txt"; then
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Harness incompatible with this beta: $(tail -1 "$RUNNER_TEMP/harness.txt")"
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          fi
+          python -m pip check
       - name: Run unit tests
-        if: steps.harness.outputs.ok == 'true'
         run: python -m pytest
 
   validate-hacs:
