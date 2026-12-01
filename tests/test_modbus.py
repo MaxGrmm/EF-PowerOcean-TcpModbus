@@ -15,7 +15,6 @@ from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from pymodbus.exceptions import ConnectionException, ModbusException, ModbusIOException
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus import coordinator as coordinator_module
@@ -24,6 +23,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
+from tests.harness import MockConfigEntry
 
 SHARED = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 9)
 

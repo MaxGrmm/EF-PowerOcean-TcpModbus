@@ -59,7 +59,7 @@ module = ["voluptuous", "voluptuous.*"]
 follow_imports = "skip"
 
 [[tool.mypy.overrides]]
-module = ["pytest_homeassistant_custom_component.*"]
+module = ["pytest_homeassistant.*", "pytest_homeassistant_custom_component.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

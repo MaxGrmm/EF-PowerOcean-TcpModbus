@@ -7,10 +7,10 @@ from typing import cast
 
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, number
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import InverterModel
+from tests.harness import MockConfigEntry
 
 
 def fake_coordinator(*, native: bool) -> SimpleNamespace:

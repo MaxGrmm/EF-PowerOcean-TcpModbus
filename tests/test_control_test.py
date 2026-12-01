@@ -22,7 +22,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry
 from homeassistant.util import dt
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions
 from custom_components.ef_powerocean_tcpmodbus import control as control_module
@@ -49,6 +48,7 @@ from custom_components.ef_powerocean_tcpmodbus.tools.control_test import (
     ControlTestState,
     Timing,
 )
+from tests.harness import MockConfigEntry
 
 SETPOINTS = {
     key: register_map.REGISTERS_BY_KEY[key]

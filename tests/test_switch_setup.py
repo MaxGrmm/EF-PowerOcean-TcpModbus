@@ -7,9 +7,9 @@ from typing import cast
 
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, switch
+from tests.harness import MockConfigEntry
 
 RESERVE_CHARGE_ID = f"entry_{switch.RESERVE_CHARGE_SWITCH.key}"
 

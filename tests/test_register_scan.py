@@ -10,7 +10,6 @@ import pytest
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
@@ -24,6 +23,7 @@ from custom_components.ef_powerocean_tcpmodbus.tools.register_scan import (
     RegisterScan,
     RegisterScanState,
 )
+from tests.harness import MockConfigEntry
 
 SERIAL = "HJ31ZDH4ZF6Q0123"
 CANDIDATES = {register.key: register for register in register_map.CANDIDATE_REGISTERS}

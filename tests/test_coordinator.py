@@ -20,7 +20,6 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 from pymodbus.exceptions import ModbusException
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, models
 from custom_components.ef_powerocean_tcpmodbus import coordinator as coordinator_module
@@ -44,6 +43,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.grid_energy import (
     GridEnergyIntegrator,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.telemetry import TelemetryData
+from tests.harness import MockConfigEntry
 
 
 def _set_verified(coordinator: Any, verified: bool) -> None:
