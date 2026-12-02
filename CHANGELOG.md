@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [2.12.0] - 2026-12-02
+
 ### Added
 
 - A **Battery Heating** binary sensor, and Battery heating as an Operating Mode, for the operating state 7 that a PowerOcean Three Phase reports while it heats its batteries. It is not in EcoFlow's protocol, so the Operating Mode showed Unknown meanwhile.
