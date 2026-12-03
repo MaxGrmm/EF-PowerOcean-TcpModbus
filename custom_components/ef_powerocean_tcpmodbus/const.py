@@ -71,5 +71,7 @@ OPTIONAL_STALLS_TO_DROP: Final = 3
 RETIRED_MIN_SOC_NUMBER_KEY: Final = "min_soc_limit_control"
 # Options: native or emulated Battery Reserve, prefilled with the model's.
 CONF_BATTERY_RESERVE: Final = "battery_reserve"
+# Options: native or emulated Battery Hold, emulated unless chosen.
+CONF_BATTERY_HOLD: Final = "battery_hold"
 # How many failed reading checks keep a snapshot of the readings for diagnostics.
 READING_CHECK_SNAPSHOTS: Final = 5

@@ -237,6 +237,39 @@ async def test_a_command_that_runs_out_returns_to_automatic_and_says_why(
     )
 
 
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize(
+    ("hold", "expected"),
+    (
+        # Emulated by default: the +1 W setpoint on the battery method.
+        (None, (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0030])),
+        ("native", (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0300])),
+    ),
+)
+async def test_hold_battery_follows_the_battery_hold_option(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    inverter: FakeInverter,
+    hold: str | None,
+    expected: tuple[int, list[int]],
+) -> None:
+    options: dict[str, Any] = {const.CONF_MODBUS_CONTROL: True}
+    if hold is not None:
+        options[const.CONF_BATTERY_HOLD] = hold
+    entry = await set_up(**options)
+    device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+    inverter.writes.clear()
+
+    await hass.services.async_call(
+        const.DOMAIN,
+        SERVICE_SET_BATTERY_COMMAND,
+        {"device_id": device.id, "mode": "hold_battery"},
+        blocking=True,
+    )
+
+    assert expected in inverter.writes
+
+
 def _describe(hass: HomeAssistant, event: Event) -> dict[str, Any]:
     """Return the logbook entry the integration writes for *event*."""
     describers: dict[str, Any] = {}

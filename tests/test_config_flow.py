@@ -162,6 +162,18 @@ async def test_options_leave_the_connection_alone(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations", "device_settings")
+async def test_battery_hold_is_emulated_until_chosen(hass: HomeAssistant) -> None:
+    entry = _configured_entry(hass)
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    field = next(key for key in _fields(form) if key == const.CONF_BATTERY_HOLD)
+    await hass.config_entries.options.async_configure(form["flow_id"], {})
+
+    assert field.default() == "emulated"
+    assert entry.options[const.CONF_BATTERY_HOLD] == "emulated"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations", "device_settings")
 async def test_changing_the_settings_keeps_the_energy_corrections(
     hass: HomeAssistant,
 ) -> None:
