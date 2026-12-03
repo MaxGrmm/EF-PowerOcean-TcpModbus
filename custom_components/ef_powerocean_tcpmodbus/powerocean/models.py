@@ -110,6 +110,11 @@ class ModelTraits:
     # Whether the Battery Reserve is native. Only once --reserve-probe has shown the
     # inverter acting on a written reserve; the PowerOcean Plus does not (issue #144).
     battery_reserve: ReserveSupport = ReserveSupport.EMULATED
+    # Whether Hold battery and the guards block the battery with the battery power
+    # switch (BatterySwitch) rather than a battery setpoint. EcoFlow lists it for
+    # the whole family; not yet measured on any model, so a beta's control tests
+    # decide where it stays on (scripts/control_feature_scan.py --switch-probe).
+    battery_switch: bool = True
     # Raised when a fix changes how energy counters are read, which resets using the
     # inverters own energy state.
     energy_state_revision: int = 0
@@ -314,6 +319,20 @@ _GRID_FEED_MODE_VALUES: Final[Mapping[GridFeedMode, int]] = {
 
 # What a status sensor shows for a value with no known meaning.
 UNKNOWN_STATE: Final = "unknown"
+
+
+class BatterySwitch(IntEnum):
+    """Which ways the battery may move, bits 8-9 of the System Control Command (40534).
+
+    EcoFlow's Local API page names the bits a battery power switch and spells out
+    the values for 40632, its Australian twin. Unlike a battery setpoint, which the
+    inverter regulates towards in its own loop, a switch is a hard limit.
+    """
+
+    ALLOW = 0
+    NO_CHARGE = 1
+    NO_DISCHARGE = 2
+    HOLD = 3
 
 
 class ControlMode(StrEnum):
