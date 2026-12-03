@@ -8,12 +8,27 @@ Control and choosing a Battery Mode are described in the
 
 ## Contents
 
+- [Hold battery](#hold-battery)
 - [Guards](#guards)
 - [Control Status](#control-status)
 - [Commanding the battery from automations](#commanding-the-battery-from-automations)
 - [Testing the controls after a firmware update](#testing-the-controls-after-a-firmware-update)
 
 <!-- tocstop -->
+
+## Hold battery
+
+How the battery is held is the **Battery Hold** integration option:
+
+- **Emulated** (default): a +1 W battery setpoint. The inverter corrects towards it in
+  its own loop, so the battery swings a few hundred watts with each load step.
+- **Native**: the inverter's **battery power switch** blocks the battery, so it stays at
+  0 W and load steps go to the grid. A guard that holds the battery uses it too. The
+  switch is released whenever the integration gives up control, and one left by a
+  crash is released at the next start. Not yet confirmed on every model: the **battery
+  hold switch** line of the
+  [control test](#testing-the-controls-after-a-firmware-update) shows whether yours
+  follows it.
 
 ## Guards
 
@@ -78,9 +93,10 @@ takes over again when the power flow turns. Single-phase models hand back immedi
 Loads that cycle on and off, like an oven, make it wait longer each time.
 
 The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. While held, it drifts a few hundred watts as clouds pass, because EcoFlow
-doesn't expose a hard power limit over Modbus. See
-[Battery power limits](ecoflow-modbus-protocol-implementation.md#battery-power-limits).
+it is caught. Where a guard holds the battery, a native
+[Battery Hold](#hold-battery) keeps it at 0 W; otherwise it drifts a few hundred watts
+as clouds pass. See
+[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
 
 </details>
 
@@ -204,7 +220,8 @@ Run one controller at a time; the action doesn't arbitrate between them.
 ## Testing the controls after a firmware update
 
 EcoFlow firmware updates can change which control methods the inverter follows. The
-**Run control test** action checks each method in both directions and writes a report
+**Run control test** action checks each method in both directions and the battery
+power switch, and writes a report
 you can attach to an issue, so a change in behaviour shows up before it surprises an
 automation.
 
