@@ -7,6 +7,7 @@ The tests without the switch, in test_control.py and the behaviour tests, keep t
 from __future__ import annotations
 
 import asyncio
+from typing import Final, TypedDict
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
@@ -91,20 +92,16 @@ def test_hold_releases_the_setpoint_a_mode_before_it_left(
     ]
 
 
-def test_a_full_battery_is_held_against_the_house_but_not_against_the_sun(
+def test_a_full_battery_is_only_kept_from_discharging(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """As with the setpoint: a full battery held against a surplus only curtails."""
+    """Rather than stepping aside to Automatic, which a draw would then follow."""
     write = hold(
-        switched, monkeypatch, battery_soc=100.0, solar_power=100.0, house_power=900.0
+        switched, monkeypatch, battery_soc=100.0, solar_power=5000.0, house_power=500.0
     )
-    assert control_words(write) == [0x0000, 0x0300]
 
-    advance(switched, monkeypatch, 61)
-    poll(switched, {"battery_soc": 100.0, "solar_power": 5000.0, "house_power": 500.0})
-
-    assert control_words(write)[-1] == 0x0000
-    assert switched.status is Status.HOLD_NOT_NEEDED
+    assert control_words(write) == [0x0000, 0x0200]
+    assert switched.status is not Status.HOLD_NOT_NEEDED
 
 
 def test_battery_saver_keeps_the_switch_and_the_switch_keeps_battery_saver(
@@ -145,6 +142,31 @@ def test_leaving_hold_for_another_mode_releases_the_switch(
         (WORD, words(0x0030)),
     ]
     assert switched.battery_switch is Switch.ALLOW
+
+
+def test_one_switch_never_follows_another_directly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A PowerOcean Plus kept blocking charging when switch 2 replaced switch 1."""
+    sim = SwitchSimulation(monkeypatch, soc=100.0, charge_limit=100.0)
+    select(sim, Feature.HOLD_BATTERY)
+    sim.run(polls=2, solar=0.0, house=800.0)
+    words: list[int] = []
+    write = sim.inverter.async_write
+
+    async def record(address: int, values: list[int], *, what: str = "") -> None:
+        if address == WORD:
+            words.append((values[0] << 16) | values[1])
+        await write(address, values, what=what)
+
+    monkeypatch.setattr(sim.inverter, "async_write", record)
+    # Past the dwell between two commands each time.
+    sim.inverter.soc = 50.0
+    sim.run(polls=14, solar=0.0, house=800.0)
+    sim.inverter.soc = 100.0
+    sim.run(polls=14, solar=0.0, house=800.0)
+
+    assert words == [0x0000, 0x0300, 0x0000, 0x0200]
 
 
 def test_an_expired_hold_releases_the_switch(
@@ -261,3 +283,128 @@ def test_a_release_that_fails_is_tried_again_at_the_next_poll(
 
     assert control_words(write) == [0x0000, 0x0300, 0x0000, 0x0000]
     assert not switched._release_pending
+
+
+# The guards with the switch: in the inverter's own self-consumption, a guard at its
+# limit only blocks one way, with no setpoint to track and nothing to hand back.
+
+
+class _Guard(TypedDict, total=False):
+    soc: float
+    charge_limit: float
+    reserve: float
+
+
+CHARGE_LIMIT: Final[_Guard] = {"soc": 80.0, "charge_limit": 80.0}
+RESERVE: Final[_Guard] = {"soc": 20.0, "reserve": 20.0}
+# Surplus, then a draw, then a surplus again: each guard has a way to block and a
+# way to let through.
+SOLAR: Final = [3000.0] * 12 + [0.0] * 12 + [3000.0] * 12
+HOUSE: Final = 800.0
+
+
+@pytest.mark.parametrize(
+    ("guard", "blocked", "word"),
+    (
+        (CHARGE_LIMIT, lambda watts: watts > 0, 0x0100),
+        (RESERVE, lambda watts: watts < 0, 0x0200),
+    ),
+    ids=("charge limit", "reserve"),
+)
+def test_a_guard_in_automatic_blocks_one_way_and_lets_the_other_through(
+    monkeypatch: pytest.MonkeyPatch, guard, blocked, word
+) -> None:
+    sim = SwitchSimulation(monkeypatch, **guard)
+
+    run = sim.run(polls=36, solar=SOLAR, house=HOUSE)
+
+    assert not any(blocked(watts) for watts in run.battery)
+    # The way it allows from the first poll, rather than after a hand-back.
+    assert sum(watts != 0 for watts in run.battery) >= 12
+    assert sim.inverter.setpoint_writes == 0
+    assert sim.inverter.switch << 8 == word
+    assert sim.inverter.method == 0
+
+
+@pytest.mark.parametrize("guard", (CHARGE_LIMIT, RESERVE), ids=("charge", "reserve"))
+@pytest.mark.parametrize("mode", Feature)
+def test_a_switched_guard_never_lets_the_battery_move_the_way_it_forbids(
+    monkeypatch: pytest.MonkeyPatch, mode: Feature, guard
+) -> None:
+    """The counterpart of the behaviour test without the switch, with no poll of
+    leeway: the switch stops the battery in the inverter itself."""
+    charging = "charge_limit" in guard
+    sim = SwitchSimulation(monkeypatch, export_cap=6000.0, **guard)
+    select(sim, mode)
+
+    run = sim.run(polls=36, solar=SOLAR, house=HOUSE)
+
+    for soc, watts in zip(run.soc, run.battery, strict=True):
+        if charging and soc >= guard["charge_limit"]:
+            assert watts <= 0, mode
+        if not charging and soc <= guard["reserve"]:
+            assert watts >= 0, mode
+
+
+def test_a_mode_under_a_guard_carries_its_switch_in_the_word(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A word without the switch may clear it, so a new method rewrites it too."""
+    sim = SwitchSimulation(monkeypatch, **CHARGE_LIMIT)
+    sim.run(polls=3, solar=3000.0, house=800.0)
+
+    select(sim, Feature.DISCHARGE_BATTERY)
+    sim.run(polls=3, solar=3000.0, house=800.0)
+
+    assert sim.inverter.method == device_models.ControlMode.BATTERY_LIMITS.command_value
+    assert sim.inverter.switch == Switch.NO_CHARGE
+    assert sim.control.status is not Status.NOT_ACCEPTED
+
+
+def test_a_guard_turned_off_releases_its_switch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sim = SwitchSimulation(monkeypatch, **CHARGE_LIMIT)
+    sim.run(polls=3, solar=3000.0, house=800.0)
+    assert sim.inverter.switch == Switch.NO_CHARGE
+
+    asyncio.run(sim.control.async_set_charge_limit_soc(100.0))
+    run = sim.run(polls=3, solar=3000.0, house=800.0)
+
+    assert sim.inverter.switch == Switch.ALLOW
+    assert run.battery[-1] > 0
+
+
+def test_giving_up_control_under_a_command_releases_on_the_default_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lifting a block under a running setpoint overshot it on a PowerOcean Plus."""
+    sim = SwitchSimulation(monkeypatch, **CHARGE_LIMIT)
+    select(sim, Feature.DISCHARGE_BATTERY)
+    sim.run(polls=3, solar=0.0, house=800.0)
+    assert sim.inverter.switch == Switch.NO_CHARGE
+    assert sim.inverter.method == device_models.ControlMode.BATTERY_LIMITS.command_value
+
+    asyncio.run(sim.control.async_set_enabled(False))
+
+    assert (sim.inverter.method, sim.inverter.switch) == (0, Switch.ALLOW)
+
+
+def test_a_guard_switch_follows_its_method_in_a_second_word(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In one word with a new method, a PowerOcean Plus ignored the switch."""
+    sim = SwitchSimulation(monkeypatch, **CHARGE_LIMIT)
+    sim.run(polls=3, solar=3000.0, house=800.0)
+    words: list[int] = []
+    write = sim.inverter.async_write
+
+    async def record(address: int, values: list[int], *, what: str = "") -> None:
+        if address == WORD:
+            words.append((values[0] << 16) | values[1])
+        await write(address, values, what=what)
+
+    monkeypatch.setattr(sim.inverter, "async_write", record)
+    select(sim, Feature.DISCHARGE_BATTERY)
+
+    assert words == [0x0030, 0x0130]
