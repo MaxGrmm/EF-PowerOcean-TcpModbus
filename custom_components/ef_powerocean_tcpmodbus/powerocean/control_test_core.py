@@ -21,6 +21,8 @@ from .const import (
     CONTROL_COMMAND_BATTERY_SAVER_BIT,
     CONTROL_COMMAND_METHOD_MASK,
     CONTROL_COMMAND_METHOD_SHIFT,
+    CONTROL_COMMAND_SWITCH_MASK,
+    CONTROL_COMMAND_SWITCH_SHIFT,
     CONTROL_FEATURES,
     CONTROL_STATUS_DAMPING_POLLS,
     FEED_IN_POWER_MAX_KEY,
@@ -31,6 +33,7 @@ from .models import (
     BATTERY_FULL_SOC,
     POWER_TOLERANCE_FRACTION,
     POWER_TOLERANCE_W,
+    BatterySwitch,
     ControlFeature,
     ControlMode,
     ControlStatus,
@@ -52,6 +55,13 @@ HANDBACK_WAIT_S: Final = HEARTBEAT_WINDOW_S + 20
 # so the battery can actually move the way the test asks.
 SOC_MARGIN: Final = 5.0
 MIN_ACHIEVABLE_W: Final = 300.0
+# The battery hold switch is sent with a charge command, which the battery charge
+# test has just shown the inverter follows. Held, the battery stays within this of
+# 0 W; the setpoint hold it replaces swings by a few hundred watts. The first part
+# of the settle time is left out, as a battery already moving takes a few seconds
+# to stop.
+SWITCH_HOLD_TOLERANCE_W: Final = 50.0
+SWITCH_HOLD_IGNORE_FRACTION: Final = 0.25
 
 SETPOINT_KEYS: Final = (
     "battery_power_setpoint",
@@ -108,10 +118,17 @@ class CoreTest:
     measure_key: str
     # +1 draws into the battery or from the grid, -1 feeds out.
     sign: int
+    # The battery power switch sent with the method. A test of the switch holds
+    # the battery at 0 W with the setpoint released, rather than at a power.
+    switch: BatterySwitch = BatterySwitch.ALLOW
 
     @property
     def charges(self) -> bool:
         return self.sign > 0
+
+    @property
+    def tests_switch(self) -> bool:
+        return self.switch is not BatterySwitch.ALLOW
 
 
 def from_feature(name: str, feature: ControlFeature) -> CoreTest:
@@ -128,9 +145,12 @@ def from_feature(name: str, feature: ControlFeature) -> CoreTest:
     )
 
 
+# The hold switch is judged against this one: the command it holds back.
+CHARGE_TEST: Final = "battery charge"
+
 # Each protocol control method in both directions.
 CORE_TESTS: Final = (
-    from_feature("battery charge", ControlFeature.CHARGE_BATTERY),
+    from_feature(CHARGE_TEST, ControlFeature.CHARGE_BATTERY),
     from_feature("battery discharge", ControlFeature.DISCHARGE_BATTERY),
     from_feature("grid draw", ControlFeature.IMPORT_FROM_GRID),
     from_feature("grid feed", ControlFeature.EXPORT_TO_GRID),
@@ -150,6 +170,16 @@ CORE_TESTS: Final = (
         "inverter_power_setpoint",
         "inverter_output_power",
         -1,
+    ),
+    # Bits 8-9 of 40534, which Hold battery and the guards rely on with a native
+    # Battery Hold. Sent with a charge command, so the battery would move without it.
+    CoreTest(
+        "battery hold switch",
+        ControlMode.BATTERY_LIMITS,
+        "battery_power_setpoint",
+        "battery_power",
+        1,
+        switch=BatterySwitch.HOLD,
     ),
 )
 
@@ -263,13 +293,18 @@ class ControlTestReport:
         return {result.name: str(result.verdict) for result in self.features}
 
 
-def compose_control_word(method: ControlMode, battery_saver: bool) -> int:
-    """Build a control word from the method and battery-saver state."""
+def compose_control_word(
+    method: ControlMode,
+    battery_saver: bool,
+    switch: BatterySwitch = BatterySwitch.ALLOW,
+) -> int:
+    """Build a control word from the method, battery-saver state and switch."""
     word = (
         method.command_value & CONTROL_COMMAND_METHOD_MASK
     ) << CONTROL_COMMAND_METHOD_SHIFT
     if battery_saver:
         word |= 1 << CONTROL_COMMAND_BATTERY_SAVER_BIT
+    word |= (switch & CONTROL_COMMAND_SWITCH_MASK) << CONTROL_COMMAND_SWITCH_SHIFT
     return word
 
 
@@ -375,6 +410,10 @@ def plan_test(
     """Return the plan for a test, or None and why it cannot run now."""
     if reason := skip_reason(test, frame):
         return None, reason
+    if test.tests_switch:
+        # The charge command is what the switch has to stop, so any power will do.
+        baseline, _ = measure(test, frame)
+        return Plan(power, baseline, True), ""
 
     notes: list[str] = []
     limit = achievable_power(test, frame)
@@ -427,6 +466,36 @@ def judge(
     if plan.notes:
         detail = "; ".join(filter(None, (detail, *plan.notes)))
     return verdict, detail, tail
+
+
+def judge_switch_hold(
+    readings: Sequence[tuple[float, float]], window_s: float, charge_followed: bool
+) -> tuple[Verdict, str, float | None]:
+    """Judge the hold switch on the readings, as (seconds in, battery power).
+
+    Followed only where the battery charge test showed the same command charging:
+    otherwise a battery at 0 W could be the command ignored, not the switch.
+    """
+    start = window_s * SWITCH_HOLD_IGNORE_FRACTION
+    held = [abs(value) for at, value in readings if at >= start]
+    if len(held) < CONTROL_STATUS_DAMPING_POLLS:
+        return Verdict.INCONCLUSIVE, "too few battery readings", None
+    worst, mean = max(held), statistics.fmean(held)
+    if worst > SWITCH_HOLD_TOLERANCE_W:
+        return (
+            Verdict.NOT_FOLLOWED,
+            f"battery reached {worst:.0f} W, held within "
+            f"{SWITCH_HOLD_TOLERANCE_W:.0f} W of 0 W expected",
+            mean,
+        )
+    if not charge_followed:
+        return (
+            Verdict.INCONCLUSIVE,
+            "the battery charge test was not followed, so the charge command the "
+            "switch held back may have been ignored anyway",
+            mean,
+        )
+    return Verdict.FOLLOWED, f"battery held within {worst:.0f} W of 0 W", mean
 
 
 def judge_modes(expected: str, modes: Sequence[tuple[float, str]]) -> tuple[bool, str]:

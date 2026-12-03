@@ -686,11 +686,14 @@ def send(inverter: Inverter, test: CoreTest, power: float, saver: bool) -> str:
     ok, reason, _ = inverter.write_value(test.setpoint_key, round(power) * test.sign)
     if not ok:
         return f"setpoint write refused ({reason})"
-    ok, reason, _ = inverter.write_control_word(
-        compose_control_word(test.method, saver)
-    )
-    if not ok:
-        return f"control word refused ({reason})"
+    # A switch is only taken in a word that keeps the running method.
+    words = [compose_control_word(test.method, saver)]
+    if test.tests_switch:
+        words.append(compose_control_word(test.method, saver, test.switch))
+    for word in words:
+        ok, reason, _ = inverter.write_control_word(word)
+        if not ok:
+            return f"control word refused ({reason})"
     return ""
 
 
@@ -760,6 +763,26 @@ def observe(
     return None, measured, state, modes, samples
 
 
+def observe_switch(
+    inverter: Inverter,
+) -> tuple[list[tuple[float, str]], list[dict[str, Any]], list[tuple[float, float]]]:
+    """Sample for the whole settle time, as a slow ramp looks held at first."""
+    start = time.monotonic()
+    modes: list[tuple[float, str]] = []
+    samples: list[dict[str, Any]] = []
+    readings: list[tuple[float, float]] = []
+    inverter.wait(SAMPLE_GAP_S)
+    while (elapsed := time.monotonic() - start) < CONTROL_SETTLE_S:
+        raw, derived = inverter.sample()
+        if (battery := raw.get("battery_power")) is not None:
+            readings.append((elapsed, float(battery)))
+        modes.append((elapsed, str(derived.get("active_control_mode"))))
+        samples.append(core.trace_sample(elapsed, {**raw, **derived}))
+        print(sample_line(inverter, raw, derived))
+        inverter.wait(SAMPLE_GAP_S)
+    return modes, samples, readings
+
+
 def test_control(
     inverter: Inverter, report: Report, test: CoreTest, power: float, saver: bool
 ) -> None:
@@ -773,8 +796,13 @@ def test_control(
         print(f"  Skipped: {reason}.\n")
         return
     signed_target = plan.signed_target(test)
+    target = (
+        f"0 W under a {signed_target:+.0f} W command"
+        if test.tests_switch
+        else f"{signed_target:+.0f} W"
+    )
     print(
-        f"  Target: {test.measure_key} {signed_target:+.0f} W "
+        f"  Target: {test.measure_key} {target} "
         f"(before: {fmt_power(plan.baseline).strip()} W)"
     )
 
@@ -787,10 +815,21 @@ def test_control(
         return
 
     reserve = float(raw.get("min_soc_limit") or 0)
-    took, measured, state, modes, samples = observe(
-        inverter, test, signed_target, reserve
-    )
-    verdict, detail, achieved = core.judge(test, plan, took, state, measured)
+    if test.tests_switch:
+        took, state, measured = None, None, []
+        modes, samples, readings = observe_switch(inverter)
+        charged = any(
+            item.name == core.CHARGE_TEST and item.verdict is Verdict.FOLLOWED
+            for item in report.controls
+        )
+        verdict, detail, achieved = core.judge_switch_hold(
+            readings, CONTROL_SETTLE_S, charged
+        )
+    else:
+        took, measured, state, modes, samples = observe(
+            inverter, test, signed_target, reserve
+        )
+        verdict, detail, achieved = core.judge(test, plan, took, state, measured)
     method_ok, mode_report = judge_modes(str(test.method), modes)
     result = core.FeatureResult(
         test.name,
