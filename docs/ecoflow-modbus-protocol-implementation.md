@@ -271,7 +271,8 @@ Unlike the battery setpoint (40571), which the inverter regulates towards in its
 loop, so that every change in the house load lands on the battery before it is
 corrected, a switch blocks the battery outright. Hold battery sends 3 on the default
 method with the setpoint released (`battery_switch` in the model traits); a model
-without it holds at +1 W as before. Every control word carries the switch in force,
+without it holds at +1 W as before. A guard at its limit sends 1 (Charge Limit) or 2
+(Battery Reserve) alongside the method the mode runs. Every control word carries the switch in force,
 since a word written without it may clear it, and it is set back to 0 before control
 is given up, rather than left to the heartbeat lapsing.
 

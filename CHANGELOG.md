@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The **Charge Limit** and **Battery Reserve** are hard limits: at its limit, a guard blocks charging or discharging with the battery power switch alongside whatever mode runs. In Automatic the inverter keeps running self-consumption the other way at once, rather than the integration tracking the battery with a setpoint and handing back after a wait.
 - **Hold battery** keeps the battery at 0 W with the inverter's battery power switch (bits 8-9 of 40534, from EcoFlow's new Local API page) instead of a +1 W battery setpoint, so a load switching on no longer swings the battery by a few hundred watts before the inverter corrects it (#264). A full battery is only kept from discharging, so solar still tops it up. The same holds a guard uses. The switch is released before control is given up in any way. Not yet confirmed on every model: the control test reports it as **battery hold switch**.
 
 ### Added

@@ -89,16 +89,23 @@ charge to.
 <details>
 <summary>How the guards work</summary>
 
-The inverter has no charge limit setting, so while a guard is on, the integration runs
-self-consumption itself and blocks the forbidden direction. When the battery only needs
-to move the allowed way, it hands control back to the inverter, which reacts faster, and
-takes over again when the power flow turns. Single-phase models hand back immediately.
-Loads that cycle on and off, like an oven, make it wait longer each time.
+The inverter has no charge limit setting, but it has a **battery power switch** that
+blocks one direction or both. Once the battery is at a guard's limit, the guard sets it
+alongside whatever the mode runs: no charging at the Charge Limit, no discharging at the
+Battery Reserve. In Automatic the inverter then runs self-consumption itself with the
+forbidden direction blocked, so the battery still powers the house at the Charge Limit
+and still takes solar at the Battery Reserve, at once and without the integration
+tracking it. A command that could only go the forbidden way, such as Charge battery at
+the Charge Limit, holds the battery instead, as [Hold battery](#hold-battery) does.
 
-The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. Where a guard holds the battery, it uses the battery power switch like
-[Hold battery](#hold-battery) does, and the battery stays at 0 W; on a model without it,
-the battery drifts a few hundred watts as clouds pass. See
+On a model without the switch the guards are soft limits. While a guard is on, the
+integration runs self-consumption itself on the battery setpoint and blocks the
+forbidden direction. When the battery only needs to move the allowed way, it hands
+control back to the inverter, which reacts faster, and takes over again when the power
+flow turns. Single-phase models hand back immediately. Loads that cycle on and off, like
+an oven, make it wait longer each time. The battery may move the wrong way for a few
+seconds before it is caught, and while held it drifts a few hundred watts as clouds
+pass. See
 [Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
 
 </details>
