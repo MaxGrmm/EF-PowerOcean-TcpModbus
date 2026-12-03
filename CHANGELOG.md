@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The register scan no longer reads the house consumption counters (44609 and 44611), which EcoFlow's new Local API page dropped and the PowerOcean Plus refuses, and the candidate registers carry the page's descriptions.
+
 ## [2.12.0] - 2026-12-02
 
 ### Added

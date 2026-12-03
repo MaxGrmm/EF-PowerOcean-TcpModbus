@@ -38,10 +38,16 @@ this integration's register handling.
    integration. It lists registers the V1.0 protocol leaves out or marks reserved.
    Those are read by the register scan as `CANDIDATE_REGISTERS` until the hardware
    confirms what they hold.
-3. **Cross-checks against the EcoFlow web portal.** Live values read over Modbus,
+3. **[EcoFlow's Local API page](https://cdn-fe.ecoflow.com/69dc953de3f384f94257f6a2/20261117/local-api.html?product=PowerOcean)**
+   (17 November 2026), the public form of the table the schema is generated from,
+   with 129 registers for the PowerOcean. It describes some of the schema's
+   registers and corrects the V1.0 protocol in places, see
+   [What the Local API page corrects](#what-the-local-api-page-corrects). It says
+   nothing about word order and does not cover the Ocean 2.
+4. **Cross-checks against the EcoFlow web portal.** Live values read over Modbus,
    compared against what the portal reported for the same system at the same
    moment. This is what settles any disagreement about what a register holds.
-4. **Community reverse engineering.** The original version of this document was
+5. **Community reverse engineering.** The original version of this document was
    produced by scanning 40001–44096 on a PowerOcean Plus and matching values
    against the Cloud API, before the specification was published. It has since
    confirmed every region the integration reads.
@@ -183,6 +189,23 @@ places. Each of these is measured, and the code follows the hardware:
 | System Control Command (40534) and Heartbeat (40608) are write-only                             | Reading 40534 is answered on the PowerOcean Plus. 40608 is kept out of the reads                                                       |
 | Backup Power Ratio (40536) is read-write                                                        | The PowerOcean Plus stores a written value but keeps acting on the app's (`battery_reserve` trait)                                     |
 | Limitation Percentage of Feed to Grid (40573) and Maximum Grid Feed Power Current (40609) exist | Not on the PowerOcean Plus, see `unsupported_models` and the model traits                                                              |
+
+### What the Local API page corrects
+
+Where the Local API page differs from the V1.0 protocol, it matches the hardware:
+
+- The **battery charge/discharge setpoint (40571)** is positive to charge and
+  negative to discharge, in the page's words as on the hardware.
+- **Device address (40014)**, **grid feed-in mode (40537)**, **maximum grid feed
+  power (40538)**, **breaker capacity (40540)** and **feed-in limit percentage
+  (40573)** are read-write.
+- **System Working Mode Setting (40558)** is write-only.
+- The **Product Number (40003)** values carry the codenames JT303, JT321 and RE307.
+- **Bits 8-9 of the System Control Command (40534)** are a battery power switch,
+  after the control method in bits 4-7, with more bits after it left undescribed.
+  Its values are presumably those of the Battery power switch (AU) register
+  (40632): 0 allows both ways, 1 no charging, 2 no discharging, 3 neither.
+  `scripts/control_feature_scan.py --switch-probe` measures them.
 
 Product Number (40003) only names the three PowerOcean products, so an Ocean 2
 cannot be told apart by it. The model the device reports only pre-fills the setup
