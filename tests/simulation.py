@@ -16,7 +16,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Final, cast
+from typing import ClassVar, Final, cast
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -65,6 +65,8 @@ class FakeInverter:
     house: float = 0.0
     battery: float = 0.0
     method: int = 0
+    # The battery power switch, bits 8-9 of the control word.
+    switch: int = 0
     setpoint: int = 0
     method_writes: int = 0
     setpoint_writes: int = 0
@@ -116,6 +118,9 @@ class FakeInverter:
             self.method = (
                 value >> device_const.CONTROL_COMMAND_METHOD_SHIFT
             ) & device_const.CONTROL_COMMAND_METHOD_MASK
+            self.switch = (
+                value >> device_const.CONTROL_COMMAND_SWITCH_SHIFT
+            ) & device_const.CONTROL_COMMAND_SWITCH_MASK
         elif address == SETPOINT_REGISTER:
             self.setpoint_writes += 1
             self.setpoint = value - (1 << 32) if value >> 31 else value
@@ -141,6 +146,11 @@ class FakeInverter:
             elif self.app_reserve is not None and round(self.soc) <= self.app_reserve:
                 # At the app's reserve its own self-consumption stops discharging.
                 target = max(target, 0.0)
+        # The switch is a hard limit on top of whatever else runs the battery.
+        if self.switch & device_models.BatterySwitch.NO_CHARGE:
+            target = min(target, 0.0)
+        if self.switch & device_models.BatterySwitch.NO_DISCHARGE:
+            target = max(target, 0.0)
         if self.export_cap is not None:
             # With the solar curtailed to nothing, a discharge still exports only
             # what the export limit lets out.
@@ -247,6 +257,9 @@ class Run:
 class Simulation:
     """A control manager wired to the fake inverter and stepped one poll at a time."""
 
+    # Whether the manager holds the battery with the battery power switch.
+    battery_switch: ClassVar[bool] = False
+
     def __init__(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -290,6 +303,7 @@ class Simulation:
             write_setting=AsyncMock(),
             on_command_expired=self.command_expired,
             heartbeat=cast(Heartbeat, self.heartbeat),
+            battery_switch=self.battery_switch,
         )
         asyncio.run(self._async_start(charge_limit, reserve))
 
@@ -334,6 +348,7 @@ class Simulation:
             if not self.control.in_control:
                 # Past its deadline the inverter drops the command and runs itself.
                 self.inverter.method, self.inverter.setpoint = 0, 0
+                self.inverter.switch = 0
             self.inverter.settle()
 
             self.now += timedelta(seconds=POLL_S)
@@ -349,6 +364,12 @@ class Simulation:
             run.curtailed.append(self.inverter.curtailed)
             run.method.append(self.inverter.method)
         return run
+
+
+class SwitchSimulation(Simulation):
+    """A simulation of a model with the battery power switch."""
+
+    battery_switch = True
 
 
 def select(sim: Simulation, feature: device_models.ControlFeature) -> None:

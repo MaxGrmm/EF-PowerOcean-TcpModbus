@@ -87,6 +87,7 @@ async def async_get_config_entry_diagnostics(
             "charge_limit_soc": coordinator.control.charge_limit_soc,
             "battery_reserve_soc": coordinator.control.battery_reserve_soc,
             "control_method": str(coordinator.control.method),
+            "control_battery_switch": coordinator.control.battery_switch.name.lower(),
             "control_power": coordinator.control.power,
             "control_command": f"0x{coordinator.control.command:08X}",
             "unsupported_registers": sorted(coordinator.unsupported_registers),

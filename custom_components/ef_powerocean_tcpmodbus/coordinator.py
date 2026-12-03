@@ -256,6 +256,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.inverter_model,
                 config_entry.options.get(CONF_BATTERY_RESERVE),
             ),
+            battery_switch=self.inverter_model.traits.battery_switch,
         )
         self.control_test = ControlTest(self)
         self.register_scan = RegisterScan(self)
