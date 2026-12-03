@@ -39,10 +39,15 @@ this integration's register handling.
    integration. It lists registers the V1.0 protocol leaves out or marks reserved.
    Those are read by the register scan as `CANDIDATE_REGISTERS` until the hardware
    confirms what they hold.
-3. **Cross-checks against the EcoFlow web portal.** Live values read over Modbus,
+3. **[EcoFlow's Local API page](https://cdn-fe.ecoflow.com/69dc953de3f384f94257f6a2/20261117/local-api.html?product=PowerOcean)**
+   (17 November 2026), the public form of the schema's table. It corrects the V1.0
+   protocol in places, see
+   [What the Local API page corrects](#what-the-local-api-page-corrects), but says
+   nothing about word order or the Ocean 2.
+4. **Cross-checks against the EcoFlow web portal.** Live values read over Modbus,
    compared against what the portal reported for the same system at the same
    moment. This is what settles any disagreement about what a register holds.
-4. **Community reverse engineering.** The original version of this document was
+5. **Community reverse engineering.** The original version of this document was
    produced by scanning 40001–44096 on a PowerOcean Plus and matching values
    against the Cloud API, before the specification was published. It has since
    confirmed every region the integration reads.
@@ -185,6 +190,13 @@ places. Each of these is measured, and the code follows the hardware:
 | Backup Power Ratio (40536) is read-write                                                        | The PowerOcean Plus stores a written value but keeps acting on the app's (`battery_reserve` trait)                                     |
 | Limitation Percentage of Feed to Grid (40573) and Maximum Grid Feed Power Current (40609) exist | Not on the PowerOcean Plus, see `unsupported_models` and the model traits                                                              |
 
+### What the Local API page corrects
+
+- 40571 is positive to charge, negative to discharge.
+- 40014, 40537, 40538, 40540 and 40573 are read-write; 40558 is write-only.
+- 40003's values carry the codenames JT303, JT321 and RE307.
+- Bits 8-9 of 40534 are a [battery power switch](#battery-power-switch).
+
 Product Number (40003) only names the three PowerOcean products, so an Ocean 2
 cannot be told apart by it. The model the device reports only pre-fills the setup
 form, and the one chosen there is what the integration uses.
@@ -282,7 +294,8 @@ inverter regulates in its own loop, so each load step reaches the battery first.
 switch is lifted on the default method before control is given up or a command
 follows, and one found set at the first poll after a start is lifted, keeping battery
 saver. Bits 10-31 are undescribed and refused like bits 0-1. The control test's
-**battery hold switch** line checks a model.
+**battery hold switch** line checks a model, and
+`scripts/control_feature_scan.py --switch-probe` measures each switch value in detail.
 
 ## Disclaimer
 
