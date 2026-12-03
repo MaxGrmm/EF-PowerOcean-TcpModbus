@@ -5,6 +5,11 @@
 ### Added
 
 - A **Battery Hold** option. Native holds the battery with the inverter's battery power switch (bits 8-9 of 40534), so Hold battery, and a guard that holds the battery, stay at 0 W instead of swinging with each load step (#264). Emulated, the default, keeps the +1 W setpoint. Confirmed on the PowerOcean Plus only.
+- `scripts/control_feature_scan.py --switch-probe` measures the battery power switch on a live inverter, each value against commands and the inverter's own self-consumption.
+
+### Changed
+
+- The register scan no longer reads 44609 and 44611, which EcoFlow's Local API page dropped, and the candidate registers carry the page's descriptions.
 
 ## [2.12.0] - 2026-12-02
 
