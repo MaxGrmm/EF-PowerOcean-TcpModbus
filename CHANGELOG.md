@@ -5,6 +5,7 @@
 ### Added
 
 - A **Battery Hold** option. Native holds the battery with the inverter's battery power switch (bits 8-9 of 40534), so Hold battery, and a guard that holds the battery, stay at 0 W instead of swinging with each load step (#264). Emulated, the default, keeps the +1 W setpoint. Confirmed on the PowerOcean Plus only.
+- With a native Battery Hold, the **Charge Limit** and **Battery Reserve** block charging or discharging with the battery power switch's one-way values. Not yet acted on by any firmware tested: a PowerOcean Plus on 3.0.21.24 ignores them.
 - `scripts/control_feature_scan.py --switch-probe` measures the battery power switch on a live inverter, each value against commands and the inverter's own self-consumption.
 
 ### Changed

@@ -287,8 +287,10 @@ Measured on a PowerOcean Plus (firmware 3.0.21.24):
   for a few seconds; through the default method first, to about 1.8 kW.
 - The 40534 read-back shows the bits; the System Status (40530) does not.
 
-With the **Battery Hold** option set to native, Hold battery, and a guard that holds
-the battery, send 3 on the default method, after a word for the method alone, with
+With the **Battery Hold** option set to native, a guard at its limit sends 1 (Charge
+Limit) or 2 (Battery Reserve) alongside the mode's command, and a full battery under
+Hold battery gets 2, for firmware that acts on them. Hold battery otherwise sends 3 on
+the default method, after a word for the method alone, with
 the setpoint released; the default emulated hold keeps the +1 W setpoint, which the
 inverter regulates in its own loop, so each load step reaches the battery first. The
 switch is lifted on the default method before control is given up or a command
