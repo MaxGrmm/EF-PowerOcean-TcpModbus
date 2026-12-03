@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `scripts/control_feature_scan.py --switch-probe` tests whether the battery power switch in bits 8-9 of the System Control Command (40534) holds the battery at 0 W or blocks one direction, against today's Hold battery, and saves the measurements as JSON (#264).
+
 ## [2.12.0] - 2026-12-02
 
 ### Added

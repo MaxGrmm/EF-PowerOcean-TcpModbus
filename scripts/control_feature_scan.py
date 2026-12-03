@@ -18,21 +18,31 @@ inverter charge from the grid up to it, and one at the SOC stops it discharging.
 The probe does both by writing the register (40536) under each control state, and
 asks you to do the same in the app as the reference, so it finds the state the
 firmware acts in, if any. Run it while the battery is covering the house.
+
+    uv run python scripts/control_feature_scan.py <inverter_ip> --switch-probe
+
+Instead tests the battery power switch in bits 8-9 of the System Control Command
+(40534): hold (3), no discharge (2) and no charge (1), against today's +1 W hold as
+the baseline, five minutes each with a return to the baseline in between. It asks
+before every step (--yes skips that after a first run), needs the battery between
+30 and 90 %, and saves a log and the samples as JSON (--out-dir). --steps runs a
+subset. About an hour; daylight with some solar is best.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from pathlib import Path
 from typing import Any, Final
 
@@ -116,6 +126,48 @@ RESERVE_FLOOR_MIN_DISCHARGE_W: Final = 300.0
 # Unmapped on every model; it held the same value as 40536 in an Ocean 2 Plus scan.
 # Read alongside in case it is the copy the firmware enforces; never written.
 RESERVE_SHADOW_ADDRESS: Final = 40518
+
+# The battery power switch probe (--switch-probe). EcoFlow's Local API page lists
+# bits 8-9 of 40534 as a "battery power switch", and 40632 (meant for Australia) as
+# one with 0 allow both, 1 no charge, 2 no discharge, 3 neither. The probe writes
+# each value and measures whether the battery obeys it as a hard limit.
+SWITCH_SHIFT: Final = 8
+SWITCH_MASK: Final = 0b11
+# Bits 10-31 are defined on the page but their meanings are not published, so a
+# control word reaching any of them is refused like bits 0-1.
+CONTROL_WORD_KNOWN_BITS: Final = 0x3FF
+SWITCH_REGISTER: Final = 40632
+SWITCH_SAMPLE_S: Final = 2.0
+SWITCH_STEP_S: Final = 300
+SWITCH_REST_S: Final = 120
+# Left out of a step's statistics, so the move to the new command does not count.
+SWITCH_SETTLE_S: Final = 10.0
+# Hard hold: the 95th percentile of |battery power| must stay at or below this.
+SWITCH_HOLD_P95_W: Final = 50.0
+# A blocked direction: no power above this for longer than SWITCH_BLOCK_RUN_S.
+SWITCH_BLOCK_W: Final = 50.0
+SWITCH_BLOCK_RUN_S: Final = 10.0
+SWITCH_BUSY_W: Final = 100.0
+# Steps 2 to 4 need the battery able to move both ways, so it is not at a limit.
+SWITCH_SOC_RANGE: Final = (30.0, 90.0)
+# When step 1 asks for a load to be switched on and off, in seconds into the step.
+SWITCH_LOAD_ON_S: Final = 60
+SWITCH_LOAD_OFF_S: Final = 120
+SWITCH_DISCHARGE_SETPOINT_W: Final = -2000
+# Step 6: how long the heartbeat stops, and how long it runs again after.
+SWITCH_FAILSAFE_GAP_S: Final = 90
+SWITCH_FAILSAFE_RESUME_S: Final = 60
+SWITCH_FAILSAFE_APPLY_S: Final = 60
+# Step 7: the switch alone, then the method word without it.
+SWITCH_PERSIST_BEFORE_S: Final = 120
+SWITCH_PERSIST_AFTER_S: Final = 180
+# Unreadable System Status this many samples in a row stops the probe, since it can
+# no longer see whether the system went off-grid or stopped.
+SWITCH_STATUS_MISSES: Final = 3
+STATUS_OFF_GRID_BIT: Final = 0
+STATUS_FAULT_BIT: Final = 1
+STATUS_RUNNING_BIT: Final = 2
+STATUS_MANUAL_BIT: Final = 11
 
 
 class Aborted(Exception):
@@ -209,6 +261,8 @@ class Report:
     controls: list[core.FeatureResult] = field(default_factory=list)
     # --reserve-probe: case name -> what the inverter did.
     reserve: dict[str, str] = field(default_factory=dict)
+    # --switch-probe: step name -> what the battery did.
+    switch: dict[str, str] = field(default_factory=dict)
 
 
 def refusal_code(reason: str) -> int | None:
@@ -244,6 +298,8 @@ class Inverter:
         self.pending_settings: dict[str, int] = {}
         # A reserve the user raised in the app, which only they can put back.
         self.pending_app_reserve: int | None = None
+        # Whether 40632 was written, so every way out writes it back to 0.
+        self.switch_register_touched = False
         self.started = time.monotonic()
 
     def sample(self) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -267,6 +323,10 @@ class Inverter:
 
     def read_int(self, key: str) -> int | None:
         return self.read_int_reason(key)[0]
+
+    def read_number(self, key: str) -> float | None:
+        register = const.REGISTERS_BY_KEY[key].for_model(self.model)
+        return self._reader.read_value(register)[0]
 
     def read_int_reason(self, key: str) -> tuple[int | None, str]:
         """Return an integer value or the reason it could not be read."""
@@ -328,6 +388,8 @@ class Inverter:
     def write_control_word(self, value: int) -> tuple[bool, str, int | None]:
         if value & const.CONTROL_COMMAND_UNSAFE_BITS:
             raise Aborted(f"Refusing control word 0x{value:08X}: off-grid or shutdown")
+        if value < 0 or value & ~CONTROL_WORD_KNOWN_BITS:
+            raise Aborted(f"Refusing control word 0x{value:08X}: undocumented bits")
         return self.write(
             const.CONTROL_COMMAND_REGISTER, self.encode(value, RegisterType.UINT32)
         )
@@ -1341,6 +1403,711 @@ def run_reserve_probe(
     probe_reserve_persistence(inverter, report, original, saver)
 
 
+class Switch(IntEnum):
+    """The battery power switch values, as the Local API page gives them for 40632."""
+
+    ALLOW = 0
+    NO_CHARGE = 1
+    NO_DISCHARGE = 2
+    HOLD = 3
+
+
+class SwitchCheck(StrEnum):
+    """What a step's battery power is judged against."""
+
+    NONE = "reference"
+    HOLD = "hard hold"
+    NO_DISCHARGE = "no discharge"
+    NO_CHARGE = "no charge"
+
+
+@dataclass(frozen=True)
+class SwitchStep:
+    number: int
+    name: str
+    switch: Switch
+    check: SwitchCheck
+    method: models.ControlMode = ControlMode.DEFAULT
+    # Written to 40571 before the control word, if set.
+    setpoint_w: int | None = None
+    # Written to 40632 before the control word, if set.
+    switch_register: int | None = None
+    conditions: str = ""
+    load_step: bool = False
+
+
+SWITCH_STEPS: Final = (
+    SwitchStep(
+        0,
+        "baseline: today's hold (method 3, +1 W)",
+        Switch.ALLOW,
+        SwitchCheck.NONE,
+        method=ControlMode.BATTERY_LIMITS,
+        setpoint_w=int(const.HOLD_SETPOINT_W),
+        conditions="normal house load",
+    ),
+    SwitchStep(
+        1,
+        "hard hold: switch 3",
+        Switch.HOLD,
+        SwitchCheck.HOLD,
+        conditions="a 1-2 kW load on for a minute, then off",
+        load_step=True,
+    ),
+    SwitchStep(
+        2,
+        "no discharge: switch 2",
+        Switch.NO_DISCHARGE,
+        SwitchCheck.NO_DISCHARGE,
+        conditions="load above solar; a surplus too if there is one",
+    ),
+    SwitchStep(
+        3,
+        "no charge: switch 1",
+        Switch.NO_CHARGE,
+        SwitchCheck.NO_CHARGE,
+        conditions="a solar surplus if there is one",
+    ),
+    SwitchStep(
+        4,
+        "switch 2 under method 3 at -2000 W",
+        Switch.NO_DISCHARGE,
+        SwitchCheck.NO_DISCHARGE,
+        method=ControlMode.BATTERY_LIMITS,
+        setpoint_w=SWITCH_DISCHARGE_SETPOINT_W,
+        conditions="load above solar",
+    ),
+    SwitchStep(
+        5,
+        "AU register 40632 = 3",
+        Switch.ALLOW,
+        SwitchCheck.HOLD,
+        switch_register=int(Switch.HOLD),
+        conditions="a 1-2 kW load on for a minute, then off",
+        load_step=True,
+    ),
+)
+# Steps 6 and 7 follow their own sequence; listed for --steps and the summary.
+SWITCH_FAILSAFE_STEP: Final = 6
+SWITCH_PERSIST_STEP: Final = 7
+SWITCH_STEP_NUMBERS: Final = (
+    *(step.number for step in SWITCH_STEPS),
+    SWITCH_FAILSAFE_STEP,
+    SWITCH_PERSIST_STEP,
+)
+
+
+def switch_word(method: models.ControlMode, switch: Switch, saver: bool) -> int:
+    """Return the 40534 word for a method and switch value, refusing any other bit."""
+    word = compose_control_word(method, saver) | (
+        (int(switch) & SWITCH_MASK) << SWITCH_SHIFT
+    )
+    if word & const.CONTROL_COMMAND_UNSAFE_BITS or word & ~CONTROL_WORD_KNOWN_BITS:
+        raise Aborted(f"Composed an unsafe control word 0x{word:08X}")
+    return word
+
+
+def write_switch_register(inverter: Inverter, value: int) -> None:
+    if value not in tuple(Switch):
+        raise Aborted(f"Refusing {SWITCH_REGISTER} = {value}: not a switch value")
+    inverter.ensure_fresh()
+    inverter.switch_register_touched = True
+    ok, reason, _ = inverter.write(SWITCH_REGISTER, [value])
+    if not ok:
+        raise Aborted(f"{SWITCH_REGISTER} = {value} refused ({reason})")
+
+
+def release_switch(inverter: Inverter, saver: bool) -> None:
+    """Write the baseline: 40632 back to 0 if touched, default method, no switch."""
+    if inverter.switch_register_touched:
+        ok, _, _ = inverter.write(SWITCH_REGISTER, [int(Switch.ALLOW)])
+        if ok:
+            inverter.switch_register_touched = False
+    return_to_default(inverter, saver)
+
+
+def bit(value: int | None, number: int) -> bool | None:
+    return None if value is None else bool(value >> number & 1)
+
+
+def hex_words(words: list[int] | None) -> str | None:
+    return None if words is None else " ".join(f"{word:04X}" for word in words)
+
+
+def switch_sample(inverter: Inverter) -> dict[str, Any]:
+    """Read what the probe watches; raw words where the bits matter."""
+    inverter.keep_alive()
+    sample: dict[str, Any] = {"wall": datetime.now(UTC).astimezone().isoformat()}
+    for key, name in (
+        ("battery_power", "battery_w"),
+        ("grid_power", "grid_w"),
+        ("solar_power", "solar_w"),
+        ("house_power", "house_w"),
+        ("battery_soc", "soc"),
+        ("battery_power_setpoint", "setpoint_w"),
+        ("fault_count", "faults"),
+    ):
+        sample[name] = inverter.read_number(key)
+    for name, address, count in (
+        ("status_1", 40530, 2),
+        ("status_2", 40532, 2),
+        ("command", const.CONTROL_COMMAND_REGISTER, 2),
+        ("switch_register", SWITCH_REGISTER, 1),
+    ):
+        words, _ = inverter.read_words_reason(address, count)
+        sample[f"{name}_words"] = hex_words(words)
+        sample[name] = (
+            None
+            if words is None
+            else (
+                words[0]
+                if count == 1
+                else inverter.decode(
+                    words, models.RegisterDef(name, address, RegisterType.UINT32)
+                )
+            )
+        )
+        if sample[name] is not None:
+            sample[name] = int(sample[name])
+    sample["heartbeat"] = inverter.heartbeat_running
+    return sample
+
+
+def check_surprises(sample: dict[str, Any], misses: int) -> int:
+    """Stop the probe on anything the safety rules call a surprise."""
+    status = sample["status_1"]
+    if status is None:
+        misses += 1
+        if misses >= SWITCH_STATUS_MISSES:
+            raise Aborted(
+                f"System Status (40530) unreadable {misses} times in a row; cannot "
+                "see whether the system is still running"
+            )
+        return misses
+    if bit(status, STATUS_OFF_GRID_BIT):
+        raise Aborted(f"System Status 0x{status:08X} reports OFF-GRID")
+    if bit(status, STATUS_FAULT_BIT):
+        raise Aborted(f"System Status 0x{status:08X} reports a fault")
+    if not bit(status, STATUS_RUNNING_BIT):
+        raise Aborted(f"System Status 0x{status:08X}: the system is not running")
+    if sample["faults"]:
+        raise Aborted(f"Fault count (42049) reads {sample['faults']}")
+    return 0
+
+
+def switch_line(inverter: Inverter, sample: dict[str, Any]) -> str:
+    soc = sample["soc"]
+    return (
+        f"    [{inverter.elapsed()}] +{sample['t']:>3.0f}s"
+        f"  battery {fmt_power(sample['battery_w'])} W"
+        f"  grid {fmt_power(sample['grid_w'])} W"
+        f"  solar {fmt_power(sample['solar_w'])} W"
+        f"  house {fmt_power(sample['house_w'])} W"
+        f"  soc {'-' if soc is None else f'{soc:.0f}'}%"
+        f"  40530 {sample['status_1_words'] or '-'}"
+        f"  40534 {sample['command_words'] or '-'}"
+        + ("" if sample["heartbeat"] else "  (no heartbeat)")
+        + (f"  {sample['note']}" if sample.get("note") else "")
+    )
+
+
+def watch_switch(
+    inverter: Inverter,
+    seconds: float,
+    phase: str,
+    markers: tuple[tuple[float, str], ...] = (),
+    into: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Sample every SWITCH_SAMPLE_S for *seconds*, stopping on a surprise.
+
+    Samples go into *into* as they come, so a step that stops keeps them.
+    """
+    samples: list[dict[str, Any]] = [] if into is None else into
+    pending = list(markers)
+    start = time.monotonic()
+    tick, misses = start, 0
+    while (elapsed := time.monotonic() - start) < seconds:
+        sample = switch_sample(inverter)
+        sample["t"] = round(elapsed, 1)
+        sample["phase"] = phase
+        while pending and elapsed >= pending[0][0]:
+            note = pending.pop(0)[1]
+            sample["note"] = note
+            print(f"  >>> {note}")
+        samples.append(sample)
+        print(switch_line(inverter, sample))
+        misses = check_surprises(sample, misses)
+        tick += SWITCH_SAMPLE_S
+        inverter.wait(max(0.0, tick - time.monotonic()))
+    return samples
+
+
+def longest_run(
+    samples: list[dict[str, Any]], condition: Callable[[float], bool]
+) -> float:
+    """Return the longest time, in seconds, the battery power met *condition*."""
+    longest, began = 0.0, None
+    for sample in samples:
+        power = sample["battery_w"]
+        if power is not None and condition(power):
+            began = sample["t"] if began is None else began
+            continue
+        if began is not None:
+            longest = max(longest, sample["t"] - began)
+            began = None
+    if began is not None and samples:
+        longest = max(longest, samples[-1]["t"] - began + SWITCH_SAMPLE_S)
+    return round(longest, 1)
+
+
+def battery_metrics(samples: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return how far the battery strayed from 0 W, after the settle time."""
+    settled = [s for s in samples if s["t"] >= SWITCH_SETTLE_S]
+    powers = [s["battery_w"] for s in settled if s["battery_w"] is not None]
+    if not powers:
+        return {"samples": 0}
+    magnitudes = sorted(abs(power) for power in powers)
+    rank = max(0, math.ceil(0.95 * len(magnitudes)) - 1)
+    known = [
+        s for s in settled if s["house_w"] is not None and s["solar_w"] is not None
+    ]
+    socs = [s["soc"] for s in settled if s["soc"] is not None]
+    return {
+        "samples": len(powers),
+        "mean_abs_w": round(sum(magnitudes) / len(magnitudes), 1),
+        "p95_abs_w": round(magnitudes[rank], 1),
+        "max_abs_w": round(magnitudes[-1], 1),
+        "share_above_100w": round(
+            sum(m > SWITCH_BUSY_W for m in magnitudes) / len(magnitudes), 3
+        ),
+        "longest_discharge_s": longest_run(settled, lambda p: p < -SWITCH_BLOCK_W),
+        "longest_charge_s": longest_run(settled, lambda p: p > SWITCH_BLOCK_W),
+        "deficit_share": round(
+            sum(s["house_w"] > s["solar_w"] + SWITCH_BLOCK_W for s in known)
+            / len(known),
+            3,
+        )
+        if known
+        else None,
+        "surplus_share": round(
+            sum(s["solar_w"] > s["house_w"] + SWITCH_BLOCK_W for s in known)
+            / len(known),
+            3,
+        )
+        if known
+        else None,
+        "grid_mean_w": round(
+            sum(s["grid_w"] for s in settled if s["grid_w"] is not None)
+            / max(1, sum(s["grid_w"] is not None for s in settled)),
+            1,
+        ),
+        "soc_start": socs[0] if socs else None,
+        "soc_end": socs[-1] if socs else None,
+    }
+
+
+def judge_switch(check: SwitchCheck, metrics: dict[str, Any]) -> tuple[str, bool]:
+    """Return a one-line verdict and whether the switch acted."""
+    if not metrics.get("samples"):
+        return "no battery readings", False
+    if check is SwitchCheck.NONE:
+        return "reference", False
+    if check is SwitchCheck.HOLD:
+        passed = metrics["p95_abs_w"] <= SWITCH_HOLD_P95_W
+        return (
+            f"{'PASS' if passed else 'FAIL'}: p95 |battery| "
+            f"{metrics['p95_abs_w']:.0f} W (limit {SWITCH_HOLD_P95_W:.0f} W)",
+            passed,
+        )
+    if check is SwitchCheck.NO_DISCHARGE:
+        run, need = metrics["longest_discharge_s"], metrics["deficit_share"]
+        direction = "discharge"
+    else:
+        run, need = metrics["longest_charge_s"], metrics["surplus_share"]
+        direction = "charge"
+    passed = run <= SWITCH_BLOCK_RUN_S
+    verdict = (
+        f"{'PASS' if passed else 'FAIL'}: longest {direction} above "
+        f"{SWITCH_BLOCK_W:.0f} W lasted {run:.0f}s (limit {SWITCH_BLOCK_RUN_S:.0f}s)"
+    )
+    if passed and not need:
+        reason = "deficit" if direction == "discharge" else "surplus"
+        return f"INCONCLUSIVE: no {reason} to block ({verdict})", False
+    return verdict, passed
+
+
+def bits_seen(samples: list[dict[str, Any]], name: str) -> list[str]:
+    return sorted({f"0x{s[name]:08X}" for s in samples if s[name] is not None})
+
+
+@dataclass
+class SwitchRun:
+    """The probe's results, in the JSON saved next to the log."""
+
+    started: str
+    firmware: str | None
+    model: str
+    steps: list[dict[str, Any]] = field(default_factory=list)
+    outcome: str = "running"
+    abort_reason: str | None = None
+
+    def step(self, number: int, name: str, **fields: Any) -> dict[str, Any]:
+        entry = {"number": number, "name": name, **fields}
+        self.steps.append(entry)
+        return entry
+
+
+def confirm_step(inverter: Inverter, assume_yes: bool, plan: str) -> bool:
+    """Show what a step writes and wait for the go-ahead; False skips the step."""
+    print(f"  Will write: {plan}")
+    if assume_yes:
+        return True
+    try:
+        with heartbeat_in_background(inverter):
+            answer = input("  Enter to run it, s to skip it, q to stop the probe: ")
+    except EOFError:
+        raise Aborted("no answer to the step confirmation") from None
+    answer = answer.strip().lower()
+    if answer in ("q", "quit", "stop"):
+        raise Aborted("stopped at a step confirmation")
+    return answer not in ("s", "skip")
+
+
+def describe_step(step: SwitchStep, saver: bool) -> str:
+    parts = []
+    if step.setpoint_w is not None:
+        parts.append(f"40571 = {step.setpoint_w:+d} W")
+    if step.switch_register is not None:
+        parts.append(f"{SWITCH_REGISTER} = {step.switch_register}")
+    parts.append(f"40534 = 0x{switch_word(step.method, step.switch, saver):08X}")
+    return ", ".join(parts)
+
+
+def apply_switch_step(inverter: Inverter, step: SwitchStep, saver: bool) -> None:
+    inverter.ensure_fresh()
+    if step.setpoint_w is not None:
+        ok, reason, _ = inverter.write_value("battery_power_setpoint", step.setpoint_w)
+        if not ok:
+            raise Aborted(f"40571 = {step.setpoint_w} refused ({reason})")
+    if step.switch_register is not None:
+        write_switch_register(inverter, step.switch_register)
+    word = switch_word(step.method, step.switch, saver)
+    ok, reason, _ = inverter.write_control_word(word)
+    if not ok:
+        raise Aborted(f"40534 = 0x{word:08X} refused ({reason})")
+
+
+def rest(inverter: Inverter, saver: bool, entry: dict[str, Any]) -> None:
+    """Write the baseline and watch the battery go back to its own behaviour."""
+    release_switch(inverter, saver)
+    print(f"  Baseline written; watching {SWITCH_REST_S}s before the next step")
+    entry["rest_samples"] = []
+    watch_switch(inverter, SWITCH_REST_S, "rest", into=entry["rest_samples"])
+    entry["rest_metrics"] = battery_metrics(entry["rest_samples"])
+
+
+def run_switch_step(
+    inverter: Inverter,
+    report: Report,
+    run: SwitchRun,
+    step: SwitchStep,
+    saver: bool,
+    assume_yes: bool,
+) -> bool | None:
+    """Run one step; return whether the switch acted, None if skipped."""
+    print(f"== Switch step {step.number}: {step.name} ==")
+    print(f"  Conditions: {step.conditions}")
+    plan = describe_step(step, saver)
+    if not confirm_step(inverter, assume_yes, plan):
+        report.switch[f"{step.number} {step.name}"] = "skipped"
+        print("  Skipped.\n")
+        return None
+    entry = run.step(
+        step.number,
+        step.name,
+        written=plan,
+        check=str(step.check),
+        conditions=step.conditions,
+    )
+    markers = (
+        (
+            (SWITCH_LOAD_ON_S, "Switch ON a 1-2 kW load now (kettle, oven)."),
+            (SWITCH_LOAD_OFF_S, "Switch the load OFF now."),
+        )
+        if step.load_step
+        else ()
+    )
+    apply_switch_step(inverter, step, saver)
+    entry["samples"] = []
+    watch_switch(inverter, SWITCH_STEP_S, "step", markers, entry["samples"])
+    metrics = battery_metrics(entry["samples"])
+    verdict, acted = judge_switch(step.check, metrics)
+    entry.update(
+        metrics=metrics,
+        verdict=verdict,
+        acted=acted,
+        status_1_seen=bits_seen(entry["samples"], "status_1"),
+        status_2_seen=bits_seen(entry["samples"], "status_2"),
+        command_seen=bits_seen(entry["samples"], "command"),
+    )
+    report.switch[f"{step.number} {step.name}"] = verdict
+    print(f"  Result: {verdict}")
+    print(f"  {format_metrics(metrics)}")
+    print(
+        f"  40530 seen {entry['status_1_seen']}; 40532 seen "
+        f"{entry['status_2_seen']}; 40534 read back {entry['command_seen']}"
+    )
+    rest(inverter, saver, entry)
+    print()
+    return acted
+
+
+def format_metrics(metrics: dict[str, Any]) -> str:
+    if not metrics.get("samples"):
+        return "no battery readings"
+    return (
+        f"|battery| mean {metrics['mean_abs_w']:.0f} W, p95 {metrics['p95_abs_w']:.0f}"
+        f" W, max {metrics['max_abs_w']:.0f} W, "
+        f"{metrics['share_above_100w']:.0%} above {SWITCH_BUSY_W:.0f} W; longest "
+        f"discharge {metrics['longest_discharge_s']:.0f}s, charge "
+        f"{metrics['longest_charge_s']:.0f}s; SOC {metrics['soc_start']} -> "
+        f"{metrics['soc_end']}%"
+    )
+
+
+def phase(
+    inverter: Inverter, entry: dict[str, Any], seconds: float, name: str
+) -> list[dict[str, Any]]:
+    """Watch one phase of a step into its samples; return that phase's samples."""
+    start = len(entry["samples"])
+    watch_switch(inverter, seconds, name, into=entry["samples"])
+    return entry["samples"][start:]
+
+
+def first_time(
+    samples: list[dict[str, Any]], condition: Callable[[dict[str, Any]], bool]
+) -> float | None:
+    return next((s["t"] for s in samples if condition(s)), None)
+
+
+def run_switch_failsafe(
+    inverter: Inverter, report: Report, run: SwitchRun, saver: bool, assume_yes: bool
+) -> None:
+    """Step 6: does the switch lapse with the heartbeat, and come back with it?"""
+    name = "fail-safe: heartbeat stopped under switch 3"
+    print(f"== Switch step {SWITCH_FAILSAFE_STEP}: {name} ==")
+    word = switch_word(ControlMode.DEFAULT, Switch.HOLD, saver)
+    plan = (
+        f"40534 = 0x{word:08X}, then no heartbeat for {SWITCH_FAILSAFE_GAP_S}s, "
+        f"then the heartbeat again for {SWITCH_FAILSAFE_RESUME_S}s without rewriting"
+    )
+    if not confirm_step(inverter, assume_yes, plan):
+        report.switch[f"{SWITCH_FAILSAFE_STEP} {name}"] = "skipped"
+        print("  Skipped.\n")
+        return
+    entry = run.step(SWITCH_FAILSAFE_STEP, name, written=plan, samples=[])
+    inverter.ensure_fresh()
+    inverter.write_control_word(word)
+    applied = phase(inverter, entry, SWITCH_FAILSAFE_APPLY_S, "applied")
+    print("  Stopping the heartbeat.")
+    inverter.heartbeat_running = False
+    stopped_at = inverter.last_heartbeat or time.monotonic()
+    offset = time.monotonic() - stopped_at
+    lapsed = phase(inverter, entry, SWITCH_FAILSAFE_GAP_S, "no heartbeat")
+    for sample in lapsed:
+        sample["since_heartbeat_s"] = round(sample["t"] + offset, 1)
+    print("  Heartbeat running again; 40534 not rewritten.")
+    inverter.heartbeat_running = True
+    inverter.heartbeat()
+    resumed = phase(inverter, entry, SWITCH_FAILSAFE_RESUME_S, "heartbeat again")
+
+    released_bit = first_time(
+        lapsed, lambda s: bit(s["status_1"], STATUS_MANUAL_BIT) is False
+    )
+    moved = first_time(
+        lapsed,
+        lambda s: s["battery_w"] is not None and abs(s["battery_w"]) > SWITCH_BUSY_W,
+    )
+    resumed_metrics = battery_metrics(resumed)
+    reapplied, _ = judge_switch(SwitchCheck.HOLD, resumed_metrics)
+    verdict = (
+        "battery moved "
+        + (f"{moved + offset:.0f}s" if moved is not None else "never")
+        + " after the last heartbeat; bit 11 cleared "
+        + (f"{released_bit + offset:.0f}s" if released_bit is not None else "never")
+        + f" after it; with the heartbeat back: {reapplied}"
+    )
+    entry.update(
+        applied_metrics=battery_metrics(applied),
+        lapsed_metrics=battery_metrics(lapsed),
+        resumed_metrics=resumed_metrics,
+        battery_moved_after_s=None if moved is None else round(moved + offset, 1),
+        manual_bit_cleared_after_s=None
+        if released_bit is None
+        else round(released_bit + offset, 1),
+        verdict=verdict,
+    )
+    report.switch[f"{SWITCH_FAILSAFE_STEP} {name}"] = verdict
+    print(f"  Result: {verdict}")
+    rest(inverter, saver, entry)
+    print()
+
+
+def run_switch_persistence(
+    inverter: Inverter, report: Report, run: SwitchRun, saver: bool, assume_yes: bool
+) -> None:
+    """Step 7: does a control word without the switch bits clear the switch?"""
+    name = "persistence: method word rewritten without the switch"
+    print(f"== Switch step {SWITCH_PERSIST_STEP}: {name} ==")
+    hold = switch_word(ControlMode.DEFAULT, Switch.HOLD, saver)
+    method = switch_word(ControlMode.BATTERY_LIMITS, Switch.ALLOW, saver)
+    # 40571 at 0 is "no limit" under method 3, so a cleared switch lets the battery
+    # move again, where the +1 W hold would look the same as a kept switch.
+    plan = (
+        f"40534 = 0x{hold:08X} for {SWITCH_PERSIST_BEFORE_S}s, then 40571 = 0 and "
+        f"40534 = 0x{method:08X} for {SWITCH_PERSIST_AFTER_S}s"
+    )
+    if not confirm_step(inverter, assume_yes, plan):
+        report.switch[f"{SWITCH_PERSIST_STEP} {name}"] = "skipped"
+        print("  Skipped.\n")
+        return
+    entry = run.step(SWITCH_PERSIST_STEP, name, written=plan, samples=[])
+    inverter.ensure_fresh()
+    inverter.write_control_word(hold)
+    before = phase(inverter, entry, SWITCH_PERSIST_BEFORE_S, "switch")
+    print("  Rewriting 40534 with the method only.")
+    inverter.ensure_fresh()
+    inverter.write_value("battery_power_setpoint", 0)
+    inverter.write_control_word(method)
+    after = phase(inverter, entry, SWITCH_PERSIST_AFTER_S, "method only")
+    before_metrics, after_metrics = battery_metrics(before), battery_metrics(after)
+    held_before, _ = judge_switch(SwitchCheck.HOLD, before_metrics)
+    held_after, kept = judge_switch(SwitchCheck.HOLD, after_metrics)
+    verdict = (
+        f"switch {'KEPT' if kept else 'CLEARED'} by the rewrite "
+        f"(before: {held_before}; after: {held_after}; 40534 read back "
+        f"{bits_seen(before, 'command')} -> {bits_seen(after, 'command')})"
+    )
+    entry.update(
+        before_metrics=before_metrics,
+        after_metrics=after_metrics,
+        kept=kept,
+        verdict=verdict,
+    )
+    report.switch[f"{SWITCH_PERSIST_STEP} {name}"] = verdict
+    print(f"  Result: {verdict}")
+    rest(inverter, saver, entry)
+    print()
+
+
+def check_switch_conditions(inverter: Inverter) -> None:
+    """Refuse to start outside the SOC range or with a fault standing."""
+    sample = switch_sample(inverter)
+    sample["t"] = 0.0
+    print(switch_line(inverter, sample))
+    check_surprises(sample, SWITCH_STATUS_MISSES - 1)
+    low, high = SWITCH_SOC_RANGE
+    soc = sample["soc"]
+    if soc is None or not low <= soc <= high:
+        raise Aborted(
+            f"The battery is at {soc}%. The probe needs {low:.0f}-{high:.0f}% so "
+            "both directions can be blocked and seen; run it when it is."
+        )
+
+
+def run_switch_probe(
+    inverter: Inverter,
+    report: Report,
+    run: SwitchRun,
+    saver: bool,
+    steps: tuple[int, ...],
+    assume_yes: bool,
+) -> None:
+    """Run the switch steps in order; step 5 stands in for 4, 6 and 7 on a fail."""
+    if not take_control(inverter, report):
+        raise Aborted("The heartbeat was refused, so no command would be acted on.")
+    release_switch(inverter, saver)
+    by_number = {step.number: step for step in SWITCH_STEPS}
+    acted: dict[int, bool | None] = {}
+    for number in (0, 1, 2, 3):
+        if number in steps:
+            acted[number] = run_switch_step(
+                inverter, report, run, by_number[number], saver, assume_yes
+            )
+    hold_failed = acted.get(1) is False
+    if hold_failed:
+        print("Step 1 did not hold the battery at 0 W.\n")
+        if 5 in steps and not any(acted.get(number) for number in (1, 2, 3)):
+            run_switch_step(inverter, report, run, by_number[5], saver, assume_yes)
+        print("Stopping here: the switch steps after 5 need a working switch.\n")
+        return
+    if 4 in steps:
+        run_switch_step(inverter, report, run, by_number[4], saver, assume_yes)
+    if 5 in steps and 1 not in steps:
+        run_switch_step(inverter, report, run, by_number[5], saver, assume_yes)
+    if SWITCH_FAILSAFE_STEP in steps:
+        run_switch_failsafe(inverter, report, run, saver, assume_yes)
+    if SWITCH_PERSIST_STEP in steps:
+        run_switch_persistence(inverter, report, run, saver, assume_yes)
+
+
+def print_switch_table(run: SwitchRun) -> None:
+    rows = [
+        (
+            str(entry["number"]),
+            f"{entry['metrics']['mean_abs_w']:.0f}",
+            f"{entry['metrics']['p95_abs_w']:.0f}",
+            f"{entry['metrics']['max_abs_w']:.0f}",
+            f"{entry['metrics']['share_above_100w']:.0%}",
+            f"{entry['metrics']['longest_discharge_s']:.0f}",
+            f"{entry['metrics']['longest_charge_s']:.0f}",
+            entry["verdict"].split(":")[0],
+        )
+        for entry in run.steps
+        if entry.get("metrics", {}).get("samples")
+    ]
+    if not rows:
+        return
+    header = ("step", "mean W", "p95 W", "max W", ">100 W", "dis s", "chg s", "")
+    widths = [max(len(row[i]) for row in (header, *rows)) for i in range(len(header))]
+    print(f"== Switch steps, |battery power| after the first {SWITCH_SETTLE_S:.0f}s ==")
+    for row in (header, *rows):
+        print(
+            "  "
+            + "  ".join(
+                cell.rjust(width) for cell, width in zip(row, widths, strict=True)
+            )
+        )
+    print()
+
+
+def write_switch_run(path: Path, run: SwitchRun) -> None:
+    path.write_text(
+        json.dumps(asdict(run), indent=2, default=str) + "\n", encoding="utf-8"
+    )
+    print(f"Switch probe data written to {path}.")
+
+
+class Tee:
+    """Write to the terminal and a log file at once."""
+
+    def __init__(self, stream: Any, log: Any) -> None:
+        self._stream = stream
+        self._log = log
+
+    def write(self, text: str) -> int:
+        self._log.write(text)
+        self._log.flush()
+        return self._stream.write(text)
+
+    def flush(self) -> None:
+        self._stream.flush()
+        self._log.flush()
+
+    def isatty(self) -> bool:
+        return self._stream.isatty()
+
+
 def hand_back(inverter: Inverter, report: Report, saver: bool, wait: bool) -> None:
     print("== Handing back to the EcoFlow app ==")
     return_to_default(inverter, saver)
@@ -1396,6 +2163,7 @@ def print_summary(inverter: Inverter, report: Report) -> None:
             line += f"; status {result.status_report}"
         rows.append((result.name, line))
     rows += [(f"reserve: {case}", result) for case, result in report.reserve.items()]
+    rows += [(f"switch: {step}", result) for step, result in report.switch.items()]
     if report.grid_feed != "not tested":
         rows.append(("grid feed switch", report.grid_feed))
     rows.append(("hand back", report.handback))
@@ -1435,7 +2203,31 @@ def parse_arguments() -> argparse.Namespace:
         "leaves out the app reference cases.",
     )
     parser.add_argument(
-        "--yes", action="store_true", help="start without asking for confirmation"
+        "--switch-probe",
+        action="store_true",
+        help="instead of the control methods, test whether bits 8-9 of 40534 (and "
+        "40632, if they do nothing) block the battery: hold, no discharge, no "
+        "charge. About an hour; asks before each step unless --yes. Saves a log "
+        "and JSON in --out-dir.",
+    )
+    parser.add_argument(
+        "--steps",
+        default=",".join(str(number) for number in SWITCH_STEP_NUMBERS),
+        metavar="N,N",
+        help="with --switch-probe, the steps to run. Default: all; 5 only runs when "
+        "1 to 3 had no effect, or when 1 is left out.",
+    )
+    parser.add_argument(
+        "--out-dir",
+        default=".",
+        metavar="DIR",
+        help="with --switch-probe, where the log and JSON go. Default: here.",
+    )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="start without asking for confirmation; with --switch-probe, only "
+        "skips the question before each step",
     )
     parser.add_argument(
         "--skip-manual",
@@ -1466,6 +2258,16 @@ def parse_arguments() -> argparse.Namespace:
         parser.error(
             f"--power must be between {MIN_TEST_POWER_W} and {MAX_TEST_POWER_W}"
         )
+    if arguments.switch_probe and arguments.reserve_probe:
+        parser.error("--switch-probe and --reserve-probe run separately")
+    try:
+        arguments.steps = tuple(
+            int(number) for number in arguments.steps.split(",") if number.strip()
+        )
+    except ValueError:
+        parser.error("--steps takes step numbers separated by commas")
+    if unknown := set(arguments.steps) - set(SWITCH_STEP_NUMBERS):
+        parser.error(f"--steps: no step {', '.join(map(str, sorted(unknown)))}")
     return arguments
 
 
@@ -1493,6 +2295,7 @@ def build_report(
             "power_w": arguments.power,
             "settle_s": CONTROL_SETTLE_S,
             "reserve_probe": arguments.reserve_probe,
+            "switch_probe": arguments.switch_probe,
         },
         conditions=conditions,
         heartbeat=report.heartbeat,
@@ -1508,6 +2311,7 @@ def build_report(
             },
             "grid_feed_switch": report.grid_feed,
             "reserve_probe": report.reserve,
+            "switch_probe": report.switch,
         },
         outcome=outcome,
         abort_reason=abort_reason,
@@ -1522,6 +2326,33 @@ def write_json(path: str, report: core.ControlTestReport) -> None:
 
 
 def confirm(arguments: argparse.Namespace, manual: bool) -> bool:
+    if arguments.switch_probe:
+        print("This probe writes to the inverter. It takes about an hour:")
+        print("  - write a battery setpoint to check the 32-bit word order,")
+        print(
+            f"  - steps {', '.join(map(str, arguments.steps))}, each "
+            f"{SWITCH_STEP_S // 60} minutes then {SWITCH_REST_S // 60} on the "
+            "baseline: today's hold, then bits 8-9 of 40534 as hold, no discharge,"
+        )
+        print(
+            "    no charge and under method 3; 40632 only if those do nothing; "
+            "then a heartbeat lapse and a rewrite without the switch,"
+        )
+        print("  - ask before each step, and for a 1-2 kW load during the hold,")
+        print("  - return control to the EcoFlow app.")
+        print(
+            "It never sets bits 0-1 (off-grid, shutdown) or 10-31 of 40534, and stops "
+            "and restores at once on off-grid, a fault or the system stopping."
+        )
+        print(
+            "Turn off Modbus Control in Home Assistant a minute before, and have the "
+            "EcoFlow app open. Ctrl+C stops the probe and restores the inverter."
+        )
+        # Asked even with --yes, which only skips the questions before each step.
+        try:
+            return input("Type yes to start: ").strip().lower() == "yes"
+        except EOFError:
+            return False
     if arguments.reserve_probe:
         minutes = len(RESERVE_CASES) * (RESERVE_SETTLE_S + RESERVE_RELEASE_S) // 60 + 3
         print(f"This probe writes to the inverter. It takes up to {minutes} minutes:")
@@ -1574,6 +2405,15 @@ def main() -> int:
     arguments = parse_arguments()
     manual = not arguments.skip_manual and sys.stdin.isatty()
     version = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
+    switch_run: SwitchRun | None = None
+    switch_path: Path | None = None
+    if arguments.switch_probe:
+        stamp = datetime.now(UTC).astimezone().strftime("%Y%m%d-%H%M%S")
+        switch_path = Path(arguments.out_dir) / f"switch-probe-{stamp}.json"
+        switch_path.parent.mkdir(parents=True, exist_ok=True)
+        log = switch_path.with_suffix(".log").open("w", encoding="utf-8")
+        sys.stdout = Tee(sys.stdout, log)
+        print(f"Logging to {switch_path.with_suffix('.log')}")
     print("EcoFlow PowerOcean control test")
     print(
         f"Version {version}; {arguments.host}:{arguments.port}; "
@@ -1614,10 +2454,24 @@ def main() -> int:
         conditions = core.conditions_of({**raw, **derived})
         saver = bool(derived.get("battery_saver_mode_ena"))
         originals = {key: inverter.read_int(key) for key in SETPOINT_KEYS}
+        if arguments.switch_probe:
+            switch_run = SwitchRun(
+                started=datetime.now(UTC).astimezone().isoformat(),
+                firmware=identity.get("firmware_version"),
+                model=str(model),
+            )
+            check_switch_conditions(inverter)
 
         needs_cleanup = True
         test_write_order(inverter, report)
-        if arguments.reserve_probe:
+        if switch_run is not None:
+            report.manual["battery saver and settings"] = "skipped (--switch-probe)"
+            run_switch_probe(
+                inverter, report, switch_run, saver, arguments.steps, arguments.yes
+            )
+            if inverter.heartbeat_running:
+                hand_back(inverter, report, saver, not arguments.no_handback_wait)
+        elif arguments.reserve_probe:
             report.manual["battery saver and settings"] = "skipped (--reserve-probe)"
             run_reserve_probe(inverter, report, saver, manual)
             if inverter.heartbeat_running:
@@ -1648,11 +2502,16 @@ def main() -> int:
     except Aborted as reason:
         abort_reason = str(reason)
         print(f"Stopped: {reason}\n")
+        if switch_run is not None and needs_cleanup:
+            print(
+                "  Check the system and the EcoFlow app before running anything else.\n"
+            )
     finally:
         if inverter is not None and needs_cleanup:
             print("Restoring the inverter...")
             try:
-                return_to_default(inverter, saver)
+                # Also writes 40632 back to 0 if a step touched it.
+                release_switch(inverter, saver)
                 # The grid feed settings are only acted on under control, so they
                 # go back before the heartbeat stops.
                 restore_originals(inverter, originals)
@@ -1682,6 +2541,11 @@ def main() -> int:
             print_summary(inverter, report)
             print(f"{reader.reads} reads; {inverter.writes} writes.")
         client.close()
+        if switch_run is not None and switch_path is not None:
+            switch_run.outcome = "done" if abort_reason is None else "aborted"
+            switch_run.abort_reason = abort_reason
+            print_switch_table(switch_run)
+            write_switch_run(switch_path, switch_run)
         if arguments.json:
             write_json(
                 arguments.json,
