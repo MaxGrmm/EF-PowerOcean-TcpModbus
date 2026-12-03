@@ -81,6 +81,11 @@ class FakeInverter:
     # Polls after the heartbeat stops until it reports the app back in charge.
     handback_polls: int = 0
     method: ControlMode = ControlMode.DEFAULT
+    # The battery power switch, bits 8-9 of the control word, and whether it acts.
+    switch: int = 0
+    obeys_switch: bool = True
+    # What the battery does on its own, so a switch stopping it shows.
+    own_battery_w: float = -800.0
     setpoints: dict[str, int] = field(
         default_factory=lambda: dict.fromkeys(SETPOINTS, 0)
     )
@@ -105,6 +110,9 @@ class FakeInverter:
             word = int32(words)
             value = (word >> METHOD_SHIFT) & device_const.CONTROL_COMMAND_METHOD_MASK
             self.method = next(m for m in ControlMode if m.command_value == value)
+            self.switch = (
+                word >> device_const.CONTROL_COMMAND_SWITCH_SHIFT
+            ) & device_const.CONTROL_COMMAND_SWITCH_MASK
             return
         for key, register in SETPOINTS.items():
             if register.address == address:
@@ -113,9 +121,12 @@ class FakeInverter:
     def frame(self) -> dict[str, Any]:
         if not self.beating and self.handback_polls:
             self.handback_polls -= 1
-        battery, grid, inverter = 0.0, HOUSE_W, 0.0
+        battery, inverter = self.own_battery_w, 0.0
+        grid = HOUSE_W + battery
         acting = self.in_control and self.method in self.follows
-        if acting and self.method is ControlMode.BATTERY_LIMITS:
+        if self.in_control and self.obeys_switch and self.switch:
+            battery, grid = 0.0, HOUSE_W
+        elif acting and self.method is ControlMode.BATTERY_LIMITS:
             battery = float(self.setpoints["battery_power_setpoint"])
             grid = HOUSE_W + battery
         elif acting and self.method is ControlMode.SYSTEM_FEED:
@@ -309,6 +320,35 @@ async def test_a_method_the_firmware_ignores_is_reported_not_followed(
 
 
 @pytest.mark.usefixtures("hass")
+@pytest.mark.parametrize(
+    ("obeys", "own_battery_w", "expected"),
+    (
+        (False, -800.0, "not_followed"),
+        (True, 0.0, "inconclusive"),
+    ),
+)
+async def test_the_battery_hold_switch_is_judged_on_the_battery_stopping(
+    coordinator: FakeCoordinator,
+    inverter: FakeInverter,
+    obeys: bool,
+    own_battery_w: float,
+    expected: str,
+) -> None:
+    """A battery already idle cannot show the switch stopping it."""
+    inverter.obeys_switch = obeys
+    inverter.own_battery_w = own_battery_w
+
+    report = await runner(coordinator).async_run(1500)
+
+    assert verdicts(report)["battery hold switch"] == expected
+    assert any(
+        address == device_const.CONTROL_COMMAND_REGISTER and words == [0, 0x0300]
+        for address, words in inverter.writes
+    )
+    assert inverter.switch == 0
+
+
+@pytest.mark.usefixtures("hass")
 async def test_the_inverter_is_left_on_the_default_method(
     coordinator: FakeCoordinator, inverter: FakeInverter
 ) -> None:
@@ -460,7 +500,7 @@ async def test_a_notification_says_the_report_is_ready(
     notifications = persistent_notification._async_get_or_create_notifications(hass)
     (notification,) = notifications.values()
     assert notification["title"] == "Control test finished"
-    assert "6 followed" in notification["message"]
+    assert "7 followed" in notification["message"]
     assert "control_test_" in notification["message"]
     # Without a device registered, the device page is named but not linked.
     assert "device page" in notification["message"]

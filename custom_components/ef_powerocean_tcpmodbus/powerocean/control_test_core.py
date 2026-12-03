@@ -21,6 +21,8 @@ from .const import (
     CONTROL_COMMAND_BATTERY_SAVER_BIT,
     CONTROL_COMMAND_METHOD_MASK,
     CONTROL_COMMAND_METHOD_SHIFT,
+    CONTROL_COMMAND_SWITCH_MASK,
+    CONTROL_COMMAND_SWITCH_SHIFT,
     CONTROL_FEATURES,
     CONTROL_STATUS_DAMPING_POLLS,
     FEED_IN_POWER_MAX_KEY,
@@ -31,6 +33,7 @@ from .models import (
     BATTERY_FULL_SOC,
     POWER_TOLERANCE_FRACTION,
     POWER_TOLERANCE_W,
+    BatterySwitch,
     ControlFeature,
     ControlMode,
     ControlStatus,
@@ -108,10 +111,17 @@ class CoreTest:
     measure_key: str
     # +1 draws into the battery or from the grid, -1 feeds out.
     sign: int
+    # The battery power switch sent with the method. A test of the switch holds
+    # the battery at 0 W with the setpoint released, rather than at a power.
+    switch: BatterySwitch = BatterySwitch.ALLOW
 
     @property
     def charges(self) -> bool:
         return self.sign > 0
+
+    @property
+    def tests_switch(self) -> bool:
+        return self.switch is not BatterySwitch.ALLOW
 
 
 def from_feature(name: str, feature: ControlFeature) -> CoreTest:
@@ -150,6 +160,16 @@ CORE_TESTS: Final = (
         "inverter_power_setpoint",
         "inverter_output_power",
         -1,
+    ),
+    # Bits 8-9 of 40534, which Hold battery and the guards rely on where the model
+    # has the battery_switch trait: the battery stops, whichever way it was going.
+    CoreTest(
+        "battery hold switch",
+        ControlMode.DEFAULT,
+        "battery_power_setpoint",
+        "battery_power",
+        1,
+        switch=BatterySwitch.HOLD,
     ),
 )
 
@@ -263,13 +283,18 @@ class ControlTestReport:
         return {result.name: str(result.verdict) for result in self.features}
 
 
-def compose_control_word(method: ControlMode, battery_saver: bool) -> int:
-    """Build a control word from the method and battery-saver state."""
+def compose_control_word(
+    method: ControlMode,
+    battery_saver: bool,
+    switch: BatterySwitch = BatterySwitch.ALLOW,
+) -> int:
+    """Build a control word from the method, battery-saver state and switch."""
     word = (
         method.command_value & CONTROL_COMMAND_METHOD_MASK
     ) << CONTROL_COMMAND_METHOD_SHIFT
     if battery_saver:
         word |= 1 << CONTROL_COMMAND_BATTERY_SAVER_BIT
+    word |= (switch & CONTROL_COMMAND_SWITCH_MASK) << CONTROL_COMMAND_SWITCH_SHIFT
     return word
 
 
@@ -327,6 +352,9 @@ def achievable_power(test: CoreTest, frame: Mapping[str, Any]) -> float | None:
 
 def skip_reason(test: CoreTest, frame: Mapping[str, Any]) -> str:
     """Return why the battery cannot run the test now, or an empty string."""
+    if test.tests_switch:
+        # Whether the battery was moving to begin with decides it, see plan_test.
+        return ""
     soc = frame.get("battery_soc")
     floor = float(frame.get("min_soc_limit") or 0)
     if soc is None:
@@ -373,6 +401,11 @@ def plan_test(
     test: CoreTest, frame: Mapping[str, Any], power: float
 ) -> tuple[Plan | None, str]:
     """Return the plan for a test, or None and why it cannot run now."""
+    if test.tests_switch:
+        # Only a battery that was moving can show the switch stopping it.
+        baseline, _ = measure(test, frame)
+        moving = baseline is None or is_decisive(test, 0.0, baseline)
+        return Plan(0.0, baseline, moving), ""
     if reason := skip_reason(test, frame):
         return None, reason
 

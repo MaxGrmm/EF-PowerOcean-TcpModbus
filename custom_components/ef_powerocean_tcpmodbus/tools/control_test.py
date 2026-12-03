@@ -497,7 +497,7 @@ class ControlTest:
         ):
             return f"setpoint write refused ({failure})"
         if failure := await self._write_control_word(
-            compose_control_word(test.method, saver)
+            compose_control_word(test.method, saver, test.switch)
         ):
             return f"control word refused ({failure})"
         return ""

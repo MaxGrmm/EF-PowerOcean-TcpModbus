@@ -687,7 +687,7 @@ def send(inverter: Inverter, test: CoreTest, power: float, saver: bool) -> str:
     if not ok:
         return f"setpoint write refused ({reason})"
     ok, reason, _ = inverter.write_control_word(
-        compose_control_word(test.method, saver)
+        compose_control_word(test.method, saver, test.switch)
     )
     if not ok:
         return f"control word refused ({reason})"
