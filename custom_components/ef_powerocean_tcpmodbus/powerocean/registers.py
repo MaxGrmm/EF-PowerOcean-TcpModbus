@@ -399,20 +399,26 @@ REGISTERS_BY_KEY: Final = {register.key: register for register in MODBUS_REGISTE
 # Registers listed for the PowerOcean in EcoFlow's register schema, or in the V1.0
 # protocol, that are not polled. The schema:
 # https://github.com/ecoflow-oasis-official/ha-ecoflow-official/blob/main/custom_components/ha_ecoflow_official/registers_schema.py
+# EcoFlow's Local API page (17 November 2026) is the public form of the same table:
+# https://cdn-fe.ecoflow.com/69dc953de3f384f94257f6a2/20261117/local-api.html?product=PowerOcean
 # They are only candidates: most are
 # missing from the V1.0 protocol, which leaves 0x0262 (40611) to 0x07FF reserved,
 # and the rest read constant, redundant or unclear values on the hardware so far.
 # Only the register scan reads them, so each can be checked on a live inverter
-# before it is polled or gets an entity. The comment by each says what we think it
-# holds, with its address in the specification.
+# before it is polled or gets an entity. The comment by each says what the page
+# says it holds, where it says, next to what we read, with its address in the
+# specification. The page's Manufacturer, 0x000E (40015), 8 words of ASCII, reads
+# "EcoFlow" on a PowerOcean Plus; it is left out, as the scans show numbers only.
 CANDIDATE_REGISTERS: Final[tuple[RegisterDef, ...]] = (
     # 0x0016, total active power at the inverter; reads 0 on a PowerOcean Plus.
     RegisterDef("inverter_total_active_power", 40023, RegisterType.INT16),
     # 0x0205, the time zone times 4, signed; the V1.0 protocol calls it unused.
     RegisterDef("time_zone", 40518, RegisterType.INT16),
-    # 0x0262, an unknown battery state enum; read 3 both idle and charging.
+    # 0x0262, the battery state: the page says 0 standby, 1 running, 2 stopped, yet
+    # it read 3 both idle and charging.
     RegisterDef("battery_state", 40611, RegisterType.INT16),
-    # 0x0263, read-write, 0 remote, 1 local; read 1 with Modbus control on too.
+    # 0x0263, read-write, 0 remote, 1 local in the schema; the page has no
+    # description. Read 1 with Modbus control on too.
     RegisterDef("battery_control_mode", 40612, RegisterType.UINT16),
     # 0x0264, reactive power of the whole system in var; reads 0 under load.
     RegisterDef("system_reactive_power", 40613),
@@ -426,12 +432,16 @@ CANDIDATE_REGISTERS: Final[tuple[RegisterDef, ...]] = (
     # 0x0270 and 0x0271, the power factor limits, likely in 0.001 (800 = 0.8).
     RegisterDef("pf_limit_supplying_reactive", 40625, RegisterType.UINT16),
     RegisterDef("pf_limit_absorbing_reactive", 40626, RegisterType.UINT16),
-    # 0x0272 and 0x0273, named battery limits, but they read the inverter rating.
+    # 0x0272 and 0x0273, the battery's charge and discharge capability on the page,
+    # but they read the inverter rating.
     RegisterDef("battery_max_charge_capability", 40627, RegisterType.UINT16),
     RegisterDef("battery_max_discharge_capability", 40628, RegisterType.UINT16),
-    # 0x0274, read-write, a cap on the inverter's output in 0.1 %; reads 0.
+    # 0x0274, read-write, a cap on the inverter's output in 0.1 % of a fixed 10 kW
+    # on the page, so 10 W a step; reads 0.
     RegisterDef("inverter_active_output_percent", 40629, RegisterType.UINT16),
-    # 0x0275 to 0x0278, write-only switches meant for Australia; they read 0.
+    # 0x0275 to 0x0278, write-only switches meant for Australia; they read 0. The
+    # battery power switch's values, 0 allow both, 1 no charge, 2 no discharge,
+    # 3 neither, are the ones bits 8-9 of the System Control Command take.
     RegisterDef("vpp_control_mode", 40630, RegisterType.UINT16),
     RegisterDef("soft_start_switch", 40631, RegisterType.UINT16),
     RegisterDef("battery_power_switch", 40632, RegisterType.UINT16),
@@ -442,9 +452,6 @@ CANDIDATE_REGISTERS: Final[tuple[RegisterDef, ...]] = (
     RegisterDef("meter_energy_today", 42113),
     RegisterDef("inverter_energy_today", 42129),
     RegisterDef("battery_energy_today", 42145),
-    # 0x1200 and 0x1202, house consumption; refused, past the 44096 address window.
-    RegisterDef("house_consumption_total", 44609),
-    RegisterDef("house_consumption_today", 44611),
 )
 
 # The address ranges the register scan reads beyond the map, first and last address.
