@@ -106,16 +106,6 @@ class FakeInverter:
     # How fast it charges up to that reserve when the battery is below it.
     app_reserve_charge_w: float = 1500.0
 
-    async def async_read(self, address: int, count: int) -> list[int]:
-        """Answer the control command as written: the method and the switch."""
-        if address != device_const.CONTROL_COMMAND_REGISTER or count != 2:
-            return [0] * count
-        return [
-            0,
-            self.method << device_const.CONTROL_COMMAND_METHOD_SHIFT
-            | self.switch << device_const.CONTROL_COMMAND_SWITCH_SHIFT,
-        ]
-
     async def async_write(
         self,
         address: int,

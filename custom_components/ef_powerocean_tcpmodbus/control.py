@@ -17,7 +17,6 @@ from typing import Any, NamedTuple, Protocol
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt
-from pymodbus.exceptions import ModbusException
 
 from .const import DOMAIN
 from .heartbeat import Heartbeat, StartTask
@@ -355,8 +354,11 @@ class ControlManager:
         self._commanded_feature = ControlFeature.AUTOMATIC
         self._commanded_power = 0.0
         self._commanded_switch = BatterySwitch.ALLOW
-        # Whether the first poll has looked for a switch left from before a restart.
-        self._left_switch_checked = False
+        # A switch to lift at the next poll: one that failed to lift, or one that may
+        # be left from before a restart, which the inverter keeps even under the app.
+        self._release_pending = self._battery_switch
+        # The last control word written, so an unchanged one is not sent again.
+        self._written_word: int | None = None
         # The setpoint that the latest small correction replaced.
         self._retuned_from: float | None = None
         # What the inverter reports about itself, judged only once it has proven to
@@ -1343,24 +1345,15 @@ class ControlManager:
         A restart, a firmware hiccup or Modbus mode toggled in the installer app
         leaves the inverter in its default self-consumption without telling us,
         while the heartbeat writes keep succeeding.
-
-        The System Status has no bit for the battery power switch, so a switch is
-        judged on the battery itself: moving a way it blocks counts as not followed.
         """
-        if not self.in_control:
-            return
         report = self._report
-        method_followed = (
-            None if report is None else report.manual and report.method is self.method
-        )
-        if method_followed:
-            self._follow_proven = True
-        switch_followed = self._switch_followed(self._inputs)
-        if switch_followed is None and (report is None or not self._follow_proven):
+        if report is None or not self.in_control:
             return
-        followed = switch_followed is not False and (
-            method_followed is not False or not self._follow_proven
-        )
+        followed = report.manual and report.method is self.method
+        if followed:
+            self._follow_proven = True
+        if not self._follow_proven:
+            return
         if followed or self._control_written_within(FOLLOW_GRACE_S):
             if followed:
                 self._not_followed_polls = 0
@@ -1374,27 +1367,15 @@ class ControlManager:
         if self._resends < FOLLOW_RESENDS:
             self._resends += 1
             _LOGGER.info(
-                "The inverter reports method %s and Modbus mode %s, battery %s W, "
-                "for %s with battery power switch %s; sending the command again",
-                report.method if report else None,
-                report.manual if report else None,
-                self._inputs.battery_power,
+                "The inverter reports method %s and Modbus mode %s instead of %s; "
+                "sending the command again",
+                report.method,
+                report.manual,
                 self.method,
-                self._commanded_switch.name,
             )
             self._control_stale = True
             return
         self._not_accepted = True
-
-    def _switch_followed(self, inputs: ControlInputs) -> bool | None:
-        """Return whether the battery keeps to the commanded switch, None if unknown.
-
-        Within the guards' deadband, since the battery reading wavers around zero.
-        """
-        battery = inputs.battery_power
-        if self._commanded_switch is BatterySwitch.ALLOW or battery is None:
-            return None
-        return abs(float(battery)) <= GUARD_POWER_DEADBAND_W
 
     def _charge_to_reserve(self) -> Decision | None:
         """Charge from the grid towards the reserve, whatever mode is selected.
@@ -1710,21 +1691,20 @@ class ControlManager:
         battery takes the step up, which is the system working rather than failing.
         """
         definition = self._definition(self._commanded_feature)
-        switch_only = (
+        # A switch hold is judged too: its target is 0 W on the battery.
+        if (
             not definition.commands_power
-            and self._commanded_switch is not BatterySwitch.ALLOW
-        )
-        if not definition.commands_power and not switch_only:
+            and self._commanded_switch is BatterySwitch.ALLOW
+        ):
             self._reset_deviation()
             return
 
         measured = (
             inputs.value(definition.measure_key)
-            if definition.measure_key is not None and not switch_only
-            else inputs.battery_power
+            if definition.measure_key is not None
+            else None
         )
-        # The switch holds the battery at 0 W.
-        target = 0.0 if switch_only else self._commanded_power * definition.sign
+        target = self._commanded_power * definition.sign
         inverter_floor = float(inputs.min_soc_limit or 0.0)
         state = deviation_state(
             signed_target=target,
@@ -1770,8 +1750,8 @@ class ControlManager:
         self._checks.run(data, dt.now())
         self._track_grid_feed_restore(ControlInputs.from_mapping(data))
         try:
-            if not self._left_switch_checked and not self._test_running:
-                await self._async_lift_left_switch()
+            if self._release_pending and not self._test_running:
+                await self._async_release_switch()
             await self.async_apply(data, notify=False)
         except HomeAssistantError as err:
             _LOGGER.debug("Could not apply %s this poll: %r", self._feature, err)
@@ -1905,91 +1885,47 @@ class ControlManager:
         power: float,
         switch: BatterySwitch = BatterySwitch.ALLOW,
     ) -> None:
-        """Write the setpoint, and the control word only where it is not already set.
+        """Send *feature* at *power* with *switch*, as a few control words in order.
 
-        The inverter acts on the setpoint register continuously, so re-selecting a
-        method it already holds achieves nothing and only risks a transient. An
-        authority lapse is the one case that has to assume it was forgotten. The
-        battery power switch shares the word, so a new switch rewrites it too, and
-        every word carries the switch in force, since a word without it clears it.
-
-        Measured on a PowerOcean Plus, the switch is only taken from a word that
-        keeps the method already running: in the same word as a new method it is
-        ignored. So a switch goes out as a second word, after the method's word
-        without it. A switch that was set is first released on the default method:
-        one block straight to another did not lift the first, and lifting a block
-        under a running battery setpoint by the word alone overshot it 5 kW.
+        A setpoint goes out before its method, so the method never acts on a stale
+        one, and is released only once the method no longer acts on it. Measured on
+        a PowerOcean Plus, a battery power switch is ignored in the same word as a new
+        method, so it follows in a word of its own; it outlives the heartbeat, and
+        lifting it under a battery setpoint overshot 5 kW, so it is lifted on the
+        default method, which a switch hold runs. A word the inverter already has
+        is not sent again, unless control went stale.
         """
         if not self._modbus_client.connected:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="not_connected"
             )
 
-        passed_through = False
+        definition = self._definition(feature)
+        if definition.commands_power or switch is not BatterySwitch.ALLOW:
+            await self._async_require_control_authority()
         if (
             self._commanded_switch is not BatterySwitch.ALLOW
             and switch is not self._commanded_switch
         ):
-            await self._async_require_control_authority()
-            await self._async_write_control_word(self._default_word())
-            passed_through = True
+            await self._async_write_new_word(self._default_word())
 
-        definition = self._definition(feature)
-        if definition.commands_power:
-            await self._async_require_control_authority()
-            await self._async_write_setpoint(feature, power)
-        else:
-            await self._async_clear_setpoint(self._commanded_feature)
-
-        word = self._compose_control_command(feature, switch)
         method_word = self._compose_control_command(feature, BatterySwitch.ALLOW)
-        method_new = (
-            passed_through
-            or definition.method is not self.method
-            or self._control_stale
-        )
+        if definition.commands_power:
+            await self._async_write_setpoint(feature, power)
+            await self._async_write_new_word(method_word)
+        else:
+            await self._async_write_new_word(method_word)
+            await self._async_clear_setpoint(self._commanded_feature)
         if switch is not BatterySwitch.ALLOW:
-            # Stored but ignored without a current heartbeat.
-            await self._async_require_control_authority()
-            if method_new and not (
-                passed_through and method_word == self._default_word()
-            ):
-                await self._async_write_control_word(method_word)
-            await self._async_write_control_word(word)
-        elif (method_new or switch is not self._commanded_switch) and not (
-            passed_through and word == self._default_word()
-        ):
-            await self._async_write_control_word(word)
+            await self._async_write_new_word(
+                self._compose_control_command(feature, switch)
+            )
         self._note_control_written()
 
-    async def _async_lift_left_switch(self) -> None:
-        """Lift a battery power switch left set from before Home Assistant started.
-
-        On a PowerOcean Plus the switch outlives the heartbeat and holds the battery
-        under the app too, so one left by a crash or a power cut would keep it at
-        0 W for good. A release is acted on without a heartbeat, so this needs no
-        control and runs whether Modbus Control is on or not. Battery saver is kept.
-        A model that refuses the read has nothing to lift.
-        """
-        self._left_switch_checked = True
-        try:
-            words = await self._modbus_client.async_read(CONTROL_COMMAND_REGISTER, 2)
-        except (HomeAssistantError, ModbusException) as err:
-            _LOGGER.debug("Could not read the control command: %r", err)
-            return
-        # Read back as written, high word first, on a PowerOcean Plus; a word that
-        # only uses the low bits is told by the other one being 0.
-        if len(words) != 2 or (words[0] and words[1]):
-            return
-        word = words[0] | words[1]
-        if not word >> CONTROL_COMMAND_SWITCH_SHIFT & CONTROL_COMMAND_SWITCH_MASK:
-            return
-        kept = word & (1 << CONTROL_COMMAND_BATTERY_SAVER_BIT)
-        _LOGGER.info(
-            "Lifting the battery power switch left set in the control command (0x%08X)",
-            word,
-        )
-        await self._async_write_control_word(kept)
+    async def _async_write_new_word(self, value: int) -> None:
+        """Write a control word, unless the inverter already has it."""
+        if value != self._written_word or self._control_stale:
+            await self._async_write_control_word(value)
 
     def _default_word(self) -> int:
         """Return the control word for the default method with no switch."""
@@ -1998,16 +1934,14 @@ class ControlManager:
         )
 
     async def _async_release_switch(self) -> None:
-        """Let the battery move both ways again before control is given up.
+        """Let the battery move both ways again, on the default method.
 
-        The inverter may keep a switch after the heartbeat lapses, so it is never
-        left to the lapse. Best effort: a write that fails is logged, and the
-        heartbeat stops all the same.
+        The inverter keeps a switch after the heartbeat lapses, even under the app,
+        so it is never left to the lapse. Lifting needs no heartbeat, so a write
+        that fails is tried again at every poll until one succeeds.
         """
-        if self._commanded_switch is BatterySwitch.ALLOW:
+        if self._commanded_switch is BatterySwitch.ALLOW and not self._release_pending:
             return
-        # On the default method, so a battery setpoint left behind cannot overshoot
-        # in the minute before the inverter returns to the app.
         word = self._default_word()
         failure: object = "not connected"
         if self._modbus_client.connected:
@@ -2018,21 +1952,21 @@ class ControlManager:
             else:
                 self._commanded_switch = BatterySwitch.ALLOW
                 # The inverter is on the default method now, whatever was commanded.
-                self._control_stale = True
+                if self._enabled:
+                    self._control_stale = True
                 return
-        _LOGGER.warning(
-            "Could not release the battery power switch (0x%08X): %s", word, failure
-        )
+        if not self._release_pending:
+            _LOGGER.warning(
+                "Could not release the battery power switch (0x%08X), "
+                "trying again at the next poll: %s",
+                word,
+                failure,
+            )
+        self._release_pending = True
 
     async def _async_apply_control_command(self) -> None:
         """Write the control word once and refresh so the read-back shows it."""
         value = self._compose_control_command()
-        if value & CONTROL_COMMAND_UNSAFE_BITS:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="unsafe_control_command",
-                translation_placeholders={"value": f"0x{value:08X}"},
-            )
         if not self._modbus_client.connected:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="not_connected"
@@ -2100,6 +2034,7 @@ class ControlManager:
         )
 
     async def _async_write_control_word(self, value: int) -> None:
+        """Write a control word, refusing one that reaches an unsafe bit."""
         if value & CONTROL_COMMAND_UNSAFE_BITS:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -2111,6 +2046,9 @@ class ControlManager:
             encode_register(value, RegisterType.UINT32),
             what=f"control command 0x{value:08X}",
         )
+        self._written_word = value
+        # Whatever switch the inverter had, it now has the one written.
+        self._release_pending = False
 
     def _note_control_written(self) -> None:
         """Record a command as delivered, so polling neither repeats nor drops it."""

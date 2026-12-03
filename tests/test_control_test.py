@@ -49,7 +49,6 @@ from custom_components.ef_powerocean_tcpmodbus.tools.control_test import (
     Timing,
 )
 from tests.harness import MockConfigEntry
-from tests.simulation import take_switch
 
 SETPOINTS = {
     key: register_map.REGISTERS_BY_KEY[key]
@@ -82,11 +81,6 @@ class FakeInverter:
     # Polls after the heartbeat stops until it reports the app back in charge.
     handback_polls: int = 0
     method: ControlMode = ControlMode.DEFAULT
-    # The battery power switch, bits 8-9 of the control word, and whether it acts.
-    switch: int = 0
-    obeys_switch: bool = True
-    # What the battery does on its own, so a switch stopping it shows.
-    own_battery_w: float = -800.0
     setpoints: dict[str, int] = field(
         default_factory=lambda: dict.fromkeys(SETPOINTS, 0)
     )
@@ -110,15 +104,7 @@ class FakeInverter:
         if address == device_const.CONTROL_COMMAND_REGISTER:
             word = int32(words)
             value = (word >> METHOD_SHIFT) & device_const.CONTROL_COMMAND_METHOD_MASK
-            method = next(m for m in ControlMode if m.command_value == value)
-            self.switch = take_switch(
-                self.method.command_value,
-                self.switch,
-                value,
-                (word >> device_const.CONTROL_COMMAND_SWITCH_SHIFT)
-                & device_const.CONTROL_COMMAND_SWITCH_MASK,
-            )
-            self.method = method
+            self.method = next(m for m in ControlMode if m.command_value == value)
             return
         for key, register in SETPOINTS.items():
             if register.address == address:
@@ -127,12 +113,9 @@ class FakeInverter:
     def frame(self) -> dict[str, Any]:
         if not self.beating and self.handback_polls:
             self.handback_polls -= 1
-        battery, inverter = self.own_battery_w, 0.0
-        grid = HOUSE_W + battery
+        battery, grid, inverter = 0.0, HOUSE_W, 0.0
         acting = self.in_control and self.method in self.follows
-        if self.in_control and self.obeys_switch and self.switch:
-            battery, grid = 0.0, HOUSE_W
-        elif acting and self.method is ControlMode.BATTERY_LIMITS:
+        if acting and self.method is ControlMode.BATTERY_LIMITS:
             battery = float(self.setpoints["battery_power_setpoint"])
             grid = HOUSE_W + battery
         elif acting and self.method is ControlMode.SYSTEM_FEED:
@@ -326,33 +309,6 @@ async def test_a_method_the_firmware_ignores_is_reported_not_followed(
 
 
 @pytest.mark.usefixtures("hass")
-@pytest.mark.parametrize(
-    ("obeys", "follows", "expected"),
-    (
-        (True, set(ControlMode), "followed"),
-        (False, set(ControlMode), "not_followed"),
-        # Nothing charging to hold back, so a battery at 0 W proves nothing.
-        (True, {ControlMode.SYSTEM_FEED}, "inconclusive"),
-    ),
-)
-async def test_the_battery_hold_switch_is_judged_against_a_charge_command(
-    coordinator: FakeCoordinator,
-    inverter: FakeInverter,
-    obeys: bool,
-    follows: set[ControlMode],
-    expected: str,
-) -> None:
-    inverter.obeys_switch = obeys
-    inverter.follows = follows
-
-    report = await runner(coordinator).async_run(1500)
-
-    assert verdicts(report)["battery hold switch"] == expected
-    assert (device_const.CONTROL_COMMAND_REGISTER, [0, 0x0330]) in inverter.writes
-    assert inverter.switch == 0
-
-
-@pytest.mark.usefixtures("hass")
 async def test_the_inverter_is_left_on_the_default_method(
     coordinator: FakeCoordinator, inverter: FakeInverter
 ) -> None:
@@ -504,7 +460,7 @@ async def test_a_notification_says_the_report_is_ready(
     notifications = persistent_notification._async_get_or_create_notifications(hass)
     (notification,) = notifications.values()
     assert notification["title"] == "Control test finished"
-    assert "7 followed" in notification["message"]
+    assert "6 followed" in notification["message"]
     assert "control_test_" in notification["message"]
     # Without a device registered, the device page is named but not linked.
     assert "device page" in notification["message"]
@@ -550,10 +506,7 @@ def control_manager() -> control_module.ControlManager:
         cast(
             ModbusClient,
             SimpleNamespace(
-                connected=True,
-                writes_allowed=True,
-                async_write=AsyncMock(),
-                async_read=AsyncMock(return_value=[0, 0]),
+                connected=True, writes_allowed=True, async_write=AsyncMock()
             ),
         ),
         registers_by_key={

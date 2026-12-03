@@ -69,12 +69,12 @@ HEARTBEAT_UNSUPPORTED_RETRY_S: Final = 900
 
 # 40534, write-only. Bit 0 forces the system off-grid and bit 1 shuts it down, so a
 # command touching either is refused before it reaches the wire, as is one touching
-# bits 10-31, whose meanings EcoFlow has not published. Bit 3 is the battery saver
-# switch, bits 4-7 select the control method and bits 8-9 are the battery power
-# switch (BatterySwitch); the setpoint registers only take effect while their
-# control method is selected here.
+# bit 2 or bits 10-31, whose meanings EcoFlow has not published. Bit 3 is the
+# battery saver switch, bits 4-7 select the control method and bits 8-9 are the
+# battery power switch (BatterySwitch); the setpoint registers only take effect
+# while their control method is selected here.
 CONTROL_COMMAND_REGISTER: Final = 40534
-CONTROL_COMMAND_UNSAFE_BITS: Final = 0xFFFF_FC03
+CONTROL_COMMAND_UNSAFE_BITS: Final = 0xFFFF_FC07
 CONTROL_COMMAND_BATTERY_SAVER_BIT: Final = 3
 CONTROL_COMMAND_METHOD_SHIFT: Final = 4
 CONTROL_COMMAND_METHOD_MASK: Final = 0xF

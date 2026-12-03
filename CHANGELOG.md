@@ -4,8 +4,7 @@
 
 ### Added
 
-- A **Battery Hold** option. Native holds the battery with the inverter's battery power switch (bits 8-9 of 40534), so Hold battery, and a guard that holds the battery, stay at 0 W instead of swinging with each load step (#264). Emulated, the default, keeps the +1 W setpoint. Not yet confirmed on every model.
-- The control test checks the battery power switch (**battery hold switch**).
+- A **Battery Hold** option. Native holds the battery with the inverter's battery power switch (bits 8-9 of 40534), so Hold battery, and a guard that holds the battery, stay at 0 W instead of swinging with each load step (#264). Emulated, the default, keeps the +1 W setpoint. Confirmed on the PowerOcean Plus only.
 
 ## [2.12.0] - 2026-12-02
 

@@ -46,7 +46,6 @@ from ..powerocean.const import (
     CONTROL_STATUS_DAMPING_POLLS,
 )
 from ..powerocean.control_test_core import (
-    CHARGE_TEST,
     CONTROL_SETTLE_S,
     CORE_TESTS,
     DEFAULT_TEST_POWER_W,
@@ -63,7 +62,6 @@ from ..powerocean.control_test_core import (
     conditions_of,
     judge,
     judge_modes,
-    judge_switch_hold,
     measure,
     plan_test,
     trace_sample,
@@ -395,25 +393,7 @@ class ControlTest:
         streak, settle_s = 0, None
         # The first poll may have been read before the command landed.
         await self._next_frame()
-        if test.tests_switch:
-            # Watched for the whole window: a battery that only ramps slowly would
-            # look held for the first few polls.
-            readings: list[tuple[float, float]] = []
-            while self._now() - start < self._timing.settle_s:
-                frame = await self._next_frame()
-                elapsed = self._now() - start
-                if (battery := frame.get("battery_power")) is not None:
-                    readings.append((elapsed, float(battery)))
-                modes.append((elapsed, str(frame.get("active_control_mode"))))
-                samples.append(trace_sample(elapsed, frame))
-            charged = self._report is not None and any(
-                item.name == CHARGE_TEST and item.verdict is Verdict.FOLLOWED
-                for item in self._report.features
-            )
-            verdict, detail, achieved = judge_switch_hold(
-                readings, self._timing.settle_s, charged
-            )
-        while not test.tests_switch and self._now() - start < self._timing.settle_s:
+        while self._now() - start < self._timing.settle_s:
             frame = await self._next_frame()
             elapsed = self._now() - start
             value, _ = measure(test, frame)
@@ -435,8 +415,7 @@ class ControlTest:
                 settle_s = elapsed
                 break
 
-        if not test.tests_switch:
-            verdict, detail, achieved = judge(test, plan, settle_s, state, measured)
+        verdict, detail, achieved = judge(test, plan, settle_s, state, measured)
         method_ok, status_report = judge_modes(str(test.method), modes)
         result = FeatureResult(
             test.name,
@@ -517,13 +496,10 @@ class ControlTest:
             f"{test.setpoint_key} {round(power) * test.sign} W",
         ):
             return f"setpoint write refused ({failure})"
-        # A switch is only taken in a word that keeps the running method.
-        words = [compose_control_word(test.method, saver)]
-        if test.tests_switch:
-            words.append(compose_control_word(test.method, saver, test.switch))
-        for word in words:
-            if failure := await self._write_control_word(word):
-                return f"control word refused ({failure})"
+        if failure := await self._write_control_word(
+            compose_control_word(test.method, saver)
+        ):
+            return f"control word refused ({failure})"
         return ""
 
     async def _return_to_default(self, saver: bool) -> None:

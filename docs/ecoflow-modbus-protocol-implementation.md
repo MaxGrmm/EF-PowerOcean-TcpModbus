@@ -280,9 +280,11 @@ the battery, send 3 on the default method, after a word for the method alone, wi
 the setpoint released; the default emulated hold keeps the +1 W setpoint, which the
 inverter regulates in its own loop, so each load step reaches the battery first. The
 switch is lifted on the default method before control is given up or a command
-follows, and one found set at the first poll after a start is lifted, keeping battery
-saver. Bits 10-31 are undescribed and refused like bits 0-1. The control test's
-**battery hold switch** line checks a model.
+follows, a release that fails is retried at every poll, and with native hold the
+first poll after a start lifts any switch left set, keeping battery saver. Bit 2 and
+bits 10-31 are undescribed and refused like bits 0-1.
+`scripts/control_feature_scan.py` checks a model with its **battery hold switch**
+test.
 
 ## Disclaimer
 

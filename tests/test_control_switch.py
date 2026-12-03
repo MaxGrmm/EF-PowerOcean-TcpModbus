@@ -7,12 +7,9 @@ The tests without the switch, in test_control.py and the behaviour tests, keep t
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
-from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.util import dt as dt_util
 
 from custom_components.ef_powerocean_tcpmodbus import control as control_module
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
@@ -22,7 +19,6 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
 )
 from tests.simulation import SwitchSimulation, select
 from tests.test_control import (
-    HEARTBEAT_START,
     Feature,
     Status,
     advance,
@@ -68,7 +64,8 @@ def test_hold_sends_the_switch_on_the_default_method_and_no_setpoint(
 ) -> None:
     write = hold(switched, monkeypatch)
 
-    assert commands(write) == [(WORD, words(0x0300))]
+    # The method in a word of its own first: the switch is ignored with a new one.
+    assert commands(write) == [(WORD, words(0x0000)), (WORD, words(0x0300))]
     assert switched.battery_switch is Switch.HOLD
     assert switched.method is device_models.ControlMode.DEFAULT
     assert switched.command == 0x0300
@@ -85,11 +82,11 @@ def test_hold_releases_the_setpoint_a_mode_before_it_left(
 
     asyncio.run(switched.async_select_feature(Feature.HOLD_BATTERY))
 
-    # The switch only takes in a word that keeps the running method, so the new
-    # method goes out on its own first.
+    # The method goes first, so method 3 never runs on a released setpoint, which
+    # it would take as no limit at all.
     assert commands(write) == [
-        (SETPOINT, [0, 0]),
         (WORD, words(0x0000)),
+        (SETPOINT, [0, 0]),
         (WORD, words(0x0300)),
     ]
 
@@ -101,7 +98,7 @@ def test_a_full_battery_is_held_against_the_house_but_not_against_the_sun(
     write = hold(
         switched, monkeypatch, battery_soc=100.0, solar_power=100.0, house_power=900.0
     )
-    assert control_words(write) == [0x0300]
+    assert control_words(write) == [0x0000, 0x0300]
 
     advance(switched, monkeypatch, 61)
     poll(switched, {"battery_soc": 100.0, "solar_power": 5000.0, "house_power": 500.0})
@@ -118,7 +115,7 @@ def test_battery_saver_keeps_the_switch_and_the_switch_keeps_battery_saver(
     asyncio.run(switched.async_set_battery_saver(True))
     asyncio.run(switched.async_select_feature(Feature.AUTOMATIC))
 
-    assert control_words(write) == [0x0300, 0x0308, 0x0008]
+    assert control_words(write) == [0x0000, 0x0300, 0x0308, 0x0008]
 
 
 def test_a_word_reaching_an_undocumented_bit_is_never_sent(
@@ -126,7 +123,7 @@ def test_a_word_reaching_an_undocumented_bit_is_never_sent(
 ) -> None:
     write = allow_writes(switched, monkeypatch)
 
-    for value in (1 << 10, 1 << 31, 0b10):
+    for value in (0b10, 0b100, 1 << 10, 1 << 31):
         with pytest.raises(HomeAssistantError):
             asyncio.run(switched._async_write_control_word(value))
 
@@ -141,8 +138,12 @@ def test_leaving_hold_for_another_mode_releases_the_switch(
     asyncio.run(switched.async_select_feature(Feature.CHARGE_BATTERY))
 
     # Released on the default method before the charge, so the inverter does not
-    # lift the block under a running setpoint.
-    assert control_words(write) == [0x0300, 0x0000, 0x0030]
+    # lift the block under a running setpoint, which then goes out before its method.
+    assert commands(write)[2:] == [
+        (WORD, words(0x0000)),
+        (SETPOINT, commands(write)[3][1]),
+        (WORD, words(0x0030)),
+    ]
     assert switched.battery_switch is Switch.ALLOW
 
 
@@ -156,7 +157,7 @@ def test_an_expired_hold_releases_the_switch(
     advance(switched, monkeypatch, 61)
     poll(switched, {"battery_soc": 50.0})
 
-    assert control_words(write) == [0x0300, 0x0000]
+    assert control_words(write) == [0x0000, 0x0300, 0x0000]
 
 
 @pytest.mark.parametrize(
@@ -182,7 +183,7 @@ def test_giving_up_control_releases_the_switch_before_the_heartbeat_stops(
 
     asyncio.run(leave(switched))
 
-    assert control_words(write) == [0x0300, 0x0000]
+    assert control_words(write) == [0x0000, 0x0300, 0x0000]
     assert beating == [0x0000]
 
 
@@ -196,22 +197,17 @@ def test_giving_up_control_without_a_switch_writes_nothing(
     write.assert_not_awaited()
 
 
-def test_a_switch_the_battery_ignores_is_sent_again_then_not_accepted(
+def test_a_switch_the_battery_ignores_shows_in_the_status(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No status bit reports the switch, so the battery is what shows it ignored."""
-    write = hold(switched, monkeypatch)
-    moving = {"battery_soc": 50.0, "battery_power": -1500.0}
+    """No status bit reports the switch: the battery moving is what shows it."""
+    hold(switched, monkeypatch)
 
-    now = HEARTBEAT_START
-    for _ in range(4 * device_const.CONTROL_STATUS_DAMPING_POLLS):
-        now += timedelta(seconds=device_const.FOLLOW_GRACE_S)
-        monkeypatch.setattr(dt_util, "now", lambda now=now: now)
-        switched._heartbeat._last_success = now
-        poll(switched, moving)
+    for step in range(1, 2 * device_const.CONTROL_STATUS_DAMPING_POLLS + 1):
+        advance(switched, monkeypatch, step * device_const.FOLLOW_GRACE_S)
+        poll(switched, {"battery_soc": 50.0, "battery_power": -1500.0})
 
-    assert control_words(write).count(0x0300) == 1 + device_const.FOLLOW_RESENDS
-    assert switched.status is Status.NOT_ACCEPTED
+    assert switched.status is Status.LIMITED_BY_INVERTER
 
 
 def test_a_held_battery_counts_as_followed(
@@ -237,29 +233,31 @@ def test_a_held_battery_takes_no_load_step(monkeypatch: pytest.MonkeyPatch) -> N
     assert sim.inverter.setpoint_writes == 0
 
 
-@pytest.mark.parametrize(
-    ("left", "written"),
-    (
-        # Switch 3 with battery saver, from a run that never released it.
-        ([0x0000, 0x0308], [0x0000, 0x0008]),
-        ([0x0000, 0x0008], None),
-        # Not a word the integration writes; left alone.
-        ([0x0300, 0x0308], None),
-    ),
-)
-def test_a_switch_left_from_before_a_restart_is_lifted_once(
-    switched,
-    monkeypatch: pytest.MonkeyPatch,
-    left,
-    written,
+def test_a_switch_that_may_be_left_from_before_a_restart_is_lifted_once(
+    switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """It holds the battery under the app too, and needs no control to lift."""
     write = allow_writes(switched, monkeypatch)
     asyncio.run(switched.async_set_enabled(False))
-    switched._modbus_client.async_read = AsyncMock(return_value=left)
+    switched._battery_saver = True
+    switched._release_pending = True
 
     poll(switched, {"battery_soc": 50.0})
     poll(switched, {"battery_soc": 50.0})
 
-    assert switched._modbus_client.async_read.await_count == 1
-    assert commands(write) == ([] if written is None else [(WORD, written)])
+    assert commands(write) == [(WORD, words(0x0008))]
+
+
+def test_a_release_that_fails_is_tried_again_at_the_next_poll(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = hold(switched, monkeypatch)
+    write.side_effect = HomeAssistantError("lost")
+
+    asyncio.run(switched.async_set_enabled(False))
+    write.side_effect = None
+    poll(switched, {"battery_soc": 50.0})
+    poll(switched, {"battery_soc": 50.0})
+
+    assert control_words(write) == [0x0000, 0x0300, 0x0000, 0x0000]
+    assert not switched._release_pending

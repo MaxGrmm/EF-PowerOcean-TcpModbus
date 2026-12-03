@@ -23,12 +23,15 @@ How the battery is held is the **Battery Hold** integration option:
 - **Emulated** (default): a +1 W battery setpoint. The inverter corrects towards it in
   its own loop, so the battery swings a few hundred watts with each load step.
 - **Native**: the inverter's **battery power switch** blocks the battery, so it stays at
-  0 W and load steps go to the grid. A guard that holds the battery uses it too. The
-  switch is released whenever the integration gives up control, and one left by a
-  crash is released at the next start. Not yet confirmed on every model: the **battery
-  hold switch** line of the
-  [control test](#testing-the-controls-after-a-firmware-update) shows whether yours
-  follows it.
+  0 W and load steps go to the grid. A guard that holds the battery uses it too.
+  Confirmed on the PowerOcean Plus only; where the switch is ignored, the Control
+  Status shows **Limited by inverter**.
+
+The inverter keeps the switch after the heartbeat stops, even under the app. The
+integration releases it whenever it gives up control, retries a release that failed at
+every poll, and releases one left by a crash when it starts. If Home Assistant stays
+down while holding, the battery stays at 0 W until the integration runs again; any
+write to 40534 without bits 8-9 releases it too.
 
 ## Guards
 
@@ -220,8 +223,7 @@ Run one controller at a time; the action doesn't arbitrate between them.
 ## Testing the controls after a firmware update
 
 EcoFlow firmware updates can change which control methods the inverter follows. The
-**Run control test** action checks each method in both directions and the battery
-power switch, and writes a report
+**Run control test** action checks each method in both directions and writes a report
 you can attach to an issue, so a change in behaviour shows up before it surprises an
 automation.
 

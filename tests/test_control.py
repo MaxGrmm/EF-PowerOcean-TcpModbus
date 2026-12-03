@@ -43,10 +43,7 @@ def control():
         cast(
             ModbusClient,
             SimpleNamespace(
-                connected=True,
-                writes_allowed=True,
-                async_write=AsyncMock(),
-                async_read=AsyncMock(return_value=[0, 0]),
+                connected=True, writes_allowed=True, async_write=AsyncMock()
             ),
         ),
         registers_by_key={
@@ -331,9 +328,10 @@ def test_a_full_battery_is_held_against_the_house_but_not_against_the_sun(
     assert control.selected_feature is Feature.HOLD_BATTERY
     assert control.power == 0.0
     assert control.status is Status.HOLD_NOT_NEEDED
+    # The method first: under the battery method, 0 W would mean no limit at all.
     assert commands(write) == [
-        (setpoint, [0x0000, 0x0000]),
         (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0000]),
+        (setpoint, [0x0000, 0x0000]),
     ]
 
     # Anything short of a clear surplus counts as a draw, so the hold is back before
@@ -397,12 +395,13 @@ def test_selecting_automatic_returns_control_to_the_device(
     asyncio.run(control.async_select_feature(Feature.AUTOMATIC))
 
     assert control.status is Status.AUTOMATIC
+    # The method first: under the battery method, 0 W would mean no limit at all.
     assert commands(write)[-2:] == [
+        (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0000]),
         (
             register_map.REGISTERS_BY_KEY["battery_power_setpoint"].address,
             [0x0000, 0x0000],
         ),
-        (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0000]),
     ]
 
 
@@ -1586,10 +1585,7 @@ def make_single_phase_control(
         cast(
             ModbusClient,
             SimpleNamespace(
-                connected=True,
-                writes_allowed=True,
-                async_write=AsyncMock(),
-                async_read=AsyncMock(return_value=[0, 0]),
+                connected=True, writes_allowed=True, async_write=AsyncMock()
             ),
         ),
         registers_by_key={
