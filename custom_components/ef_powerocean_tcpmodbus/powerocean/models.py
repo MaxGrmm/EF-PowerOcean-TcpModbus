@@ -63,6 +63,20 @@ class ReserveSupport(StrEnum):
     NATIVE = "native"
 
 
+class HoldSupport(StrEnum):
+    """Whether the inverter or the integration holds the battery still.
+
+    Covers Hold battery and the guards at their limits.
+    """
+
+    # A +1 W battery setpoint, which the inverter regulates towards in its own loop,
+    # so each load step reaches the battery before it is corrected.
+    EMULATED = "emulated"
+    # The battery power switch in the control word (BatterySwitch), which blocks the
+    # battery outright. Not yet confirmed on any model.
+    NATIVE = "native"
+
+
 class ReserveSource(StrEnum):
     """What holds the battery at its reserve right now."""
 
@@ -314,6 +328,20 @@ _GRID_FEED_MODE_VALUES: Final[Mapping[GridFeedMode, int]] = {
 
 # What a status sensor shows for a value with no known meaning.
 UNKNOWN_STATE: Final = "unknown"
+
+
+class BatterySwitch(IntEnum):
+    """Which ways the battery may move, bits 8-9 of the System Control Command (40534).
+
+    EcoFlow's Local API page names the bits a battery power switch and spells out
+    the values for 40632, its Australian twin. Unlike a battery setpoint, which the
+    inverter regulates towards in its own loop, a switch is a hard limit.
+    """
+
+    ALLOW = 0
+    NO_CHARGE = 1
+    NO_DISCHARGE = 2
+    HOLD = 3
 
 
 class ControlMode(StrEnum):
