@@ -8,12 +8,30 @@ Control and choosing a Battery Mode are described in the
 
 ## Contents
 
+- [Hold battery](#hold-battery)
 - [Guards](#guards)
 - [Control Status](#control-status)
 - [Commanding the battery from automations](#commanding-the-battery-from-automations)
 - [Testing the controls after a firmware update](#testing-the-controls-after-a-firmware-update)
 
 <!-- tocstop -->
+
+## Hold battery
+
+Hold battery uses the inverter's **battery power switch** (bits 8-9 of the System
+Control Command, 40534), which blocks the battery outright: it stays at 0 W, and a load
+switching on goes to the grid rather than to the battery first. A full battery is only
+kept from discharging, so surplus solar still tops it up rather than being curtailed.
+
+The switch is new in EcoFlow's documentation and not yet confirmed on every model; the
+**battery hold switch** line of the [control test](#testing-the-controls-after-a-firmware-update)
+shows whether yours follows it. A model where it does not keeps the earlier hold, a
+battery setpoint of +1 W, under which the battery swings a few hundred watts with each
+change in the house load until the inverter corrects it (#264).
+
+Leaving Hold battery, turning Modbus Control off, unloading the integration or starting
+the control test always releases the switch first, so the battery is never left blocked
+once Home Assistant stops controlling it.
 
 ## Guards
 
@@ -78,9 +96,10 @@ takes over again when the power flow turns. Single-phase models hand back immedi
 Loads that cycle on and off, like an oven, make it wait longer each time.
 
 The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. While held, it drifts a few hundred watts as clouds pass, because EcoFlow
-doesn't expose a hard power limit over Modbus. See
-[Battery power limits](ecoflow-modbus-protocol-implementation.md#battery-power-limits).
+it is caught. Where a guard holds the battery, it uses the battery power switch like
+[Hold battery](#hold-battery) does, and the battery stays at 0 W; on a model without it,
+the battery drifts a few hundred watts as clouds pass. See
+[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
 
 </details>
 
@@ -204,7 +223,8 @@ Run one controller at a time; the action doesn't arbitrate between them.
 ## Testing the controls after a firmware update
 
 EcoFlow firmware updates can change which control methods the inverter follows. The
-**Run control test** action checks each method in both directions and writes a report
+**Run control test** action checks each method in both directions, and the battery
+power switch, and writes a report
 you can attach to an issue, so a change in behaviour shows up before it surprises an
 automation.
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- **Hold battery** keeps the battery at 0 W with the inverter's battery power switch (bits 8-9 of 40534, from EcoFlow's new Local API page) instead of a +1 W battery setpoint, so a load switching on no longer swings the battery by a few hundred watts before the inverter corrects it (#264). A full battery is only kept from discharging, so solar still tops it up. The same holds a guard uses. The switch is released before control is given up in any way. Not yet confirmed on every model: the control test reports it as **battery hold switch**.
+
+### Added
+
+- The control test checks the battery power switch, as **battery hold switch**, so a report shows whether a model follows it.
+
 ## [2.12.0] - 2026-12-02
 
 ### Added

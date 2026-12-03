@@ -21,6 +21,7 @@ this integration's register handling.
 - [Values only available in the Cloud API](#values-only-available-in-the-cloud-api)
 - [Writing registers](#writing-registers)
 - [Battery power limits](#battery-power-limits)
+- [Battery power switch](#battery-power-switch)
 - [Disclaimer](#disclaimer)
 
 <!-- tocstop -->
@@ -251,6 +252,36 @@ Modbus control authority.
 There is thus seemingly no modbus register exposed that can control the power the same way
 that the app does. Due to this, the integration replicates this behaviour using the `battery_power_setpoint` (40571) and a live monitoring of the situation to balance. It's not perfect,
 but it works.
+
+## Battery power switch
+
+EcoFlow's [Local API page](https://cdn-fe.ecoflow.com/69dc953de3f384f94257f6a2/20261117/local-api.html?product=PowerOcean)
+(17 November 2026) adds **bits 8-9 of the System Control Command (40534)** as a
+"battery power switch", next to the control method in bits 4-7. It spells out the
+values only for **40632**, "Battery power switch (AU)", which the two bits fit exactly:
+
+| Value | Battery                          |
+| ----- | -------------------------------- |
+| 0     | may charge and discharge         |
+| 1     | may not charge, may discharge    |
+| 2     | may not discharge, may charge    |
+| 3     | may neither charge nor discharge |
+
+Unlike the battery setpoint (40571), which the inverter regulates towards in its own
+loop, so that every change in the house load lands on the battery before it is
+corrected, a switch blocks the battery outright. Hold battery sends 3 on the default
+method with the setpoint released (`battery_switch` in the model traits); a model
+without it holds at +1 W as before. Every control word carries the switch in force,
+since a word written without it may clear it, and it is set back to 0 before control
+is given up, rather than left to the heartbeat lapsing.
+
+The page has more bits after 9 (it ends in "; ..."), with no meanings, so a control
+word touching bits 10-31 is refused like one touching bits 0-1.
+
+Not yet measured: 40534 accepts any value, so only the battery's behaviour shows
+whether the bits act. The control test's **battery hold switch** line checks it on any
+model, and `scripts/control_feature_scan.py --switch-probe` measures each value against
+the setpoint hold in detail.
 
 ## Disclaimer
 

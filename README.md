@@ -215,7 +215,7 @@ Choose what the battery does with **Battery Mode**:
 | Mode               | What happens                                                                      |
 | ------------------ | --------------------------------------------------------------------------------- |
 | Automatic          | Normal self-consumption, as the app runs it                                       |
-| Hold battery       | The battery stays idle; surplus solar is exported                                 |
+| Hold battery       | The battery stays at 0 W; the house runs on solar and the grid                    |
 | Charge battery     | The battery charges at the set power, from the grid if solar falls short          |
 | Discharge battery  | The battery discharges at the set power; the rest is exported                     |
 | Export to grid     | The grid export stays at the set power; the battery covers the difference         |
