@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+from typing import Final, TypedDict
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
@@ -222,3 +223,93 @@ def test_a_held_battery_takes_no_load_step(monkeypatch: pytest.MonkeyPatch) -> N
 
     assert run.battery == [0.0] * 24
     assert sim.inverter.setpoint_writes == 0
+
+
+# The guards with the switch: in the inverter's own self-consumption, a guard at its
+# limit only blocks one way, with no setpoint to track and nothing to hand back.
+
+
+class _Guard(TypedDict, total=False):
+    soc: float
+    charge_limit: float
+    reserve: float
+
+
+CHARGE_LIMIT: Final[_Guard] = {"soc": 80.0, "charge_limit": 80.0}
+RESERVE: Final[_Guard] = {"soc": 20.0, "reserve": 20.0}
+# Surplus, then a draw, then a surplus again: each guard has a way to block and a
+# way to let through.
+SOLAR: Final = [3000.0] * 12 + [0.0] * 12 + [3000.0] * 12
+HOUSE: Final = 800.0
+
+
+@pytest.mark.parametrize(
+    ("guard", "blocked", "word"),
+    (
+        (CHARGE_LIMIT, lambda watts: watts > 0, 0x0100),
+        (RESERVE, lambda watts: watts < 0, 0x0200),
+    ),
+    ids=("charge limit", "reserve"),
+)
+def test_a_guard_in_automatic_blocks_one_way_and_lets_the_other_through(
+    monkeypatch: pytest.MonkeyPatch, guard, blocked, word
+) -> None:
+    sim = SwitchSimulation(monkeypatch, **guard)
+
+    run = sim.run(polls=36, solar=SOLAR, house=HOUSE)
+
+    assert not any(blocked(watts) for watts in run.battery)
+    # The way it allows from the first poll, rather than after a hand-back.
+    assert sum(watts != 0 for watts in run.battery) >= 12
+    assert sim.inverter.setpoint_writes == 0
+    assert sim.inverter.switch << 8 == word
+    assert sim.inverter.method == 0
+
+
+@pytest.mark.parametrize("guard", (CHARGE_LIMIT, RESERVE), ids=("charge", "reserve"))
+@pytest.mark.parametrize("mode", Feature)
+def test_a_switched_guard_never_lets_the_battery_move_the_way_it_forbids(
+    monkeypatch: pytest.MonkeyPatch, mode: Feature, guard
+) -> None:
+    """The counterpart of the behaviour test without the switch, with no poll of
+    leeway: the switch stops the battery in the inverter itself."""
+    charging = "charge_limit" in guard
+    sim = SwitchSimulation(monkeypatch, export_cap=6000.0, **guard)
+    select(sim, mode)
+
+    run = sim.run(polls=36, solar=SOLAR, house=HOUSE)
+
+    for soc, watts in zip(run.soc, run.battery, strict=True):
+        if charging and soc >= guard["charge_limit"]:
+            assert watts <= 0, mode
+        if not charging and soc <= guard["reserve"]:
+            assert watts >= 0, mode
+
+
+def test_a_mode_under_a_guard_carries_its_switch_in_the_word(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A word without the switch may clear it, so a new method rewrites it too."""
+    sim = SwitchSimulation(monkeypatch, **CHARGE_LIMIT)
+    sim.run(polls=3, solar=3000.0, house=800.0)
+
+    select(sim, Feature.DISCHARGE_BATTERY)
+    sim.run(polls=3, solar=3000.0, house=800.0)
+
+    assert sim.inverter.method == device_models.ControlMode.BATTERY_LIMITS.command_value
+    assert sim.inverter.switch == Switch.NO_CHARGE
+    assert sim.control.status is not Status.NOT_ACCEPTED
+
+
+def test_a_guard_turned_off_releases_its_switch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sim = SwitchSimulation(monkeypatch, **CHARGE_LIMIT)
+    sim.run(polls=3, solar=3000.0, house=800.0)
+    assert sim.inverter.switch == Switch.NO_CHARGE
+
+    asyncio.run(sim.control.async_set_charge_limit_soc(100.0))
+    run = sim.run(polls=3, solar=3000.0, house=800.0)
+
+    assert sim.inverter.switch == Switch.ALLOW
+    assert run.battery[-1] > 0
