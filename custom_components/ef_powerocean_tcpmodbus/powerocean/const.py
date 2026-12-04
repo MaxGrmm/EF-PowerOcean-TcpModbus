@@ -68,14 +68,18 @@ HEARTBEAT_MIN_GAP_S: Final = 5
 HEARTBEAT_UNSUPPORTED_RETRY_S: Final = 900
 
 # 40534, write-only. Bit 0 forces the system off-grid and bit 1 shuts it down, so a
-# command touching either is refused before it reaches the wire. Bit 3 is the
-# battery saver switch and bits 4-7 select the control method; the setpoint registers
-# only take effect while their control method is selected here.
+# command touching either is refused before it reaches the wire, as is one touching
+# bit 2 or bits 10-31, whose meanings EcoFlow has not published. Bit 3 is the
+# battery saver switch, bits 4-7 select the control method and bits 8-9 are the
+# battery power switch (BatterySwitch); the setpoint registers only take effect
+# while their control method is selected here.
 CONTROL_COMMAND_REGISTER: Final = 40534
-CONTROL_COMMAND_UNSAFE_BITS: Final = 0b11
+CONTROL_COMMAND_UNSAFE_BITS: Final = 0xFFFF_FC07
 CONTROL_COMMAND_BATTERY_SAVER_BIT: Final = 3
 CONTROL_COMMAND_METHOD_SHIFT: Final = 4
 CONTROL_COMMAND_METHOD_MASK: Final = 0xF
+CONTROL_COMMAND_SWITCH_SHIFT: Final = 8
+CONTROL_COMMAND_SWITCH_MASK: Final = 0b11
 
 # The export cap as configured (40538) and as in force (40609). feed_in_power_max
 # is the one the export ceiling follows: the effective cap where the model reports
@@ -254,8 +258,13 @@ CONTROL_STATUS_DAMPING_POLLS: Final = 3
 FOLLOW_GRACE_S: Final = 15.0
 FOLLOW_RESENDS: Final = 2
 # 0 means "no limit" to the inverter, not "hold at zero", so hold at the lowest
-# power instead.
+# power instead. Only where the model has no battery power switch.
 HOLD_SETPOINT_W: Final = 1.0
+# Hold battery where the battery power switch holds it: the default method, with
+# the switch doing the holding and no setpoint left for the inverter to chase.
+SWITCH_HOLD: Final = ControlFeatureDef(
+    method=ControlMode.DEFAULT, measure_key="battery_power"
+)
 
 # Ceiling for a mode whose limit registers are all missing or read zero.
 CONTROL_POWER_FALLBACK_MAX: Final = DEFAULT_MAX_POWER

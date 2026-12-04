@@ -21,6 +21,7 @@ this integration's register handling.
 - [Values only available in the Cloud API](#values-only-available-in-the-cloud-api)
 - [Writing registers](#writing-registers)
 - [Battery power limits](#battery-power-limits)
+- [Battery power switch](#battery-power-switch)
 - [Disclaimer](#disclaimer)
 
 <!-- tocstop -->
@@ -251,6 +252,39 @@ Modbus control authority.
 There is thus seemingly no modbus register exposed that can control the power the same way
 that the app does. Due to this, the integration replicates this behaviour using the `battery_power_setpoint` (40571) and a live monitoring of the situation to balance. It's not perfect,
 but it works.
+
+## Battery power switch
+
+EcoFlow's [Local API page](https://cdn-fe.ecoflow.com/69dc953de3f384f94257f6a2/20261117/local-api.html?product=PowerOcean)
+(17 November 2026) lists **bits 8-9 of 40534** as a "battery power switch". Its values
+are presumably those it gives for **40632**, "Battery power switch (AU)": 0 both ways
+allowed, 1 no charging, 2 no discharging, 3 neither.
+
+Measured on a PowerOcean Plus (firmware 3.0.21.24):
+
+- **3 holds the battery at 0 W** within 10-12 s, whatever moves it: a battery setpoint
+  either way, a grid draw on the system method, and the inverter's own
+  self-consumption, discharging into the house or charging up to the app's backup
+  reserve.
+- **1 and 2 did nothing** in any of those.
+- The switch is only taken in a word that keeps the method already running: in the
+  same word as a new method it is ignored.
+- It outlives the heartbeat: with control back with the app, the battery stayed at
+  0 W. A word without the bits lifts it, also without a heartbeat.
+- Lifted by that word alone under a battery setpoint, the battery overshot to 4.5-5 kW
+  for a few seconds; through the default method first, to about 1.8 kW.
+- The 40534 read-back shows the bits; the System Status (40530) does not.
+
+With the **Battery Hold** option set to native, Hold battery, and a guard that holds
+the battery, send 3 on the default method, after a word for the method alone, with
+the setpoint released; the default emulated hold keeps the +1 W setpoint, which the
+inverter regulates in its own loop, so each load step reaches the battery first. The
+switch is lifted on the default method before control is given up or a command
+follows, a release that fails is retried at every poll, and with native hold the
+first poll after a start lifts any switch left set, keeping battery saver. Bit 2 and
+bits 10-31 are undescribed and refused like bits 0-1.
+`scripts/control_feature_scan.py` checks a model with its **battery hold switch**
+test.
 
 ## Disclaimer
 

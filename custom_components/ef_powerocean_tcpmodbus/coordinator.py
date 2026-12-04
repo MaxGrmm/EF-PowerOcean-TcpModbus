@@ -27,6 +27,7 @@ from .const import (
     ATTR_MODE,
     ATTR_TO,
     CONF_BATTERY_COUNT,
+    CONF_BATTERY_HOLD,
     CONF_BATTERY_RESERVE,
     CONF_CALC_GRID_ENERGY,
     CONF_CALC_SOLAR_POWER,
@@ -88,6 +89,7 @@ from .powerocean.grid_energy import GridEnergyIntegrator
 from .powerocean.models import (
     ControlFeature,
     DeviceIdentity,
+    HoldSupport,
     InverterModel,
     battery_reserve_for,
 )
@@ -255,6 +257,9 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             battery_reserve=battery_reserve_for(
                 self.inverter_model,
                 config_entry.options.get(CONF_BATTERY_RESERVE),
+            ),
+            battery_hold=HoldSupport(
+                config_entry.options.get(CONF_BATTERY_HOLD, HoldSupport.EMULATED)
             ),
         )
         self.control_test = ControlTest(self)

@@ -27,6 +27,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_ALERT_VERBOSITY,
     CONF_BATTERY_COUNT,
+    CONF_BATTERY_HOLD,
     CONF_BATTERY_RESERVE,
     CONF_CALC_GRID_ENERGY,
     CONF_CALC_SOLAR_POWER,
@@ -53,7 +54,12 @@ from .powerocean.const import (
     ENERGY_RESOLUTION_KWH,
     MAX_BATTERY_COUNT,
 )
-from .powerocean.models import InverterModel, ReserveSupport, battery_reserve_for
+from .powerocean.models import (
+    HoldSupport,
+    InverterModel,
+    ReserveSupport,
+    battery_reserve_for,
+)
 from .powerocean.registers import (
     DEVICE_INFO_BLOCK,
     PRODUCT_CATEGORY,
@@ -484,6 +490,18 @@ class EcoflowOptionsFlow(OptionsFlow):
                 SelectSelectorConfig(
                     options=[support.value for support in ReserveSupport],
                     translation_key=CONF_BATTERY_RESERVE,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Required(
+                CONF_BATTERY_HOLD,
+                default=self.config_entry.options.get(
+                    CONF_BATTERY_HOLD, HoldSupport.EMULATED
+                ),
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[support.value for support in HoldSupport],
+                    translation_key=CONF_BATTERY_HOLD,
                     mode=SelectSelectorMode.DROPDOWN,
                 )
             ),

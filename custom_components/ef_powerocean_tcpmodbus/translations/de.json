@@ -72,7 +72,8 @@
           "calc_solar_power": "Berechnung der Solarleistung",
           "calc_grid_energy": "Berechnung der Netzenergie",
           "alert_verbosity": "Verbositätsgrad",
-          "battery_reserve": "Batteriereserve"
+          "battery_reserve": "Batteriereserve",
+          "battery_hold": "Batterie halten"
         },
         "data_description": {
           "inverter_model": "Wählen Sie das Wechselrichtermodell.",
@@ -83,7 +84,8 @@
           "calc_solar_power": "Bei einigen Wechselrichtern liefert das Modbus-Register der Solarleistung 0W. Mit diesem Schalter kann die Solarleistung aus den Einzelleistungen der String berechnet werden.",
           "calc_grid_energy": "Bei einigen Wechselrichtern bleiben die Register für Netzbezug und Einspeisung auf 0, obwohl die Netzleistung stimmt. Mit diesem Schalter werden Netzbezug und Einspeisung stattdessen aus der Netzleistung berechnet. Eine Schätzung: Sie kann um einige Prozent von Ihrem Zähler abweichen.",
           "alert_verbosity": "Wie viel die Integration unter Einstellungen → Reparaturen meldet. Wesentlich: nur, was Sie tun müssen, etwa wenn der Wechselrichter seine Messwerte nicht mehr aktualisiert. Messwerte: auch Messwerte, denen nicht zu trauen ist. Ausführlich: auch der Zustand der Verbindung, etwa häufige Neuverbindungen oder verspätete Abfragen. Fehlersuche: auch jede Warnung und jeder Fehler im Log der Integration. Jeder Hinweis lässt sich ignorieren. Zurück auf Wesentlich werden die ignorierten Hinweise vergessen.",
-          "battery_reserve": "Nativ: Der Wechselrichter hält die Reserve selbst, wie die in der EcoFlow-App eingestellte, aber nicht jedes Modell übernimmt eine Änderung über Modbus. Emuliert: Die Integration bildet die Reserve der App mit eigener Logik nach, solange die Modbus-Steuerung an ist. Für dein Modell voreingestellt; nur ändern, um ein Modell zu testen."
+          "battery_reserve": "Nativ: Der Wechselrichter hält die Reserve selbst, wie die in der EcoFlow-App eingestellte, aber nicht jedes Modell übernimmt eine Änderung über Modbus. Emuliert: Die Integration bildet die Reserve der App mit eigener Logik nach, solange die Modbus-Steuerung an ist. Für dein Modell voreingestellt; nur ändern, um ein Modell zu testen.",
+          "battery_hold": "Nativ: Batterie halten und die Grenzen sperren die Batterie mit dem Batterieschalter des Wechselrichters, sodass sie bei 0 W bleibt. Nur auf der PowerOcean Plus bestätigt; wo der Schalter ignoriert wird, zeigt der Steuerungsstatus Vom Wechselrichter begrenzt. Der Wechselrichter behält den Schalter auch unter der App, daher bleibt die Batterie bei 0 W, bis die Integration wieder läuft, wenn Home Assistant beim Halten ausfällt. Emuliert: ein Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt."
         },
         "sections": {
           "energy_totals": {
@@ -198,6 +200,12 @@
         "ocean_2": "Ocean 2 3-phasig",
         "ocean_2_single_phase": "Ocean 2 1-phasig",
         "ocean_2_plus_single_phase": "Ocean 2 Plus 1-phasig"
+      }
+    },
+    "battery_hold": {
+      "options": {
+        "native": "Nativ",
+        "emulated": "Emuliert"
       }
     },
     "battery_reserve": {

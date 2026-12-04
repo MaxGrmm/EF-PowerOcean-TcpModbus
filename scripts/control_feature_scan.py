@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import statistics
 import sys
 import threading
 import time
@@ -50,6 +51,7 @@ from utils import (
 )
 
 ControlMode = models.ControlMode
+BatterySwitch = models.BatterySwitch
 Feature = models.ControlFeature
 RegisterType = models.RegisterType
 
@@ -327,7 +329,7 @@ class Inverter:
 
     def write_control_word(self, value: int) -> tuple[bool, str, int | None]:
         if value & const.CONTROL_COMMAND_UNSAFE_BITS:
-            raise Aborted(f"Refusing control word 0x{value:08X}: off-grid or shutdown")
+            raise Aborted(f"Refusing control word 0x{value:08X}: unsafe or unknown bit")
         return self.write(
             const.CONTROL_COMMAND_REGISTER, self.encode(value, RegisterType.UINT32)
         )
@@ -824,6 +826,89 @@ def test_control(
         )
     print(f"  Default method restored; status: {back}\n")
     report.controls.append(result)
+
+
+# Held by the battery power switch, the battery stays within this of 0 W once it has
+# stopped, which takes 10-12 s; the first quarter of the settle time is left out.
+SWITCH_HOLD_TOLERANCE_W: Final = 50.0
+# Moving less than this under self-consumption, a battery would look held anyway.
+SWITCH_HOLD_MIN_BATTERY_W: Final = 200.0
+
+
+def test_hold_switch(inverter: Inverter, report: Report, saver: bool) -> None:
+    """Hold the battery with bits 8-9 of 40534 the way the integration does.
+
+    The default method goes out in a word of its own, then the same word with the
+    switch, since the switch is ignored in the same word as a new method. Run while
+    the battery moves under self-consumption, so a hold shows.
+    """
+    name = "battery hold switch"
+    method = ControlMode.DEFAULT
+    print(f"== {name}: method {method}, switch {BatterySwitch.HOLD.name} ==")
+    raw, _ = inverter.sample()
+    baseline = raw.get("battery_power")
+
+    def result(verdict: Verdict, detail: str, **extra: Any) -> None:
+        report.controls.append(
+            core.FeatureResult(
+                name,
+                str(method),
+                "",
+                "battery_power",
+                verdict,
+                detail,
+                target_w=0.0,
+                baseline_w=baseline,
+                **extra,
+            )
+        )
+        print(f"  Result: {verdict.label}, {detail}\n")
+
+    if baseline is None or abs(float(baseline)) < SWITCH_HOLD_MIN_BATTERY_W:
+        result(
+            Verdict.SKIPPED,
+            f"the battery moves less than {SWITCH_HOLD_MIN_BATTERY_W:.0f} W on its own",
+        )
+        return
+
+    switch_word = compose_control_word(method, saver) | (
+        BatterySwitch.HOLD << const.CONTROL_COMMAND_SWITCH_SHIFT
+    )
+    for word in (compose_control_word(method, saver), switch_word):
+        ok, reason, _ = inverter.write_control_word(word)
+        if not ok:
+            return_to_default(inverter, saver)
+            result(Verdict.WRITE_REFUSED, f"control word refused ({reason})")
+            return
+
+    start = time.monotonic()
+    samples: list[dict[str, Any]] = []
+    held: list[float] = []
+    while (elapsed := time.monotonic() - start) < CONTROL_SETTLE_S:
+        inverter.wait(SAMPLE_GAP_S)
+        raw, derived = inverter.sample()
+        samples.append(core.trace_sample(elapsed, {**raw, **derived}))
+        print(sample_line(inverter, raw, derived))
+        battery = raw.get("battery_power")
+        if battery is not None and elapsed >= CONTROL_SETTLE_S / 4:
+            held.append(abs(float(battery)))
+    # Lifted on the default method, as the integration does.
+    return_to_default(inverter, saver)
+
+    if not held:
+        result(Verdict.INCONCLUSIVE, "no battery readings", samples=samples)
+        return
+    worst = max(held)
+    verdict = (
+        Verdict.FOLLOWED if worst <= SWITCH_HOLD_TOLERANCE_W else Verdict.NOT_FOLLOWED
+    )
+    result(
+        verdict,
+        f"battery within {worst:.0f} W of 0 W, {SWITCH_HOLD_TOLERANCE_W:.0f} W allowed",
+        achieved_w=round(statistics.fmean(held), 1),
+        samples=samples,
+    )
+    inverter.wait(RETURN_SETTLE_S)
 
 
 def watch_grid(
@@ -1637,6 +1722,7 @@ def main() -> int:
             if take_control(inverter, report):
                 for test in CORE_TESTS:
                     test_control(inverter, report, test, arguments.power, saver)
+                test_hold_switch(inverter, report, saver)
                 test_grid_feed(inverter, report, arguments.power, saver)
                 hand_back(inverter, report, saver, not arguments.no_handback_wait)
         restore_originals(inverter, originals)

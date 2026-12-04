@@ -8,12 +8,30 @@ Control and choosing a Battery Mode are described in the
 
 ## Contents
 
+- [Hold battery](#hold-battery)
 - [Guards](#guards)
 - [Control Status](#control-status)
 - [Commanding the battery from automations](#commanding-the-battery-from-automations)
 - [Testing the controls after a firmware update](#testing-the-controls-after-a-firmware-update)
 
 <!-- tocstop -->
+
+## Hold battery
+
+How the battery is held is the **Battery Hold** integration option:
+
+- **Emulated** (default): a +1 W battery setpoint. The inverter corrects towards it in
+  its own loop, so the battery swings a few hundred watts with each load step.
+- **Native**: the inverter's **battery power switch** blocks the battery, so it stays at
+  0 W and load steps go to the grid. A guard that holds the battery uses it too.
+  Confirmed on the PowerOcean Plus only; where the switch is ignored, the Control
+  Status shows **Limited by inverter**.
+
+The inverter keeps the switch after the heartbeat stops, even under the app. The
+integration releases it whenever it gives up control, retries a release that failed at
+every poll, and releases one left by a crash when it starts. If Home Assistant stays
+down while holding, the battery stays at 0 W until the integration runs again; any
+write to 40534 without bits 8-9 releases it too.
 
 ## Guards
 
@@ -78,9 +96,10 @@ takes over again when the power flow turns. Single-phase models hand back immedi
 Loads that cycle on and off, like an oven, make it wait longer each time.
 
 The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. While held, it drifts a few hundred watts as clouds pass, because EcoFlow
-doesn't expose a hard power limit over Modbus. See
-[Battery power limits](ecoflow-modbus-protocol-implementation.md#battery-power-limits).
+it is caught. Where a guard holds the battery, a native
+[Battery Hold](#hold-battery) keeps it at 0 W; otherwise it drifts a few hundred watts
+as clouds pass. See
+[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
 
 </details>
 
