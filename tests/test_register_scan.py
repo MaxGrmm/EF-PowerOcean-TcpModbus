@@ -125,15 +125,15 @@ async def test_a_candidate_is_decoded_with_its_own_type(
 ) -> None:
     client.words[CANDIDATES["battery_state"].address] = 0xFF88
     client.words[CANDIDATES["battery_control_mode"].address] = 1
-    client.refuse.add(CANDIDATES["house_consumption_total"].address)
+    client.refuse.add(CANDIDATES["meter_energy_today"].address)
 
     candidates = (await scan(coordinator).async_run())["candidates"]
 
     assert candidates["battery_state"]["value"] == -120.0
     assert candidates["battery_state"]["raw"] == [0xFF88]
     assert candidates["battery_control_mode"]["value"] == 1.0
-    assert candidates["house_consumption_total"]["error"] == "exception code 2"
-    assert "value" not in candidates["house_consumption_total"]
+    assert candidates["meter_energy_today"]["error"] == "exception code 2"
+    assert "value" not in candidates["meter_energy_today"]
 
 
 async def test_a_refused_chunk_is_read_one_address_at_a_time(
