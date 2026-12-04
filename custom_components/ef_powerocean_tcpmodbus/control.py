@@ -1401,12 +1401,20 @@ class ControlManager:
         short of a clear surplus counts as a draw, so the hold is back before the
         house can reach the battery.
 
-        A native Battery Hold holds it with the battery power switch instead of
-        the setpoint.
+        With a battery power switch, the switch holds it, and a full battery is only
+        kept from discharging, which lets the solar charge it as it drains instead
+        of stepping aside and back with the surplus.
         """
         # A guard's hold goes out at once, a hold the mode asks for after the dwell.
         urgent = blocked is not None
         soc = inputs.battery_soc
+        if self._battery_switch:
+            full = soc is not None and float(soc) >= BATTERY_FULL_SOC
+            return self._switch_hold(
+                blocked,
+                urgent,
+                BatterySwitch.NO_DISCHARGE if full else BatterySwitch.HOLD,
+            )
         surplus = self._natural_battery_power(inputs) or 0.0
         if (
             soc is not None
@@ -1414,21 +1422,23 @@ class ControlManager:
             and surplus > GUARD_POWER_DEADBAND_W
         ):
             return Decision(ControlFeature.AUTOMATIC, 0.0, blocked, bypass_dwell=urgent)
-        if self._battery_switch:
-            return self._switch_hold(blocked, urgent)
         return Decision(
             ControlFeature.HOLD_BATTERY, HOLD_SETPOINT_W, blocked, bypass_dwell=urgent
         )
 
     @staticmethod
-    def _switch_hold(status: ControlStatus | None, bypass_dwell: bool) -> Decision:
+    def _switch_hold(
+        status: ControlStatus | None,
+        bypass_dwell: bool,
+        switch: BatterySwitch = BatterySwitch.HOLD,
+    ) -> Decision:
         """Hold the battery with the battery power switch, the setpoint released."""
         return Decision(
             ControlFeature.HOLD_BATTERY,
             0.0,
             status,
             bypass_dwell=bypass_dwell,
-            switch=BatterySwitch.HOLD,
+            switch=switch,
         )
 
     def _desired_command(self, inputs: ControlInputs) -> Decision:
@@ -1481,12 +1491,17 @@ class ControlManager:
         forbidden = self._stopping_now(latched, step)
         guard = self._engaged_guard(step)
 
+        switch = self._guard_switch(forbidden, step)
         if command is ControlFeature.AUTOMATIC and guard is not None:
+            self._stopped = None
+            if self._battery_switch:
+                # The switch blocks the forbidden way in the inverter's own
+                # self-consumption, so there is nothing to reproduce or hand back.
+                return Decision(command, 0.0, guard, bypass_dwell=True, switch=switch)
             # The inverter has no Automatic that only goes one way, so under a guard
             # it is reproduced on the battery setpoint. That rewrites the setpoint as
             # the house changes, which a guard near its limit can afford but a mode
             # running all day cannot, so a step's own never holds instead, below.
-            self._stopped = None
             return self._one_way_automatic(
                 inputs, frozenset(forbidden), frozenset(latched), guard
             )
@@ -1525,11 +1540,30 @@ class ControlManager:
             # A command is stopped, never turned around.
             return self._hold(inputs, forbidden[way] or ControlStatus.ACTIVE)
 
+        # A guard's switch rides on any command as a hard limit, at once; a command
+        # that would have to cross it is held above instead.
+        urgent = mode.adapts or switch is not BatterySwitch.ALLOW
         if command is ControlFeature.AUTOMATIC:
             status = ControlStatus.AUTOMATIC if mode.adapts else None
-            return Decision(command, 0.0, status, bypass_dwell=mode.adapts)
+            return Decision(command, 0.0, status, bypass_dwell=urgent, switch=switch)
         status = (guard or ControlStatus.ACTIVE) if mode.adapts else None
-        return Decision(command, power, status, bypass_dwell=mode.adapts)
+        return Decision(command, power, status, bypass_dwell=urgent, switch=switch)
+
+    def _guard_switch(
+        self, forbidden: dict[Way, ControlStatus | None], step: Step
+    ) -> BatterySwitch:
+        """Return the battery power switch for the guards stopping the battery now."""
+        if not self._battery_switch:
+            return BatterySwitch.ALLOW
+        no_charge = CHARGE in forbidden and self._charge_guard
+        no_discharge = DISCHARGE in forbidden and self._reserve_guards(step)
+        if no_charge and no_discharge:
+            return BatterySwitch.HOLD
+        if no_charge:
+            return BatterySwitch.NO_CHARGE
+        if no_discharge:
+            return BatterySwitch.NO_DISCHARGE
+        return BatterySwitch.ALLOW
 
     def _forbidden_ways(self, step: Step) -> dict[Way, ControlStatus | None]:
         """Return the ways the battery may not move, each with the status to show."""

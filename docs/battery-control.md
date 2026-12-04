@@ -23,9 +23,10 @@ How the battery is held is the **Battery Hold** integration option:
 - **Emulated** (default): a +1 W battery setpoint. The inverter corrects towards it in
   its own loop, so the battery swings a few hundred watts with each load step.
 - **Native**: the inverter's **battery power switch** blocks the battery, so it stays at
-  0 W and load steps go to the grid. A guard that holds the battery uses it too.
-  Confirmed on the PowerOcean Plus only; where the switch is ignored, the Control
-  Status shows **Limited by inverter**.
+  0 W and load steps go to the grid. A full battery is only kept from discharging, so
+  solar still tops it up, and the guards block their direction with it, see
+  [How the guards work](#guards). Confirmed on the PowerOcean Plus only; where the
+  switch is ignored, the Control Status shows **Limited by inverter**.
 
 The inverter keeps the switch after the heartbeat stops, even under the app. The
 integration releases it whenever it gives up control, retries a release that failed at
@@ -89,17 +90,20 @@ charge to.
 <details>
 <summary>How the guards work</summary>
 
-The inverter has no charge limit setting, so while a guard is on, the integration runs
-self-consumption itself and blocks the forbidden direction. When the battery only needs
-to move the allowed way, it hands control back to the inverter, which reacts faster, and
-takes over again when the power flow turns. Single-phase models hand back immediately.
-Loads that cycle on and off, like an oven, make it wait longer each time.
+With a native [Battery Hold](#hold-battery), a guard at its limit blocks the forbidden
+direction with the
+[battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch),
+whatever mode runs, and in Automatic the inverter keeps running self-consumption the
+allowed way by itself. On a PowerOcean Plus (firmware 3.0.21.24) the one-way switches
+did nothing yet, so there the guards do not hold with a native Battery Hold.
 
-The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. Where a guard holds the battery, a native
-[Battery Hold](#hold-battery) keeps it at 0 W; otherwise it drifts a few hundred watts
-as clouds pass. See
-[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
+With an emulated one, the integration runs self-consumption itself while a guard is
+on, and blocks the forbidden direction. When the battery only needs to move the
+allowed way, it hands control back to the inverter, which reacts faster, and takes
+over again when the power flow turns. Single-phase models hand back immediately.
+Loads that cycle on and off, like an oven, make it wait longer each time. These guards
+are soft limits: the battery may move the wrong way for a few seconds before it is
+caught, and drifts a few hundred watts while held.
 
 </details>
 
