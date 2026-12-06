@@ -241,9 +241,9 @@ async def test_a_command_that_runs_out_returns_to_automatic_and_says_why(
 @pytest.mark.parametrize(
     ("hold", "expected"),
     (
-        # Emulated by default: the +1 W setpoint on the battery method.
-        (None, (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0030])),
-        ("native", (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0300])),
+        # Native by default: the battery power switch on the default method.
+        (None, (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0300])),
+        ("emulated", (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0030])),
     ),
 )
 async def test_hold_battery_follows_the_battery_hold_option(

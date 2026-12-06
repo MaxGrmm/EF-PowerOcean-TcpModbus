@@ -261,3 +261,65 @@ def test_a_release_that_fails_is_tried_again_at_the_next_poll(
 
     assert control_words(write) == [0x0000, 0x0300, 0x0000, 0x0000]
     assert not switched._release_pending
+
+
+def _poll_at(manager, monkeypatch: pytest.MonkeyPatch, seconds: float, power: float):
+    advance(manager, monkeypatch, seconds)
+    poll(manager, {"battery_soc": 50.0, "battery_power": power})
+
+
+def test_a_battery_that_keeps_moving_under_the_switch_means_it_is_ignored(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hold(switched, monkeypatch)
+
+    # Past the settling of the command, the battery still moves for a minute.
+    for seconds in (40, 70, 100):
+        _poll_at(switched, monkeypatch, seconds, -1500.0)
+
+    assert switched.battery_switch_ignored
+
+
+def test_the_ignored_switch_is_not_judged_while_the_command_settles(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hold(switched, monkeypatch)
+
+    for seconds in (5, 20, 29):
+        _poll_at(switched, monkeypatch, seconds, -1500.0)
+
+    assert not switched.battery_switch_ignored
+
+
+def test_a_held_battery_does_not_mean_the_switch_is_ignored(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hold(switched, monkeypatch)
+
+    for seconds in (40, 70, 100, 400):
+        _poll_at(switched, monkeypatch, seconds, 30.0)
+
+    assert not switched.battery_switch_ignored
+
+
+def test_a_battery_that_moves_only_for_a_moment_does_not_either(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hold(switched, monkeypatch)
+
+    for seconds, power in ((40, -1500.0), (70, 30.0), (100, -1500.0)):
+        _poll_at(switched, monkeypatch, seconds, power)
+
+    assert not switched.battery_switch_ignored
+
+
+def test_a_battery_moving_under_the_setpoint_hold_is_not_the_switch(
+    control,  # noqa: F811 - pytest passes the imported fixture in
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hold(control, monkeypatch)
+
+    for seconds in (40, 70, 100):
+        _poll_at(control, monkeypatch, seconds, -1500.0)
+
+    assert not control.battery_switch_ignored

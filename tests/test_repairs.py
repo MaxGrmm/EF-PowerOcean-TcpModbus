@@ -20,6 +20,7 @@ from custom_components.ef_powerocean_tcpmodbus.health import watchdog
 from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.repairs import (
     AlertRepairFlow,
+    BatteryHoldRepairFlow,
     GridEnergyRepairFlow,
     HeldTotalsRepairFlow,
     async_create_fix_flow,
@@ -344,6 +345,76 @@ def test_every_language_explains_the_grid_energy_issue_with_its_placeholders() -
     for path in sorted(component.glob("translations/*.json")):
         issue = json.loads(path.read_text(encoding="utf-8"))["issues"][
             "grid_energy_not_counted"
+        ]
+        step = issue["fix_flow"]["step"]["confirm"]
+        used = {
+            name for _, name, _, _ in Formatter().parse(step["description"]) if name
+        }
+        assert used == provided, path.name
+        assert "not_needed" in issue["fix_flow"]["abort"], path.name
+        assert {
+            name for _, name, _, _ in Formatter().parse(issue["title"]) if name
+        } == {"host"}, path.name
+
+
+# ── Battery power switch ignored ──────────────────────────────────────────────
+
+SWITCH_ISSUE = "battery_switch_ignored_entry"
+
+
+def _ignored_coordinator() -> SimpleNamespace:
+    return SimpleNamespace(
+        battery_switch_ignored=True,
+        async_use_emulated_battery_hold=Mock(),
+    )
+
+
+def test_the_ignored_switch_issue_gets_its_own_flow() -> None:
+    assert isinstance(
+        _flow(_ignored_coordinator(), SWITCH_ISSUE), BatteryHoldRepairFlow
+    )
+
+
+def test_the_ignored_switch_flow_explains_before_changing_anything() -> None:
+    coordinator = _ignored_coordinator()
+    flow = _flow(coordinator, SWITCH_ISSUE)
+
+    result = asyncio.run(flow.async_step_init({"issue_id": SWITCH_ISSUE}))
+
+    assert result["type"] == "form"
+    assert result["step_id"] == "confirm"
+    coordinator.async_use_emulated_battery_hold.assert_not_called()
+
+
+def test_confirming_switches_to_the_emulated_hold() -> None:
+    coordinator = _ignored_coordinator()
+
+    result = asyncio.run(_flow(coordinator, SWITCH_ISSUE).async_step_confirm({}))
+
+    assert result["type"] == "create_entry"
+    coordinator.async_use_emulated_battery_hold.assert_called_once()
+
+
+def test_confirming_once_the_switch_is_honoured_changes_nothing() -> None:
+    coordinator = _ignored_coordinator()
+    flow = _flow(coordinator, SWITCH_ISSUE)
+    coordinator.battery_switch_ignored = False
+
+    result = asyncio.run(flow.async_step_confirm({}))
+
+    assert result["type"] == "abort"
+    assert result["reason"] == "not_needed"
+    coordinator.async_use_emulated_battery_hold.assert_not_called()
+
+
+def test_every_language_explains_the_ignored_switch_with_its_placeholders() -> None:
+    component = Path(const.__file__).parent
+    result = asyncio.run(_flow(_ignored_coordinator(), SWITCH_ISSUE).async_step_init())
+    provided = set(result.get("description_placeholders") or {})
+
+    for path in sorted(component.glob("translations/*.json")):
+        issue = json.loads(path.read_text(encoding="utf-8"))["issues"][
+            "battery_switch_ignored"
         ]
         step = issue["fix_flow"]["step"]["confirm"]
         used = {

@@ -257,6 +257,10 @@ CONTROL_STATUS_DAMPING_POLLS: Final = 3
 # sent again when it does not, before the status says it is not accepted.
 FOLLOW_GRACE_S: Final = 15.0
 FOLLOW_RESENDS: Final = 2
+# A battery power switch holding the battery is ignored when the battery still moves
+# more than this, once settled, for this long.
+SWITCH_IGNORED_W: Final = 200.0
+SWITCH_IGNORED_S: Final = 60.0
 # 0 means "no limit" to the inverter, not "hold at zero", so hold at the lowest
 # power instead. Only where the model has no battery power switch.
 HOLD_SETPOINT_W: Final = 1.0

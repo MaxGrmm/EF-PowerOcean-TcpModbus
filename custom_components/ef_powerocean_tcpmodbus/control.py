@@ -53,6 +53,8 @@ from .powerocean.const import (
     MIN_CONTROL_DWELL_S,
     SOLAR_EXPORT_CAP_MARGIN_W,
     SWITCH_HOLD,
+    SWITCH_IGNORED_S,
+    SWITCH_IGNORED_W,
 )
 from .powerocean.models import (
     BATTERY_FULL_SOC,
@@ -389,6 +391,10 @@ class ControlManager:
         # method it was last told, so the first poll re-asserts rather than assuming
         # control lapsed. Nothing is written at all while the gate is off.
         self._control_stale = enabled
+        # Since when the battery has moved under a switch hold, and whether that has
+        # lasted long enough to say the inverter ignores the switch.
+        self._switch_moving_since: datetime | None = None
+        self._switch_ignored = False
         # How the commanded setpoint is being met, held over brief excursions.
         self._deviation = ControlStatus.ACTIVE
         self._deviation_candidate: ControlStatus | None = None
@@ -402,6 +408,14 @@ class ControlManager:
     def test_running(self) -> bool:
         """Return whether the control test owns the inverter right now."""
         return self._test_running
+
+    @property
+    def battery_switch_ignored(self) -> bool:
+        """Return whether the battery kept moving under a hold by the switch.
+
+        Kept until the entry reloads, so a flicker does not clear what was seen.
+        """
+        return self._switch_ignored
 
     @property
     def holds_control(self) -> bool:
@@ -1730,6 +1744,30 @@ class ControlManager:
         if self._deviation_polls >= CONTROL_STATUS_DAMPING_POLLS:
             self._deviation = state
 
+    def _watch_switch(self, inputs: ControlInputs) -> None:
+        """Notice a battery power switch that does not hold the battery.
+
+        A battery that keeps moving under the hold, once the command has settled,
+        means the inverter ignores bits 8-9.
+        """
+        battery = inputs.battery_power
+        moving = (
+            self._commanded_switch is BatterySwitch.HOLD
+            and battery is not None
+            and abs(float(battery)) > SWITCH_IGNORED_W
+            and not self._control_stale
+            and not self._turning_around()
+            and not self._control_written_within(FOLLOW_GRACE_S)
+        )
+        if not moving:
+            self._switch_moving_since = None
+            return
+        now = dt.now()
+        if self._switch_moving_since is None:
+            self._switch_moving_since = now
+        elif (now - self._switch_moving_since).total_seconds() >= SWITCH_IGNORED_S:
+            self._switch_ignored = True
+
     def _exporting_at_limit(self, inputs: ControlInputs) -> bool:
         """Return whether the grid takes all the export the device lets out."""
         limit = _device_export_limit(inputs)
@@ -1835,6 +1873,7 @@ class ControlManager:
             self._update_deviation(inputs)
             if polled:
                 self._check_followed()
+                self._watch_switch(inputs)
         finally:
             if notify:
                 self._on_update()

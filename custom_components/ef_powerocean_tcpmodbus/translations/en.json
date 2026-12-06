@@ -85,7 +85,7 @@
           "calc_grid_energy": "In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch calculates grid import and export from Grid Power instead. An estimate: it can differ from your meter by a few percent.",
           "alert_verbosity": "How much the integration raises in Settings \u2192 Repairs. Essential: only what you must act on, such as an inverter that stopped updating. Readings: also readings that cannot be trusted. Detailed: also the connection's health, such as frequent reconnects or late polls. Debug: also every warning and error the integration logs. Each alert can be ignored. Setting it back to Essential forgets the ignored alerts.",
           "battery_reserve": "Native: the inverter enforces the reserve itself, like the one set in the EcoFlow app, but not every model accepts a change to it over Modbus. Emulated: the integration imitates the app's reserve with its own logic, while Modbus Control is on. Set for your model; change it only to test a model.",
-          "battery_hold": "Native: Hold battery and the guards block the battery with the inverter's battery power switch, so it stays at 0 W. Confirmed on the PowerOcean Plus only; where the switch is ignored, the Control Status shows Limited by inverter. The inverter keeps the switch even under the app, so if Home Assistant stays down while holding, the battery stays at 0 W until the integration runs again. Emulated: a +1 W setpoint, under which the battery swings a few hundred watts with each load step."
+          "battery_hold": "Native (default): Hold battery and the guards block the battery with the inverter's battery power switch, so it stays at 0 W. Confirmed on the PowerOcean Plus only; where the inverter ignores the switch, Repairs offers the emulated hold. The inverter keeps the switch even under the app, so if Home Assistant stays down while holding, the battery stays at 0 W until the integration runs again. Emulated: a +1 W setpoint, under which the battery swings a few hundred watts with each load step."
         },
         "sections": {
           "energy_totals": {
@@ -162,6 +162,20 @@
         },
         "abort": {
           "not_needed": "The grid energy registers are counting again, or grid energy is already calculated."
+        }
+      }
+    },
+    "battery_switch_ignored": {
+      "title": "The inverter at {host} ignores the battery power switch",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Hold the battery with a +1 W setpoint",
+            "description": "Under Hold battery, the battery kept charging or discharging although the integration blocked it with the inverter's battery power switch. This inverter seems to ignore the switch.\n\nSubmit to use the emulated Battery Hold instead: a +1 W battery setpoint, under which the battery swings a few hundred watts with each load step. The integration reloads once.\n\nYou can change this again under the integration's [settings]({settings_page}): choose Configure and set Battery Hold. Please tell us which inverter model and firmware ignores the switch in a [new issue]({report_url}), so the default can be set for it."
+          }
+        },
+        "abort": {
+          "not_needed": "The inverter no longer ignores the battery power switch, or the emulated Battery Hold is already in use."
         }
       }
     },

@@ -20,11 +20,19 @@ IDENTITY_MISMATCH: Final = "identity_mismatch"
 HELD_TOTALS: Final = "energy_totals_held"
 GRID_ENERGY: Final = "grid_energy_not_counted"
 MODBUS_DISABLED: Final = "modbus_disabled"
+BATTERY_SWITCH_IGNORED: Final = "battery_switch_ignored"
 # The remedies of the reading checks, each raised by the announcer.
 REMEDIES: Final = frozenset(check.remedy for check in CHECKS if check.remedy)
 
 KINDS: Final = frozenset(
-    {IDENTITY_MISMATCH, HELD_TOTALS, GRID_ENERGY, MODBUS_DISABLED} | REMEDIES
+    {
+        IDENTITY_MISMATCH,
+        HELD_TOTALS,
+        GRID_ENERGY,
+        MODBUS_DISABLED,
+        BATTERY_SWITCH_IGNORED,
+    }
+    | REMEDIES
 )
 
 

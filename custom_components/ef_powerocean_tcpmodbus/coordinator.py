@@ -38,6 +38,7 @@ from .const import (
     CONF_PORT,
     CONF_SCAN_INTERVAL,
     DEFAULT_BATTERY_COUNT,
+    DEFAULT_BATTERY_HOLD,
     DEFAULT_INVERTER_MODEL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL_S,
@@ -160,6 +161,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # Tells the user about the reading checks' findings.
     _announcer: Announcer
     _grid_energy_issue_raised: bool = False
+    _battery_hold_issue_raised: bool = False
     # The checks the last poll failed and the words it read, to tell when one
     # starts failing and to show what came before.
     _failing_before: frozenset[str] = frozenset()
@@ -259,7 +261,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 config_entry.options.get(CONF_BATTERY_RESERVE),
             ),
             battery_hold=HoldSupport(
-                config_entry.options.get(CONF_BATTERY_HOLD, HoldSupport.EMULATED)
+                config_entry.options.get(CONF_BATTERY_HOLD, DEFAULT_BATTERY_HOLD)
             ),
         )
         self.control_test = ControlTest(self)
@@ -777,6 +779,51 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             options={**self.config_entry.options, CONF_CALC_GRID_ENERGY: True},
         )
 
+    @property
+    def battery_switch_ignored(self) -> bool:
+        """Return whether the inverter has ignored the battery power switch."""
+        return self.control.battery_switch_ignored
+
+    @callback
+    def _async_update_battery_hold_issue(self) -> None:
+        """Offer the emulated Battery Hold once the inverter ignores the switch.
+
+        Never changed by itself, so the user decides. The issue stays until the entry
+        reloads, as the control keeps what it saw.
+        """
+        if not self.battery_switch_ignored or self._battery_hold_issue_raised:
+            return
+        self._battery_hold_issue_raised = True
+        issue_id = issues.issue_id(issues.BATTERY_SWITCH_IGNORED, self.config_entry)
+        _LOGGER.warning(
+            "The battery kept moving under Hold battery with the battery power "
+            "switch; the inverter seems to ignore it, so the emulated Battery Hold "
+            "is offered in repairs"
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=True,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="battery_switch_ignored",
+            translation_placeholders={"host": str(self.host)},
+            data={"entry_id": self.config_entry.entry_id},
+        )
+
+    @callback
+    def async_use_emulated_battery_hold(self) -> None:
+        """Hold the battery with a +1 W setpoint, which the entry's reload applies."""
+        _LOGGER.warning("Using the emulated Battery Hold, as confirmed in repairs")
+        self.hass.config_entries.async_update_entry(
+            self.config_entry,
+            options={
+                **self.config_entry.options,
+                CONF_BATTERY_HOLD: HoldSupport.EMULATED.value,
+            },
+        )
+
     # ── Control stepping aside ────────────────────────────────────────────────
 
     def _async_track_reading_checks_safely(self) -> None:
@@ -1254,6 +1301,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
             self._async_update_held_totals_issue_safely()
             self._async_update_grid_energy_issue_safely()
+            self._async_update_battery_hold_issue()
 
             return dict(result)
         except Exception:

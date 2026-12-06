@@ -17,6 +17,7 @@ ENTRY = cast(Any, SimpleNamespace(entry_id="entry"))
 
 def test_every_issue_an_entry_raises_has_an_id_that_names_it() -> None:
     assert issues.issue_ids(ENTRY) == [
+        "battery_switch_ignored_entry",
         "energy_totals_held_entry",
         "grid_energy_not_counted_entry",
         "identity_mismatch_entry",
