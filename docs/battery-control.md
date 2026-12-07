@@ -20,12 +20,14 @@ Control and choosing a Battery Mode are described in the
 
 How the battery is held is the **Battery Hold** integration option:
 
-- **Emulated** (default): a +1 W battery setpoint. The inverter corrects towards it in
-  its own loop, so the battery swings a few hundred watts with each load step.
-- **Native**: the inverter's **battery power switch** blocks the battery, so it stays at
-  0 W and load steps go to the grid. A guard that holds the battery uses it too.
-  Confirmed on the PowerOcean Plus only; where the switch is ignored, the Control
-  Status shows **Limited by inverter**.
+- **Native** (default): the inverter's **battery power switch** blocks the battery, so
+  it stays at 0 W and load steps go to the grid. A guard that holds the battery uses it
+  too. Confirmed on the PowerOcean Plus only. If the battery keeps moving for a minute
+  under the hold, the inverter ignores the switch: Settings → Repairs then offers to
+  switch to Emulated with one click, and the Control Status shows **Limited by
+  inverter** meanwhile.
+- **Emulated**: a +1 W battery setpoint. The inverter corrects towards it in its own
+  loop, so the battery swings a few hundred watts with each load step.
 
 The inverter keeps the switch after the heartbeat stops, even under the app. The
 integration releases it whenever it gives up control, retries a release that failed at

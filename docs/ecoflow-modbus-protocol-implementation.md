@@ -287,10 +287,13 @@ Measured on a PowerOcean Plus (firmware 3.0.21.24):
   for a few seconds; through the default method first, to about 1.8 kW.
 - The 40534 read-back shows the bits; the System Status (40530) does not.
 
-With the **Battery Hold** option set to native, Hold battery, and a guard that holds
-the battery, send 3 on the default method, after a word for the method alone, with
-the setpoint released; the default emulated hold keeps the +1 W setpoint, which the
-inverter regulates in its own loop, so each load step reaches the battery first. The
+With the **Battery Hold** option set to native, the default, Hold battery, and a
+guard that holds the battery, send 3 on the default method, after a word for the
+method alone, with the setpoint released; the emulated hold keeps the +1 W setpoint,
+which the inverter regulates in its own loop, so each load step reaches the battery
+first. A battery that still moves more than 200 W a minute after the word, once the
+command has settled, means the inverter ignores the switch, and Repairs offers the
+emulated hold. The
 switch is lifted on the default method before control is given up or a command
 follows, a release that fails is retried at every poll, and with native hold the
 first poll after a start lifts any switch left set, keeping battery saver. Bit 2 and

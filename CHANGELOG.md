@@ -4,7 +4,7 @@
 
 ### Added
 
-- A **Battery Hold** option. Native holds the battery with the inverter's battery power switch (bits 8-9 of 40534), so Hold battery, and a guard that holds the battery, stay at 0 W instead of swinging with each load step (#264). Emulated, the default, keeps the +1 W setpoint. Confirmed on the PowerOcean Plus only.
+- A **Battery Hold** option. Native holds the battery with the inverter's battery power switch (bits 8-9 of 40534), so Hold battery, and a guard that holds the battery, stay at 0 W instead of swinging with each load step (#264). Native is the default, and confirmed on the PowerOcean Plus only: where the inverter ignores the switch, Repairs offers the emulated hold, which keeps the +1 W setpoint, with one click.
 - `scripts/control_feature_scan.py --switch-probe` measures the battery power switch on a live inverter, each value against commands and the inverter's own self-consumption.
 
 ### Changed

@@ -73,7 +73,8 @@ class HoldSupport(StrEnum):
     # so each load step reaches the battery before it is corrected.
     EMULATED = "emulated"
     # The battery power switch in the control word (BatterySwitch), which blocks the
-    # battery outright. Not yet confirmed on any model.
+    # battery outright. Confirmed on the PowerOcean Plus only; where the inverter
+    # ignores it, a repair offers the emulated hold.
     NATIVE = "native"
 
 

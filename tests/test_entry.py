@@ -205,7 +205,15 @@ async def test_battery_controls_are_unavailable_while_modbus_control_is_off(
 async def test_a_command_that_runs_out_returns_to_automatic_and_says_why(
     hass: HomeAssistant, set_up: SetUp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    entry = await set_up(**{const.CONF_MODBUS_CONTROL: True})
+    # The emulated hold, as returning from it writes a setpoint and so renews the
+    # heartbeat. The native one only lifts the switch, which needs no heartbeat, so
+    # with the clock moved on the inverter would look to have stopped following us.
+    entry = await set_up(
+        **{
+            const.CONF_MODBUS_CONTROL: True,
+            const.CONF_BATTERY_HOLD: "emulated",
+        }
+    )
     device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
     select_id = _entity_id(hass, entry, "select", definitions.BATTERY_MODE_SELECT.key)
     expired = async_capture_events(hass, const.EVENT_COMMAND_EXPIRED)
@@ -241,9 +249,9 @@ async def test_a_command_that_runs_out_returns_to_automatic_and_says_why(
 @pytest.mark.parametrize(
     ("hold", "expected"),
     (
-        # Emulated by default: the +1 W setpoint on the battery method.
-        (None, (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0030])),
-        ("native", (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0300])),
+        # Native by default: the battery power switch on the default method.
+        (None, (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0300])),
+        ("emulated", (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0030])),
     ),
 )
 async def test_hold_battery_follows_the_battery_hold_option(

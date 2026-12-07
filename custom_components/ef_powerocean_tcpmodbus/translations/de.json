@@ -85,7 +85,7 @@
           "calc_grid_energy": "Bei einigen Wechselrichtern bleiben die Register für Netzbezug und Einspeisung auf 0, obwohl die Netzleistung stimmt. Mit diesem Schalter werden Netzbezug und Einspeisung stattdessen aus der Netzleistung berechnet. Eine Schätzung: Sie kann um einige Prozent von Ihrem Zähler abweichen.",
           "alert_verbosity": "Wie viel die Integration unter Einstellungen → Reparaturen meldet. Wesentlich: nur, was Sie tun müssen, etwa wenn der Wechselrichter seine Messwerte nicht mehr aktualisiert. Messwerte: auch Messwerte, denen nicht zu trauen ist. Ausführlich: auch der Zustand der Verbindung, etwa häufige Neuverbindungen oder verspätete Abfragen. Fehlersuche: auch jede Warnung und jeder Fehler im Log der Integration. Jeder Hinweis lässt sich ignorieren. Zurück auf Wesentlich werden die ignorierten Hinweise vergessen.",
           "battery_reserve": "Nativ: Der Wechselrichter hält die Reserve selbst, wie die in der EcoFlow-App eingestellte, aber nicht jedes Modell übernimmt eine Änderung über Modbus. Emuliert: Die Integration bildet die Reserve der App mit eigener Logik nach, solange die Modbus-Steuerung an ist. Für dein Modell voreingestellt; nur ändern, um ein Modell zu testen.",
-          "battery_hold": "Nativ: Batterie halten und die Grenzen sperren die Batterie mit dem Batterieschalter des Wechselrichters, sodass sie bei 0 W bleibt. Nur auf der PowerOcean Plus bestätigt; wo der Schalter ignoriert wird, zeigt der Steuerungsstatus Vom Wechselrichter begrenzt. Der Wechselrichter behält den Schalter auch unter der App, daher bleibt die Batterie bei 0 W, bis die Integration wieder läuft, wenn Home Assistant beim Halten ausfällt. Emuliert: ein Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt."
+          "battery_hold": "Nativ (Standard): Batterie halten und die Grenzen sperren die Batterie mit dem Batterieschalter des Wechselrichters, sodass sie bei 0 W bleibt. Nur auf der PowerOcean Plus bestätigt; wo der Wechselrichter den Schalter ignoriert, bietet Reparaturen das emulierte Halten an. Der Wechselrichter behält den Schalter auch unter der App, daher bleibt die Batterie bei 0 W, bis die Integration wieder läuft, wenn Home Assistant beim Halten ausfällt. Emuliert: ein Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt."
         },
         "sections": {
           "energy_totals": {
@@ -162,6 +162,20 @@
         },
         "abort": {
           "not_needed": "Die Register der Netzenergie zählen wieder, oder die Netzenergie wird bereits berechnet."
+        }
+      }
+    },
+    "battery_switch_ignored": {
+      "title": "Der Wechselrichter unter {host} ignoriert den Batterieschalter",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Batterie mit einem Sollwert von +1 W halten",
+            "description": "Beim Halten der Batterie lud oder entlud sie weiter, obwohl die Integration sie mit dem Batterieschalter des Wechselrichters gesperrt hatte. Dieser Wechselrichter scheint den Schalter zu ignorieren.\n\nBestätigen Sie, um stattdessen das emulierte Batterie halten zu verwenden: ein Batterie-Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt. Die Integration wird einmal neu geladen.\n\nSie können das in den [Einstellungen]({settings_page}) der Integration wieder ändern: Wählen Sie Konfigurieren und stellen Sie Batterie halten ein. Bitte melden Sie in einem [neuen Issue]({report_url}), welches Wechselrichtermodell und welche Firmware den Schalter ignoriert, damit der Standard dafür angepasst werden kann."
+          }
+        },
+        "abort": {
+          "not_needed": "Der Wechselrichter ignoriert den Batterieschalter nicht mehr, oder das emulierte Batterie halten wird bereits verwendet."
         }
       }
     },

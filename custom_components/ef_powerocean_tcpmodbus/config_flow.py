@@ -37,6 +37,7 @@ from .const import (
     CONF_PORT,
     CONF_SCAN_INTERVAL,
     DEFAULT_BATTERY_COUNT,
+    DEFAULT_BATTERY_HOLD,
     DEFAULT_INVERTER_MODEL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL_S,
@@ -496,7 +497,7 @@ class EcoflowOptionsFlow(OptionsFlow):
             vol.Required(
                 CONF_BATTERY_HOLD,
                 default=self.config_entry.options.get(
-                    CONF_BATTERY_HOLD, HoldSupport.EMULATED
+                    CONF_BATTERY_HOLD, DEFAULT_BATTERY_HOLD
                 ),
             ): SelectSelector(
                 SelectSelectorConfig(
