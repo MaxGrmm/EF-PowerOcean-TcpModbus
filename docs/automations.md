@@ -35,50 +35,46 @@ to spare. It doesn't wait for export: the battery takes the surplus first, so Gr
 Power stays near 0 W until the battery is full. Instead it looks at solar minus house
 load, which is the surplus whether it goes to the battery or to the grid.
 
-- **On** once the surplus has been above the device's power plus a margin for five
-  minutes. Set `2300` to your device's power plus about 300 W.
+A template binary sensor decides when there is a surplus, and a short automation
+follows it. Add the sensor to `configuration.yaml`:
+
+```yaml
+template:
+  - binary_sensor:
+      - name: Solar surplus
+        unique_id: solar_surplus
+        delay_on:
+          minutes: 5
+        delay_off:
+          minutes: 3
+        state: >-
+          {% set surplus = states('sensor.ecoflow_powerocean_solar_power') | float(0)
+                         - states('sensor.ecoflow_powerocean_house_power') | float(0) %}
+          {% if this.state == 'on' %}
+            {{ surplus > -200 }}
+          {% else %}
+            {{ surplus > 2300
+               and states('sensor.ecoflow_powerocean_battery_soc') | float(0) >= 90 }}
+          {% endif %}
+```
+
+- **On** once the surplus has been above `2300` W for five minutes. Set it to your
+  device's power plus about 300 W.
 - **Off** once the surplus has been below −200 W for three minutes. House load includes
   the device once it runs, so this means it is now drawing from the battery or grid.
-- The battery charge condition decides who gets the surplus first. With `90`, the
-  battery fills up before the device starts. Remove the condition to run the device
-  first and let the battery charge with what is left.
+- `90` lets the battery fill up before the device starts. Set it to `0` to run the
+  device first and let the battery charge with what is left.
 
 ```yaml
 alias: Run device on surplus solar
 triggers:
-  - trigger: template
-    value_template: >-
-      {{ states('sensor.ecoflow_powerocean_solar_power') | float(0)
-         - states('sensor.ecoflow_powerocean_house_power') | float(0) > 2300 }}
-    for:
-      minutes: 5
-    id: surplus
-  - trigger: template
-    value_template: >-
-      {{ states('sensor.ecoflow_powerocean_solar_power') | float(0)
-         - states('sensor.ecoflow_powerocean_house_power') | float(0) < -200 }}
-    for:
-      minutes: 3
-    id: shortfall
+  - trigger: state
+    entity_id: binary_sensor.solar_surplus
+    to: ["on", "off"]
 actions:
-  - choose:
-      - conditions:
-          - condition: trigger
-            id: surplus
-          - condition: numeric_state
-            entity_id: sensor.ecoflow_powerocean_battery_soc
-            above: 90
-        sequence:
-          - action: switch.turn_on
-            target:
-              entity_id: switch.your_device
-      - conditions:
-          - condition: trigger
-            id: shortfall
-        sequence:
-          - action: switch.turn_off
-            target:
-              entity_id: switch.your_device
+  - action: switch.turn_{{ trigger.to_state.state }}
+    target:
+      entity_id: switch.your_device
 mode: single
 ```
 
