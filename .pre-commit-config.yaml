@@ -4,6 +4,8 @@ repos:
     hooks:
       - id: check-json
       - id: check-yaml
+        # Blueprints use Home Assistant's !input tag, which a plain YAML loader refuses.
+        exclude: ^blueprints/
       - id: end-of-file-fixer
       - id: mixed-line-ending
         args: [--fix=lf]

@@ -93,6 +93,8 @@ class TelemetryData:
     """Raw telemetry values used to calculate derived values."""
 
     battery_soc: float | None = None
+    solar_power: float | None = None
+    house_power: float | None = None
     bat_charged_total: float | None = None
     bat_discharged_total: float | None = None
     solar_today: float | None = None
@@ -353,10 +355,20 @@ def calculate_derived_values(
     for pv_number, pv_power in enumerate(pv_powers, start=1):
         calculated[f"pv{pv_number}_power"] = pv_power
 
+    solar_power = data.solar_power
     if calculate_solar_power:
-        calculated["solar_power"] = (
+        solar_power = (
             None if None in pv_powers else sum(p for p in pv_powers if p is not None)
         )
+        calculated["solar_power"] = solar_power
+
+    # What the solar makes beyond the house's own use, whether the battery stores it
+    # or it is exported. Negative when the house draws more than the solar makes.
+    calculated["solar_surplus"] = (
+        round(solar_power - data.house_power)
+        if solar_power is not None and data.house_power is not None
+        else None
+    )
 
     if data.system_modes is not None:
         system_modes = int(data.system_modes)

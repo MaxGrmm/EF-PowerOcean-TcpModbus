@@ -22,12 +22,13 @@ checked and corrected. For setup and battery control, see the
 
 ## Power (real-time)
 
-| Sensor        | Unit | Description                                 |
-| ------------- | ---- | ------------------------------------------- |
-| House Power   | W    | Current house consumption                   |
-| Grid Power    | W    | Grid exchange (negative = export)           |
-| Solar Power   | W    | Total PV generation (sum of active strings) |
-| Battery Power | W    | Battery charge/discharge power              |
+| Sensor        | Unit | Description                                                       |
+| ------------- | ---- | ----------------------------------------------------------------- |
+| House Power   | W    | Current house consumption                                         |
+| Grid Power    | W    | Grid exchange (negative = export)                                 |
+| Solar Power   | W    | Total PV generation (sum of active strings)                       |
+| Battery Power | W    | Battery charge/discharge power                                    |
+| Solar Surplus | W    | Solar Power minus House Power; negative when the house draws more |
 
 ## Battery
 

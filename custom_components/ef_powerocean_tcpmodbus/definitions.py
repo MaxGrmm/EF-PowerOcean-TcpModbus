@@ -191,6 +191,12 @@ SENSOR_MAP: list[EcoflowSensorEntityDescription] = [
         state_class=SensorStateClass.MEASUREMENT,
     ),
     EcoflowSensorEntityDescription(
+        key="solar_surplus",
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    EcoflowSensorEntityDescription(
         key="battery_power",
         native_unit_of_measurement=UnitOfPower.WATT,
         device_class=SensorDeviceClass.POWER,

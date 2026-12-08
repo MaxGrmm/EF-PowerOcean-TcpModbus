@@ -15,6 +15,7 @@ step, and can return to Automatic on its own after a set time.
 - [Before you start](#before-you-start)
 - [React to what the system does](#react-to-what-the-system-does)
 - [Control the inverter and battery](#control-the-inverter-and-battery)
+- [Events](#events)
 
 <!-- tocstop -->
 
@@ -37,11 +38,20 @@ step, and can return to Automatic on its own after a set time.
 
 Switches on a device, such as a heater, a pool pump or a wallbox, while there is solar
 to spare. It doesn't wait for export: the battery takes the surplus first, so Grid
-Power stays near 0 W until the battery is full. Instead it looks at solar minus house
-load, which is the surplus whether it goes to the battery or to the grid.
+Power stays near 0 W until the battery is full. Instead it follows **Solar Surplus**,
+solar minus house load, which is the surplus whether it goes to the battery or to the
+grid.
 
-A template binary sensor decides when there is a surplus, and a short automation
-follows it. Add the sensor to `configuration.yaml`:
+The quickest way is the blueprint. It asks for one or more devices, their combined
+power and how full the battery should be first:
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FMaxGrmm%2FEF-PowerOcean-TcpModbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fef_powerocean_tcpmodbus%2Fsurplus_device.yaml)
+
+The blueprint switches the devices on and off together. It also switches them off when
+the surplus ends in the evening, even if you turned them on yourself.
+
+To build it yourself instead, a template binary sensor decides when there is a surplus,
+and a short automation follows it. Add the sensor to `configuration.yaml`:
 
 ```yaml
 template:
@@ -53,8 +63,7 @@ template:
         delay_off:
           minutes: 3
         state: >-
-          {% set surplus = states('sensor.ecoflow_powerocean_solar_power') | float(0)
-                         - states('sensor.ecoflow_powerocean_house_power') | float(0) %}
+          {% set surplus = states('sensor.ecoflow_powerocean_solar_surplus') | float(0) %}
           {% if this.state == 'on' %}
             {{ surplus > -200 }}
           {% else %}
@@ -162,7 +171,7 @@ conditions:
 actions:
   - action: ef_powerocean_tcpmodbus.set_battery_command
     data:
-      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
+      entity_id: select.ecoflow_powerocean_battery_mode
       mode: charge_battery
       power: 3000
       charge_limit_soc: 80
@@ -226,8 +235,27 @@ conditions:
 actions:
   - action: ef_powerocean_tcpmodbus.set_battery_command
     data:
-      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
+      entity_id: select.ecoflow_powerocean_battery_mode
       mode: export_solar_first
       expire_in: "{{ (today_at('17:00') - now()).total_seconds() | int }}"
 mode: single
 ```
+
+## Events
+
+The integration fires these events. Each one is also offered as a device trigger: in
+the automation editor, choose **Device**, pick the inverter and then the event, with
+no event type to type in. Every event carries the inverter's `device_id`.
+
+| Device trigger             | Event type                                      | When                                                      | Data                                                 |
+| -------------------------- | ----------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------- |
+| Battery command expired    | `ef_powerocean_tcpmodbus_command_expired`       | A command's `expire_in` ran out and the mode is Automatic | `mode` that expired, `entity_id` of the Battery Mode |
+| Control test started       | `ef_powerocean_tcpmodbus_control_test_started`  | The control test began                                    | `power`                                              |
+| Control test finished      | `ef_powerocean_tcpmodbus_control_test_finished` | The control test ended or was aborted                     | `outcome`, `abort_reason`, `verdicts`, `report_file` |
+| Reading check failed       | `ef_powerocean_tcpmodbus_reading_check_failed`  | Readings look wrong and control steps aside               | `status`, `check`                                    |
+| Reading check passed again | `ef_powerocean_tcpmodbus_reading_check_cleared` | The readings look right again                             | `status`, `check`                                    |
+| Firmware changed           | `ef_powerocean_tcpmodbus_firmware_changed`      | The inverter reports a new firmware version               | `from`, `to`                                         |
+
+After a firmware change, run the
+[control test](battery-control.md#testing-the-controls-after-a-firmware-update) to see
+whether control still works.

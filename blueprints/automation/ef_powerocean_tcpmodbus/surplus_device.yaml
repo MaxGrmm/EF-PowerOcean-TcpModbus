@@ -1,0 +1,138 @@
+blueprint:
+  name: Run devices on surplus solar
+  description: >-
+    Switches one or more devices on while there is solar to spare and off again
+    once they draw from the battery or the grid. It follows the PowerOcean's Solar Surplus, solar
+    minus house load, so it doesn't have to wait for the battery to be full and
+    the surplus to show up as export.
+  domain: automation
+  source_url: https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/blueprints/automation/ef_powerocean_tcpmodbus/surplus_device.yaml
+  input:
+    devices:
+      name: Devices
+      description: >-
+        The devices to switch, such as smart plugs. They are switched on and off
+        together.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain:
+                - switch
+                - input_boolean
+                - light
+                - fan
+    device_power:
+      name: Device power
+      description: >-
+        What the devices draw together when on. They start once the surplus
+        exceeds this plus the margin.
+      default: 2000
+      selector:
+        number:
+          min: 100
+          max: 11000
+          step: 100
+          unit_of_measurement: W
+          mode: box
+    margin:
+      name: Margin
+      description: >-
+        Surplus beyond the device power before the devices start, and draw from
+        the battery or grid that switches them off again.
+      default: 300
+      selector:
+        number:
+          min: 0
+          max: 2000
+          step: 50
+          unit_of_measurement: W
+          mode: box
+    min_battery:
+      name: Battery first, up to
+      description: >-
+        The devices only start once the battery is at least this full. Set 0 to
+        run them first and let the battery charge with what is left.
+      default: 90
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    start_delay:
+      name: Start after
+      description: How long the surplus must last before the devices start.
+      default:
+        minutes: 5
+      selector:
+        duration:
+    stop_delay:
+      name: Stop after
+      description: >-
+        How long the devices must draw from the battery or grid before they stop.
+      default:
+        minutes: 3
+      selector:
+        duration:
+    surplus_sensor:
+      name: Solar Surplus sensor
+      default: sensor.ecoflow_powerocean_solar_surplus
+      selector:
+        entity:
+          filter:
+            - integration: ef_powerocean_tcpmodbus
+              domain: sensor
+              device_class: power
+    battery_sensor:
+      name: Battery SOC sensor
+      default: sensor.ecoflow_powerocean_battery_soc
+      selector:
+        entity:
+          filter:
+            - integration: ef_powerocean_tcpmodbus
+              domain: sensor
+              device_class: battery
+
+trigger_variables:
+  surplus_sensor: !input surplus_sensor
+  device_power: !input device_power
+  margin: !input margin
+
+variables:
+  battery_sensor: !input battery_sensor
+  min_battery: !input min_battery
+
+triggers:
+  - trigger: template
+    value_template: >-
+      {{ states(surplus_sensor) | float(0) > device_power + margin }}
+    for: !input start_delay
+    id: surplus
+  - trigger: template
+    value_template: >-
+      {{ states(surplus_sensor) | float(0) < -margin }}
+    for: !input stop_delay
+    id: shortfall
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: surplus
+          - condition: template
+            value_template: >-
+              {{ states(battery_sensor) | float(0) >= min_battery }}
+        sequence:
+          - action: homeassistant.turn_on
+            target:
+              entity_id: !input devices
+      - conditions:
+          - condition: trigger
+            id: shortfall
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input devices
+
+mode: single
+max_exceeded: silent

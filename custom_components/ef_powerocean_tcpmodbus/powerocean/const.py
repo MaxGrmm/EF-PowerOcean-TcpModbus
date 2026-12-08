@@ -167,6 +167,7 @@ BATTERY_SOC_KEYS: Final = tuple(
 # from a reading the checks distrust is not shown either.
 DERIVED_FROM: Final[dict[str, frozenset[str]]] = {
     "bat_remaining": frozenset({"battery_soc"}),
+    "solar_surplus": frozenset({"solar_power", "house_power"}),
     **{
         f"pv{number}_power": frozenset({f"pv{number}_voltage", f"pv{number}_current"})
         for number in (1, 2, 3)

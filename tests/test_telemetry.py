@@ -244,6 +244,24 @@ class CalculateValuesTest(unittest.TestCase):
         del self.data["grid_feed_mode"]
         assert self.calculate()["grid_feed_mode"] is None
 
+    def test_solar_surplus_is_solar_less_house_power(self) -> None:
+        self.data["house_power"] = 1500.0
+
+        # From the calculated Solar Power, the sum of the strings.
+        assert self.calculate()["solar_surplus"] == 750
+
+        self.data["solar_power"] = 1000.0
+
+        # From the device's own Solar Power, negative while the house draws more.
+        assert self.calculate(calculate_solar_power=False)["solar_surplus"] == -500
+
+    def test_solar_surplus_needs_both_readings(self) -> None:
+        assert self.calculate()["solar_surplus"] is None
+
+        self.data["house_power"] = 1500.0
+
+        assert self.calculate(calculate_solar_power=False)["solar_surplus"] is None
+
     def test_omits_optional_values_when_their_inputs_are_disabled_or_absent(
         self,
     ) -> None:
