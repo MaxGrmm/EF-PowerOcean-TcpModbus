@@ -111,9 +111,10 @@
 - **PowerGlow and PowerPulse aren't available over Modbus yet.** If you have one and
   want to help find out whether that can change, join
   [#26](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/26).
-- **Modbus doesn't expose everything the EcoFlow cloud does.** Some values, such as the
-  battery cycle count, are only available from the cloud. You can run a cloud-based
-  integration alongside this one to fill the gaps.
+- **Modbus doesn't expose everything the EcoFlow cloud does.** For example, battery
+  stats like the cycle count and per-module temperature and voltage are only available
+  from the cloud. You can run a cloud-based integration alongside this one to fill the
+  gaps.
 - **Not every model is tested.** See [Supported Devices](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#supported-devices); the
   PowerOcean DC Fit is untested, and controls are untested on several models.
 - **Some registers read a constant 0 on some models.** Sensors for those are left out
