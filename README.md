@@ -77,11 +77,21 @@
   Assistant's Energy dashboard directly, without the EcoFlow cloud.
 - **Cheap-tariff charging:** an automation charges the battery from the grid while
   electricity is cheap and returns it to Automatic afterwards, using the
-  [Set battery command](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations) action.
-- **Holding the battery for later:** Hold battery keeps the charge for the evening peak
-  while surplus solar is exported.
+  [Set battery command](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations) action
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-from-the-grid-while-power-is-cheap)).
+- **Negative prices:** Grid Feed-in can be turned off while exporting would cost money
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices)).
+- **Exporting once the battery is nearly full:** Export solar first sends surplus to
+  the grid up to the Solar Export Limit and only stores what is above it
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#export-solar-once-the-battery-is-nearly-full)).
+- **Using surplus solar:** a heater, pool pump or wallbox runs while there is solar to
+  spare, even when the battery is still taking it all
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar)).
 - **Watching the system:** faults, grid outages and a disconnected battery show up as
-  sensors, logbook entries and events, ready to trigger a notification.
+  sensors, logbook entries and events, ready to trigger a notification
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults)).
+
+[docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) has these as example automations.
 
 ### Screenshots
 
@@ -108,6 +118,13 @@
 - **No automatic discovery.** The inverter doesn't announce itself on the network, so it
   is added by IP address. Give it a reserved address in your router so it can't move.
 - **One inverter per entry.** Add each inverter as its own entry.
+- **PowerGlow and PowerPulse aren't available over Modbus yet.** If you have one and
+  want to help find out whether that can change, join
+  [#26](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/26).
+- **Modbus doesn't expose everything the EcoFlow cloud does.** For example, battery
+  stats like the cycle count and per-module temperature and voltage are only available
+  from the cloud. You can run a cloud-based integration alongside this one to fill the
+  gaps.
 - **Not every model is tested.** See [Supported Devices](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#supported-devices); the
   PowerOcean DC Fit is untested, and controls are untested on several models.
 - **Some registers read a constant 0 on some models.** Sensors for those are left out
@@ -250,7 +267,9 @@ on its own.
 - [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status): what each status means,
   and the reading checks that make control step aside
 - [Commanding the battery from automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations)
-  with the Set battery command action
+  with the Set battery command action, and
+  [example automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md)
+  that use it
 - [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update)
   with the Run control test action
 
