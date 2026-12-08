@@ -298,8 +298,6 @@ yours.
 
 ```yaml
 action: ef_powerocean_tcpmodbus.run_register_scan
-data:
-  device_id: <your inverter's device id>
 ```
 
 It takes a minute or two, with its reads between the polls, and never touches the

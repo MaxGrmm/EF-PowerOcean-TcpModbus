@@ -1,9 +1,12 @@
 set_battery_command:
   fields:
     device_id:
-      required: true
       selector:
         device:
+          integration: ef_powerocean_tcpmodbus
+    entity_id:
+      selector:
+        entity:
           integration: ef_powerocean_tcpmodbus
     mode:
       required: true
@@ -41,9 +44,12 @@ set_battery_command:
 run_control_test:
   fields:
     device_id:
-      required: true
       selector:
         device:
+          integration: ef_powerocean_tcpmodbus
+    entity_id:
+      selector:
+        entity:
           integration: ef_powerocean_tcpmodbus
     confirm:
       required: true
@@ -61,14 +67,20 @@ run_control_test:
 cancel_control_test:
   fields:
     device_id:
-      required: true
       selector:
         device:
+          integration: ef_powerocean_tcpmodbus
+    entity_id:
+      selector:
+        entity:
           integration: ef_powerocean_tcpmodbus
 run_register_scan:
   fields:
     device_id:
-      required: true
       selector:
         device:
+          integration: ef_powerocean_tcpmodbus
+    entity_id:
+      selector:
+        entity:
           integration: ef_powerocean_tcpmodbus

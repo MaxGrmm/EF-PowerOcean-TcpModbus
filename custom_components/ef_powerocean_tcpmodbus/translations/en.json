@@ -753,7 +753,11 @@
       "fields": {
         "device_id": {
           "name": "Inverter",
-          "description": "The inverter to command."
+          "description": "The inverter to command. Leave out the inverter and the entity when only one inverter is set up."
+        },
+        "entity_id": {
+          "name": "Inverter entity",
+          "description": "Any entity of the inverter, such as its Battery Mode, instead of the inverter itself."
         },
         "mode": {
           "name": "Mode",
@@ -779,7 +783,11 @@
       "fields": {
         "device_id": {
           "name": "Inverter",
-          "description": "The inverter to test."
+          "description": "The inverter to test. Leave out the inverter and the entity when only one inverter is set up."
+        },
+        "entity_id": {
+          "name": "Inverter entity",
+          "description": "Any entity of the inverter, such as its Battery Mode, instead of the inverter itself."
         },
         "confirm": {
           "name": "Confirm",
@@ -797,7 +805,11 @@
       "fields": {
         "device_id": {
           "name": "Inverter",
-          "description": "The inverter whose test to stop."
+          "description": "The inverter whose test to stop. Leave out the inverter and the entity when only one inverter is set up."
+        },
+        "entity_id": {
+          "name": "Inverter entity",
+          "description": "Any entity of the inverter, such as its Battery Mode, instead of the inverter itself."
         }
       }
     },
@@ -807,7 +819,11 @@
       "fields": {
         "device_id": {
           "name": "Inverter",
-          "description": "The inverter to scan."
+          "description": "The inverter to scan. Leave out the inverter and the entity when only one inverter is set up."
+        },
+        "entity_id": {
+          "name": "Inverter entity",
+          "description": "Any entity of the inverter, such as its Battery Mode, instead of the inverter itself."
         }
       }
     }
@@ -824,6 +840,15 @@
     },
     "unknown_device": {
       "message": "Device {device_id} is not an inverter set up in this integration."
+    },
+    "unknown_entity": {
+      "message": "Entity {entity_id} does not belong to an inverter set up in this integration."
+    },
+    "inverter_required": {
+      "message": "Several inverters are set up. Name the one to use, by its device or one of its entities."
+    },
+    "no_inverter": {
+      "message": "No inverter is set up in this integration."
     },
     "control_test_not_confirmed": {
       "message": "Turn on Confirm to run the control test. Nothing was written."

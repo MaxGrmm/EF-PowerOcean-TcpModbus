@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.setup import async_setup_component
 
@@ -40,6 +41,7 @@ def inverter(hass: HomeAssistant) -> SimpleNamespace:
     )
     services.async_setup_services(hass)
     return SimpleNamespace(
+        entry=entry,
         device_id=device.id,
         control=control,
         control_test=control_test,
@@ -106,6 +108,8 @@ async def test_a_templated_command_reaches_the_inverter(
         ({"mode": "automatic", "power": 1000}, ServiceValidationError),
         ({"mode": "export_solar_first", "power": 0}, ServiceValidationError),
         ({"mode": "automatic", "device_id": ["one", "two"]}, vol.Invalid),
+        # One inverter, named one way.
+        ({"mode": "automatic", "entity_id": "select.battery_mode"}, vol.Invalid),
         ({"mode": "charge_battery", "power": 1000, "expire_in": 30}, vol.Invalid),
         (
             {"mode": "charge_battery", "power": 1000, "device_id": "not-an-inverter"},
@@ -241,3 +245,84 @@ async def test_a_device_is_found_by_its_config_entry(
 
     inverter.control_test.async_cancel.assert_awaited_once()
     assert "config_entries" not in caplog.text
+
+
+def _battery_mode_entity(hass: HomeAssistant, entry: MockConfigEntry) -> str:
+    return (
+        er.async_get(hass)
+        .async_get_or_create(
+            "select", DOMAIN, f"{entry.entry_id}_battery_mode", config_entry=entry
+        )
+        .entity_id
+    )
+
+
+async def test_an_inverter_can_be_named_by_one_of_its_entities(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    """So YAML can name the Battery Mode select instead of the device's ID."""
+    await call(
+        hass,
+        entity_id=_battery_mode_entity(hass, inverter.entry),
+        mode="hold_battery",
+    )
+
+    inverter.control.async_set_command.assert_awaited_once()
+
+
+async def test_an_entity_of_another_integration_names_no_inverter(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    other = MockConfigEntry(domain="other", state=ConfigEntryState.LOADED)
+    other.add_to_hass(hass)
+    entity_id = (
+        er.async_get(hass)
+        .async_get_or_create("switch", "other", "plug", config_entry=other)
+        .entity_id
+    )
+
+    with pytest.raises(ServiceValidationError) as raised:
+        await call(hass, entity_id=entity_id, mode="automatic")
+
+    assert raised.value.translation_key == "unknown_entity"
+    inverter.control.async_set_command.assert_not_awaited()
+
+
+async def test_the_only_inverter_needs_no_name(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    await call(hass, mode="automatic")
+
+    inverter.control.async_set_command.assert_awaited_once()
+
+
+async def test_with_several_inverters_one_must_be_named(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    second = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
+    second.add_to_hass(hass)
+    second.runtime_data = SimpleNamespace(
+        control=SimpleNamespace(enabled=True, async_set_command=AsyncMock())
+    )
+
+    with pytest.raises(ServiceValidationError) as raised:
+        await call(hass, mode="automatic")
+
+    assert raised.value.translation_key == "inverter_required"
+    inverter.control.async_set_command.assert_not_awaited()
+
+    await call(hass, entity_id=_battery_mode_entity(hass, second), mode="automatic")
+
+    second.runtime_data.control.async_set_command.assert_awaited_once()
+    inverter.control.async_set_command.assert_not_awaited()
+
+
+async def test_without_an_inverter_set_up_there_is_none_to_use(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    inverter.entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+    with pytest.raises(ServiceValidationError) as raised:
+        await call(hass, mode="automatic")
+
+    assert raised.value.translation_key == "no_inverter"

@@ -203,7 +203,6 @@ Limit in one step:
 ```yaml
 action: ef_powerocean_tcpmodbus.set_battery_command
 data:
-  device_id: <your inverter's device id>
   mode: charge_battery
   power: 3000
   charge_limit_soc: 80
@@ -219,6 +218,9 @@ data:
   `ef_powerocean_tcpmodbus_command_expired` event fires when it passes. Choosing a mode
   by hand cancels it.
 - Only `mode: automatic` works while Modbus Control is off.
+- With one inverter set up, the action needs no name for it. With several, name it with
+  `device_id`, or with `entity_id` and any of its entities, such as
+  `select.ecoflow_powerocean_battery_mode`. All the integration's actions accept these.
 
 Run one controller at a time; the action doesn't arbitrate between them.
 
@@ -234,7 +236,6 @@ automation.
    ```yaml
    action: ef_powerocean_tcpmodbus.run_control_test
    data:
-     device_id: <your inverter's device id>
      confirm: true
      power: 1500
    ```

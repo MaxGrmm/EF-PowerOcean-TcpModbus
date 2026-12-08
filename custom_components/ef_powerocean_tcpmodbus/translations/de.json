@@ -764,7 +764,11 @@
       "fields": {
         "device_id": {
           "name": "Wechselrichter",
-          "description": "Der zu steuernde Wechselrichter."
+          "description": "Der zu steuernde Wechselrichter. Wechselrichter und Entität können entfallen, wenn nur ein Wechselrichter eingerichtet ist."
+        },
+        "entity_id": {
+          "name": "Entität des Wechselrichters",
+          "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
         },
         "mode": {
           "name": "Modus",
@@ -790,7 +794,11 @@
       "fields": {
         "device_id": {
           "name": "Wechselrichter",
-          "description": "Der zu testende Wechselrichter."
+          "description": "Der zu testende Wechselrichter. Wechselrichter und Entität können entfallen, wenn nur ein Wechselrichter eingerichtet ist."
+        },
+        "entity_id": {
+          "name": "Entität des Wechselrichters",
+          "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
         },
         "confirm": {
           "name": "Bestätigen",
@@ -808,7 +816,11 @@
       "fields": {
         "device_id": {
           "name": "Wechselrichter",
-          "description": "Der Wechselrichter, dessen Test abgebrochen wird."
+          "description": "Der Wechselrichter, dessen Test abgebrochen wird. Wechselrichter und Entität können entfallen, wenn nur ein Wechselrichter eingerichtet ist."
+        },
+        "entity_id": {
+          "name": "Entität des Wechselrichters",
+          "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
         }
       }
     },
@@ -818,7 +830,11 @@
       "fields": {
         "device_id": {
           "name": "Wechselrichter",
-          "description": "Der Wechselrichter, der gescannt werden soll."
+          "description": "Der Wechselrichter, der gescannt werden soll. Wechselrichter und Entität können entfallen, wenn nur ein Wechselrichter eingerichtet ist."
+        },
+        "entity_id": {
+          "name": "Entität des Wechselrichters",
+          "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
         }
       }
     }
@@ -835,6 +851,15 @@
     },
     "unknown_device": {
       "message": "Das Gerät {device_id} ist kein in dieser Integration eingerichteter Wechselrichter."
+    },
+    "unknown_entity": {
+      "message": "Die Entität {entity_id} gehört zu keinem in dieser Integration eingerichteten Wechselrichter."
+    },
+    "inverter_required": {
+      "message": "Es sind mehrere Wechselrichter eingerichtet. Gib an, welcher gemeint ist, über das Gerät oder eine seiner Entitäten."
+    },
+    "no_inverter": {
+      "message": "In dieser Integration ist kein Wechselrichter eingerichtet."
     },
     "control_test_not_confirmed": {
       "message": "Bestätigen einschalten, um den Steuerungstest zu starten. Es wurde nichts geschrieben."

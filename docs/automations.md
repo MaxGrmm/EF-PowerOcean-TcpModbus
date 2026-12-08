@@ -162,7 +162,7 @@ conditions:
 actions:
   - action: ef_powerocean_tcpmodbus.set_battery_command
     data:
-      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
+      entity_id: select.ecoflow_powerocean_battery_mode
       mode: charge_battery
       power: 3000
       charge_limit_soc: 80
@@ -226,7 +226,7 @@ conditions:
 actions:
   - action: ef_powerocean_tcpmodbus.set_battery_command
     data:
-      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
+      entity_id: select.ecoflow_powerocean_battery_mode
       mode: export_solar_first
       expire_in: "{{ (today_at('17:00') - now()).total_seconds() | int }}"
 mode: single
