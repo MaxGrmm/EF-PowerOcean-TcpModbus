@@ -81,9 +81,9 @@
   ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-from-the-grid-while-power-is-cheap)).
 - **Negative prices:** Grid Feed-in can be turned off while exporting would cost money
   ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices)).
-- **Holding the battery for later:** Hold battery keeps the charge for the evening peak
-  while surplus solar is exported
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#keep-the-battery-full-for-the-evening)).
+- **Exporting once the battery is nearly full:** Export solar first sends surplus to
+  the grid up to the Solar Export Limit and only stores what is above it
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#export-solar-once-the-battery-is-nearly-full)).
 - **Using surplus solar:** a heater, pool pump or wallbox runs while there is solar to
   spare, even when the battery is still taking it all
   ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar)).

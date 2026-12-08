@@ -201,14 +201,15 @@ actions:
 mode: single
 ```
 
-### Keep the battery full for the evening
+### Export solar once the battery is nearly full
 
-Once the battery reaches 90 % during the day, it is held until 17:00. Surplus solar is
-exported as usual, but a cloudy spell or a big load at midday no longer drains it, so
-the charge is still there for the evening peak. The hold expires at 17:00 by itself.
+Once the battery reaches 90 % during the day, surplus solar goes to the grid up to your
+**Solar Export Limit** until 17:00. Only what is above the limit still charges the
+battery, so nothing is curtailed when production outruns the export. The mode returns
+to Automatic at 17:00 by itself.
 
 ```yaml
-alias: Keep the battery full for the evening
+alias: Export solar once the battery is nearly full
 triggers:
   - trigger: numeric_state
     entity_id: sensor.ecoflow_powerocean_battery_soc
@@ -221,7 +222,7 @@ actions:
   - action: ef_powerocean_tcpmodbus.set_battery_command
     data:
       device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
-      mode: hold_battery
+      mode: export_solar_first
       expire_in: "{{ (today_at('17:00') - now()).total_seconds() | int }}"
 mode: single
 ```
