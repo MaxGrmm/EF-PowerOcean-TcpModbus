@@ -77,11 +77,18 @@
   Assistant's Energy dashboard directly, without the EcoFlow cloud.
 - **Cheap-tariff charging:** an automation charges the battery from the grid while
   electricity is cheap and returns it to Automatic afterwards, using the
-  [Set battery command](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations) action.
+  [Set battery command](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations) action
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-while-electricity-is-cheap)).
+- **Negative prices:** Grid Feed-in can be turned off while exporting would cost money
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices)).
 - **Holding the battery for later:** Hold battery keeps the charge for the evening peak
-  while surplus solar is exported.
+  while surplus solar is exported
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#save-the-battery-for-the-evening)).
 - **Watching the system:** faults, grid outages and a disconnected battery show up as
-  sensors, logbook entries and events, ready to trigger a notification.
+  sensors, logbook entries and events, ready to trigger a notification
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-notified-about-outages-and-faults)).
+
+[docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) has these as ready-to-adapt automations.
 
 ### Screenshots
 
