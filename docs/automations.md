@@ -1,7 +1,12 @@
 # Automation Examples
 
-Ready-to-adapt automations for common setups. Paste one into a new automation in YAML
-mode, then change the entities marked below to match your system.
+Example automations for common setups. Paste one into a new automation in YAML mode,
+then change the entities marked below to match your system.
+
+For your own automations, the
+[Set battery command](battery-control.md#commanding-the-battery-from-automations)
+action is convenient: it sets the Battery Mode, its power and the Charge Limit in one
+step, and can return to Automatic on its own after a set time.
 
 <!-- toc -->
 

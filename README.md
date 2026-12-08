@@ -91,7 +91,7 @@
   sensors, logbook entries and events, ready to trigger a notification
   ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults)).
 
-[docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) has these as ready-to-adapt automations.
+[docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) has these as example automations.
 
 ### Screenshots
 
