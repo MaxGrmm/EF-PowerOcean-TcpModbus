@@ -17,29 +17,11 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
-from .const import (
-    DOMAIN,
-    EVENT_COMMAND_EXPIRED,
-    EVENT_CONTROL_TEST_FINISHED,
-    EVENT_CONTROL_TEST_STARTED,
-    EVENT_FIRMWARE_CHANGED,
-    EVENT_READING_CHECK_CLEARED,
-    EVENT_READING_CHECK_FAILED,
-)
+from .const import DOMAIN, EVENTS
 
 # The trigger type is the event type without the domain, so the names in the
 # translations read like the events.
-TRIGGER_EVENTS: Final = {
-    event.removeprefix(f"{DOMAIN}_"): event
-    for event in (
-        EVENT_COMMAND_EXPIRED,
-        EVENT_CONTROL_TEST_STARTED,
-        EVENT_CONTROL_TEST_FINISHED,
-        EVENT_READING_CHECK_FAILED,
-        EVENT_READING_CHECK_CLEARED,
-        EVENT_FIRMWARE_CHANGED,
-    )
-}
+TRIGGER_EVENTS: Final = {event.removeprefix(f"{DOMAIN}_"): event for event in EVENTS}
 
 TRIGGER_SCHEMA: Final = DEVICE_TRIGGER_BASE_SCHEMA.extend(
     {vol.Required(CONF_TYPE): vol.In(TRIGGER_EVENTS)}

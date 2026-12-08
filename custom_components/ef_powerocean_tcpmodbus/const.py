@@ -19,6 +19,15 @@ EVENT_READING_CHECK_FAILED: Final = f"{DOMAIN}_reading_check_failed"
 EVENT_READING_CHECK_CLEARED: Final = f"{DOMAIN}_reading_check_cleared"
 # Read on a reconnect, so it often marks the end of an outage an update caused.
 EVENT_FIRMWARE_CHANGED: Final = f"{DOMAIN}_firmware_changed"
+# Every event the integration fires, each offered as a device trigger too.
+EVENTS: Final = (
+    EVENT_COMMAND_EXPIRED,
+    EVENT_CONTROL_TEST_STARTED,
+    EVENT_CONTROL_TEST_FINISHED,
+    EVENT_READING_CHECK_FAILED,
+    EVENT_READING_CHECK_CLEARED,
+    EVENT_FIRMWARE_CHANGED,
+)
 ATTR_FROM: Final = "from"
 ATTR_TO: Final = "to"
 ATTR_STATUS: Final = "status"

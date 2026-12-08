@@ -48,14 +48,7 @@ async def test_an_inverter_offers_a_trigger_for_each_event(
 
     assert {
         trigger["type"] for trigger in triggers if trigger["domain"] == const.DOMAIN
-    } == {
-        "command_expired",
-        "control_test_started",
-        "control_test_finished",
-        "reading_check_failed",
-        "reading_check_cleared",
-        "firmware_changed",
-    }
+    } == {event.removeprefix(f"{const.DOMAIN}_") for event in const.EVENTS}
 
 
 @pytest.mark.parametrize("language", ("en", "de"))
