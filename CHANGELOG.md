@@ -5,6 +5,7 @@
 ### Fixed
 
 - The power setpoint sensors no longer show a value 65536 times too large, such as 655360000 W for 10000 W, for a poll right after the integration writes a setpoint (#275). The inverter echoes a new setpoint in the order it was written before swapping it into read order, and such a reading is now decoded the other way round.
+- Repairs offers the emulated Battery Hold only when the battery supplies most of the house demand during a hold (#275, #276). A short battery movement at a load step or at the start of a hold no longer causes the repair.
 
 ## [2.13.0] - 2026-12-07
 

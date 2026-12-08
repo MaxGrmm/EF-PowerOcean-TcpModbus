@@ -560,6 +560,32 @@ class ControlFeatureDef:
         return self.default_power is not None
 
 
+def battery_coverage(
+    battery: float | None,
+    grid: float | None,
+    soc: float | None,
+    floor_soc: float,
+    min_net: float,
+) -> float | None:
+    """Return the share of the house's net demand the battery covers.
+
+    Battery power is positive charging and grid power positive importing, so the
+    net demand beyond the solar is grid - battery. None where nothing can be told:
+    too little net demand, or a battery full or at the inverter's reserve in the
+    direction it would move, which stands still whatever holds it.
+    """
+    if battery is None or grid is None or soc is None:
+        return None
+    net = grid - battery
+    if abs(net) < min_net:
+        return None
+    if net > 0 and soc <= floor_soc + BATTERY_EMPTY_MARGIN_SOC:
+        return None
+    if net < 0 and soc >= BATTERY_FULL_SOC:
+        return None
+    return max(-battery / net, 0.0)
+
+
 def deviation_state(
     *,
     signed_target: float,

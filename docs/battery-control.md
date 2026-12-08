@@ -22,10 +22,11 @@ How the battery is held is the **Battery Hold** integration option:
 
 - **Native** (default): the inverter's **battery power switch** blocks the battery, so
   it stays at 0 W and load steps go to the grid. A guard that holds the battery uses it
-  too. Confirmed on the PowerOcean Plus only. If the battery keeps moving for a minute
-  under the hold, the inverter ignores the switch: Settings → Repairs then offers to
-  switch to Emulated with one click, and the Control Status shows **Limited by
-  inverter** meanwhile.
+  too. Confirmed on the PowerOcean Plus only. If the battery supplies most of the house
+  demand during holds for about 5 minutes, the inverter ignores the switch: Settings →
+  Repairs then offers to switch to Emulated with one click. A battery that only moves
+  at a load step, or lets a few tens of watts through, stays on Native. Any movement
+  shows in the Control Status as **Limited by inverter**.
 - **Emulated**: a +1 W battery setpoint. The inverter corrects towards it in its own
   loop, so the battery swings a few hundred watts with each load step.
 
