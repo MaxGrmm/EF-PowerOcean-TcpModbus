@@ -85,6 +85,7 @@ from .powerocean.const import (
     EXTERNAL_METER_KEYS,
     HELD_TOTAL_ISSUE_AFTER_S,
     MAX_BATTERY_CAPACITY_WH,
+    POWER_SETPOINT_KEYS,
 )
 from .powerocean.grid_energy import GridEnergyIntegrator
 from .powerocean.models import (
@@ -113,6 +114,7 @@ from .powerocean.telemetry import (
     TelemetryData,
     calculate_derived_values,
     decode_firmware_version,
+    decode_power_setpoint,
     decode_register,
     decode_serial_number,
     is_modbus_disabled,
@@ -1235,6 +1237,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _decode(self, words: list[int], register: RegisterDef) -> float | None:
         traits = self.inverter_model.traits
+        if register.key in POWER_SETPOINT_KEYS:
+            return decode_power_setpoint(words, traits.high_word_first)
         value = decode_register(words, register.data_type, traits.high_word_first)
         if (
             value is not None
