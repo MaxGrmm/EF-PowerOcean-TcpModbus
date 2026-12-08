@@ -151,6 +151,13 @@ EXTERNAL_METER_KEYS: Final = (
     "grid_current_l3",
 )
 
+# The power setpoints, which are read back to show what was commanded.
+POWER_SETPOINT_KEYS: Final = (
+    "system_power_setpoint",
+    "inverter_power_setpoint",
+    "battery_power_setpoint",
+)
+
 BATTERY_SOC_KEYS: Final = tuple(
     f"soc_battery_{battery_number}"
     for battery_number in range(1, MAX_BATTERY_COUNT + 1)

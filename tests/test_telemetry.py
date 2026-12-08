@@ -16,6 +16,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.telemetry import (
     active_fault_codes,
     calculate_derived_values,
     decode_firmware_version,
+    decode_power_setpoint,
     decode_register,
     is_modbus_disabled,
     system_alerts,
@@ -97,6 +98,44 @@ def test_decodes_register_values_sent_high_word_first(
     expected: float,
 ) -> None:
     assert decode_register(registers, data_type, high_word_first=True) == expected
+
+
+# A poll right after a setpoint write reads the words as they were written, high
+# word first, before the inverter swaps them into read order (#275).
+@pytest.mark.parametrize(
+    ("registers", "high_word_first", "expected"),
+    (
+        ([0x2710, 0x0000], False, 10000.0),
+        ([0x0000, 0x2710], False, 10000.0),
+        ([0xF448, 0xFFFF], False, -3000.0),
+        ([0xFFFF, 0xF448], False, -3000.0),
+        ([0x0001, 0x0000], False, 1.0),
+        ([0x0000, 0x0001], False, 1.0),
+        ([0x0000, 0x0000], False, 0.0),
+        ([0x0000, 0x2710], True, 10000.0),
+        ([0x2710, 0x0000], True, 10000.0),
+        # Implausible either way round.
+        ([0x1234, 0x5678], False, None),
+        ([0x0001], False, None),
+    ),
+    ids=(
+        "in-read-order",
+        "as-written",
+        "negative-in-read-order",
+        "negative-as-written",
+        "hold-in-read-order",
+        "hold-as-written",
+        "zero",
+        "high-word-first-model",
+        "high-word-first-model-swapped",
+        "implausible",
+        "short",
+    ),
+)
+def test_decodes_power_setpoint_caught_mid_write(
+    registers: list[int], high_word_first: bool, expected: float | None
+) -> None:
+    assert decode_power_setpoint(registers, high_word_first) == expected
 
 
 def test_decodes_firmware_version_sent_high_word_first() -> None:
