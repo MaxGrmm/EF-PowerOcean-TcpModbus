@@ -78,15 +78,18 @@
 - **Cheap-tariff charging:** an automation charges the battery from the grid while
   electricity is cheap and returns it to Automatic afterwards, using the
   [Set battery command](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations) action
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-while-electricity-is-cheap)).
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-from-the-grid-while-power-is-cheap)).
 - **Negative prices:** Grid Feed-in can be turned off while exporting would cost money
   ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices)).
 - **Holding the battery for later:** Hold battery keeps the charge for the evening peak
   while surplus solar is exported
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#save-the-battery-for-the-evening)).
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#keep-the-battery-full-for-the-evening)).
+- **Using surplus solar:** a heater, pool pump or wallbox runs while there is solar to
+  spare, even when the battery is still taking it all
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar)).
 - **Watching the system:** faults, grid outages and a disconnected battery show up as
   sensors, logbook entries and events, ready to trigger a notification
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-notified-about-outages-and-faults)).
+  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults)).
 
 [docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) has these as ready-to-adapt automations.
 
