@@ -326,3 +326,15 @@ async def test_without_an_inverter_set_up_there_is_none_to_use(
         await call(hass, mode="automatic")
 
     assert raised.value.translation_key == "no_inverter"
+
+
+async def test_naming_the_inverter_twice_says_so(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    with pytest.raises(vol.Invalid, match="not both"):
+        await call(
+            hass,
+            device_id=inverter.device_id,
+            entity_id=_battery_mode_entity(hass, inverter.entry),
+            mode="automatic",
+        )

@@ -37,9 +37,12 @@ ATTR_EXPIRE_IN: Final = "expire_in"
 # strings.
 # The inverter is named by its device or by any of its entities, such as the
 # Battery Mode select. Left out, it is the only inverter set up.
+INVERTER_NAMED_TWICE: Final = (
+    "Name the inverter by its device or by one of its entities, not both"
+)
 INVERTER_FIELDS: Final = {
-    vol.Exclusive(ATTR_DEVICE_ID, "inverter"): cv.string,
-    vol.Exclusive(ATTR_ENTITY_ID, "inverter"): cv.entity_id,
+    vol.Exclusive(ATTR_DEVICE_ID, "inverter", msg=INVERTER_NAMED_TWICE): cv.string,
+    vol.Exclusive(ATTR_ENTITY_ID, "inverter", msg=INVERTER_NAMED_TWICE): cv.entity_id,
 }
 
 SET_BATTERY_COMMAND_SCHEMA: Final = vol.Schema(
