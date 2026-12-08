@@ -15,6 +15,7 @@ step, and can return to Automatic on its own after a set time.
 - [Before you start](#before-you-start)
 - [React to what the system does](#react-to-what-the-system-does)
 - [Control the inverter and battery](#control-the-inverter-and-battery)
+- [Events](#events)
 
 <!-- tocstop -->
 
@@ -231,3 +232,22 @@ actions:
       expire_in: "{{ (today_at('17:00') - now()).total_seconds() | int }}"
 mode: single
 ```
+
+## Events
+
+The integration fires these events. Each one is also offered as a device trigger: in
+the automation editor, choose **Device**, pick the inverter and then the event, with
+no event type to type in. Every event carries the inverter's `device_id`.
+
+| Device trigger             | Event type                                      | When                                                      | Data                                                 |
+| -------------------------- | ----------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------- |
+| Battery command expired    | `ef_powerocean_tcpmodbus_command_expired`       | A command's `expire_in` ran out and the mode is Automatic | `mode` that expired, `entity_id` of the Battery Mode |
+| Control test started       | `ef_powerocean_tcpmodbus_control_test_started`  | The control test began                                    | `power`                                              |
+| Control test finished      | `ef_powerocean_tcpmodbus_control_test_finished` | The control test ended or was aborted                     | `outcome`, `abort_reason`, `verdicts`, `report_file` |
+| Reading check failed       | `ef_powerocean_tcpmodbus_reading_check_failed`  | Readings look wrong and control steps aside               | `status`, `check`                                    |
+| Reading check passed again | `ef_powerocean_tcpmodbus_reading_check_cleared` | The readings look right again                             | `status`, `check`                                    |
+| Firmware changed           | `ef_powerocean_tcpmodbus_firmware_changed`      | The inverter reports a new firmware version               | `from`, `to`                                         |
+
+After a firmware change, run the
+[control test](battery-control.md#testing-the-controls-after-a-firmware-update) to see
+whether control still works.

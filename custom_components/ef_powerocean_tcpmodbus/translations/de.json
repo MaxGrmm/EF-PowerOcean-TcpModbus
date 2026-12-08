@@ -933,5 +933,15 @@
     "register_scan_control_test": {
       "message": "Auf diesem Wechselrichter läuft ein Steuerungstest. Den Registerscan danach starten."
     }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "command_expired": "Batteriebefehl abgelaufen",
+      "control_test_started": "Steuerungstest gestartet",
+      "control_test_finished": "Steuerungstest beendet",
+      "reading_check_failed": "Messwertprüfung fehlgeschlagen",
+      "reading_check_cleared": "Messwertprüfung wieder bestanden",
+      "firmware_changed": "Firmware geändert"
+    }
   }
 }

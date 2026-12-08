@@ -6,6 +6,7 @@
 
 - A **Solar Surplus** sensor: Solar Power minus House Power, whether the battery stores the surplus or it is exported. Automations that switch a device on spare solar can trigger on it directly, since Grid Power stays near 0 W while the battery takes the surplus.
 - The actions accept the inverter by any of its entities, such as `entity_id: select.ecoflow_powerocean_battery_mode`, as well as by its device. With only one inverter set up, they need neither.
+- The integration's events are offered as device triggers, so the automation editor lists them under the inverter. [docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#events) lists every event and its data.
 
 ### Fixed
 

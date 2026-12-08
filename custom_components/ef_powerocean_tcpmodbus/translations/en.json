@@ -922,5 +922,15 @@
     "register_scan_control_test": {
       "message": "A control test is running on this inverter. Start the register scan after it."
     }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "command_expired": "Battery command expired",
+      "control_test_started": "Control test started",
+      "control_test_finished": "Control test finished",
+      "reading_check_failed": "Reading check failed",
+      "reading_check_cleared": "Reading check passed again",
+      "firmware_changed": "Firmware changed"
+    }
   }
 }
