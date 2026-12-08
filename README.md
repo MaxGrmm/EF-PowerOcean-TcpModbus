@@ -100,8 +100,11 @@
 
 - **Modbus has to be enabled by your installer.** It is off by default and can't be
   switched on from Home Assistant or the regular EcoFlow app.
-- **Modbus Control locks out the EcoFlow app** while it is on. Turning it off hands
-  control back within about 60 seconds.
+- **The EcoFlow app can't control the inverter while Modbus Control is on.** You can
+  still see all data and the current state in the app as usual, but changes have to
+  come from Home Assistant. Even with Modbus Control on, the default automatic mode is
+  the same as the app's Self-powered mode. You can turn Modbus Control off at any time,
+  and the app takes over again after about 60 seconds.
 - **No automatic discovery.** The inverter doesn't announce itself on the network, so it
   is added by IP address. Give it a reserved address in your router so it can't move.
 - **One inverter per entry.** Add each inverter as its own entry.
@@ -207,8 +210,10 @@ To change the IP address or port, for example after the inverter got a new addre
 ### Battery Control
 
 Off by default. Turn on **Modbus Control** (in the Configuration section) to let the
-integration control the inverter. This **locks out the EcoFlow app** until you turn it
-off again, after which the app takes over within about 60 seconds.
+integration control the inverter. While it is on, the EcoFlow app still shows all data
+and the current state, but **can't control the inverter**. The default automatic mode
+behaves like the app's Self-powered mode. Turn Modbus Control off at any time and the
+app takes over again after about 60 seconds.
 
 Choose what the battery does with **Battery Mode**:
 
