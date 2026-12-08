@@ -9,7 +9,7 @@ mode, then change the entities marked below to match your system.
 
 - [Before you start](#before-you-start)
 - [React to what the system does](#react-to-what-the-system-does)
-- [Control the battery](#control-the-battery)
+- [Control the inverter and battery](#control-the-inverter-and-battery)
 
 <!-- tocstop -->
 
@@ -138,7 +138,7 @@ actions:
 mode: queued
 ```
 
-## Control the battery
+## Control the inverter and battery
 
 ### Charge from the grid while power is cheap
 
