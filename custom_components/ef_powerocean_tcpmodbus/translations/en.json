@@ -340,6 +340,9 @@
       "solar_power": {
         "name": "Solar Power"
       },
+      "solar_surplus": {
+        "name": "Solar Surplus"
+      },
       "pv1_power": {
         "name": "PV String 1 Power"
       },
