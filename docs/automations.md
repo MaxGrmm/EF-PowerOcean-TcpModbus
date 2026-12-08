@@ -8,10 +8,8 @@ mode, then change the entities marked below to match your system.
 ## Contents
 
 - [Before you start](#before-you-start)
-- [Charge while electricity is cheap](#charge-while-electricity-is-cheap)
-- [Stop exporting at negative prices](#stop-exporting-at-negative-prices)
-- [Save the battery for the evening](#save-the-battery-for-the-evening)
-- [Get notified about outages and faults](#get-notified-about-outages-and-faults)
+- [React to what the system does](#react-to-what-the-system-does)
+- [Control the battery](#control-the-battery)
 
 <!-- tocstop -->
 
@@ -20,107 +18,74 @@ mode, then change the entities marked below to match your system.
 - The examples use the entity IDs of a fresh install, starting with
   `ecoflow_powerocean_`. If you renamed the device or added a second inverter, check
   the IDs under Settings → Devices & services.
-- Everything except the notifications needs **Modbus Control** turned on.
-- `sensor.electricity_price` stands for your price sensor, for example from Tibber or
-  Nord Pool. `notify.mobile_app_your_phone` stands for your notify service.
-- Run one controller at a time. The first three examples all set the Battery Mode, so
+- Placeholders to replace: `switch.your_device` for the device you switch,
+  `sensor.electricity_price` for your price sensor (for example from Tibber or Nord
+  Pool), and `notify.mobile_app_your_phone` for your notify service.
+- The reacting examples only read values and work with **Modbus Control** off. The
+  controlling examples need it on.
+- Run one controller at a time. The controlling examples all set the Battery Mode, so
   pick the one that fits rather than running them side by side.
 
-## Charge while electricity is cheap
+## React to what the system does
 
-Charges the battery from the grid at 3 kW up to 80 % while the price is below
-0.15 €/kWh. The command is resent every five minutes with a 15-minute expiry. When the
-price goes up, it is simply not sent again and the battery returns to Automatic on its
-own. The same happens if Home Assistant restarts or the price sensor stops updating.
+### Run a device on surplus solar
 
-```yaml
-alias: Charge battery while electricity is cheap
-triggers:
-  - trigger: time_pattern
-    minutes: /5
-  - trigger: state
-    entity_id: sensor.electricity_price
-conditions:
-  - condition: numeric_state
-    entity_id: sensor.electricity_price
-    below: 0.15
-actions:
-  - action: ef_powerocean_tcpmodbus.set_battery_command
-    data:
-      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
-      mode: charge_battery
-      power: 3000
-      charge_limit_soc: 80
-      expire_in: 900
-mode: single
-```
+Switches on a device, such as a heater, a pool pump or a wallbox, while there is solar
+to spare. It doesn't wait for export: the battery takes the surplus first, so Grid
+Power stays near 0 W until the battery is full. Instead it looks at solar minus house
+load, which is the surplus whether it goes to the battery or to the grid.
 
-## Stop exporting at negative prices
-
-When the price drops below zero, exporting costs money. This turns off **Grid Feed-in**
-while the price is negative, so surplus solar goes into the battery and the inverter
-curtails the rest once it is full. Feed-in is turned back on when the price recovers.
+- **On** once the surplus has been above the device's power plus a margin for five
+  minutes. Set `2300` to your device's power plus about 300 W.
+- **Off** once the surplus has been below −200 W for three minutes. House load includes
+  the device once it runs, so this means it is now drawing from the battery or grid.
+- The battery charge condition decides who gets the surplus first. With `90`, the
+  battery fills up before the device starts. Remove the condition to run the device
+  first and let the battery charge with what is left.
 
 ```yaml
-alias: Stop exporting at negative prices
+alias: Run device on surplus solar
 triggers:
-  - trigger: numeric_state
-    entity_id: sensor.electricity_price
-    below: 0
-    id: negative
-  - trigger: numeric_state
-    entity_id: sensor.electricity_price
-    above: 0
-    id: positive
+  - trigger: template
+    value_template: >-
+      {{ states('sensor.ecoflow_powerocean_solar_power') | float(0)
+         - states('sensor.ecoflow_powerocean_house_power') | float(0) > 2300 }}
+    for:
+      minutes: 5
+    id: surplus
+  - trigger: template
+    value_template: >-
+      {{ states('sensor.ecoflow_powerocean_solar_power') | float(0)
+         - states('sensor.ecoflow_powerocean_house_power') | float(0) < -200 }}
+    for:
+      minutes: 3
+    id: shortfall
 actions:
   - choose:
       - conditions:
           - condition: trigger
-            id: negative
-        sequence:
-          - action: switch.turn_off
-            target:
-              entity_id: switch.ecoflow_powerocean_grid_feed_in
-      - conditions:
-          - condition: trigger
-            id: positive
+            id: surplus
+          - condition: numeric_state
+            entity_id: sensor.ecoflow_powerocean_battery_soc
+            above: 90
         sequence:
           - action: switch.turn_on
             target:
-              entity_id: switch.ecoflow_powerocean_grid_feed_in
+              entity_id: switch.your_device
+      - conditions:
+          - condition: trigger
+            id: shortfall
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.your_device
 mode: single
 ```
 
-## Save the battery for the evening
-
-Once the battery reaches 90 % during the day, it is held until 17:00. Surplus solar is
-exported as usual, but a cloudy spell or a big load at midday no longer drains it, so
-the charge is still there for the evening peak. The hold expires at 17:00 by itself.
-
-```yaml
-alias: Save the battery for the evening
-triggers:
-  - trigger: numeric_state
-    entity_id: sensor.ecoflow_powerocean_battery_soc
-    above: 90
-conditions:
-  - condition: time
-    after: "10:00:00"
-    before: "16:55:00"
-actions:
-  - action: ef_powerocean_tcpmodbus.set_battery_command
-    data:
-      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
-      mode: hold_battery
-      expire_in: "{{ (today_at('17:00') - now()).total_seconds() | int }}"
-mode: single
-```
-
-## Get notified about outages and faults
+### Get alerts for grid outages and faults
 
 Sends a notification when the grid goes down and comes back, and when the inverter
-reports a fault. The fault message includes the active fault codes. This works with
-Modbus Control off too.
+reports a fault. The fault message includes the active fault codes.
 
 ```yaml
 alias: PowerOcean outage and fault alerts
@@ -171,4 +136,96 @@ actions:
                 The inverter reports a fault. Active codes:
                 {{ states('sensor.ecoflow_powerocean_active_fault_codes') }}
 mode: queued
+```
+
+## Control the battery
+
+### Charge from the grid while power is cheap
+
+Charges the battery from the grid at 3 kW up to 80 % while the price is below
+0.15 €/kWh. The command is resent every five minutes with a 15-minute expiry. When the
+price goes up, it is simply not sent again and the battery returns to Automatic on its
+own. The same happens if Home Assistant restarts or the price sensor stops updating.
+
+```yaml
+alias: Charge battery while power is cheap
+triggers:
+  - trigger: time_pattern
+    minutes: /5
+  - trigger: state
+    entity_id: sensor.electricity_price
+conditions:
+  - condition: numeric_state
+    entity_id: sensor.electricity_price
+    below: 0.15
+actions:
+  - action: ef_powerocean_tcpmodbus.set_battery_command
+    data:
+      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
+      mode: charge_battery
+      power: 3000
+      charge_limit_soc: 80
+      expire_in: 900
+mode: single
+```
+
+### Stop exporting at negative prices
+
+When the price drops below zero, exporting costs money. This turns off **Grid Feed-in**
+while the price is negative, so surplus solar goes into the battery and the inverter
+curtails the rest once it is full. Feed-in is turned back on when the price recovers.
+
+```yaml
+alias: Stop exporting at negative prices
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.electricity_price
+    below: 0
+    id: negative
+  - trigger: numeric_state
+    entity_id: sensor.electricity_price
+    above: 0
+    id: positive
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: negative
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.ecoflow_powerocean_grid_feed_in
+      - conditions:
+          - condition: trigger
+            id: positive
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.ecoflow_powerocean_grid_feed_in
+mode: single
+```
+
+### Keep the battery full for the evening
+
+Once the battery reaches 90 % during the day, it is held until 17:00. Surplus solar is
+exported as usual, but a cloudy spell or a big load at midday no longer drains it, so
+the charge is still there for the evening peak. The hold expires at 17:00 by itself.
+
+```yaml
+alias: Keep the battery full for the evening
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.ecoflow_powerocean_battery_soc
+    above: 90
+conditions:
+  - condition: time
+    after: "10:00:00"
+    before: "16:55:00"
+actions:
+  - action: ef_powerocean_tcpmodbus.set_battery_command
+    data:
+      device_id: "{{ device_id('select.ecoflow_powerocean_battery_mode') }}"
+      mode: hold_battery
+      expire_in: "{{ (today_at('17:00') - now()).total_seconds() | int }}"
+mode: single
 ```
