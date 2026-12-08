@@ -265,10 +265,14 @@ CONTROL_STATUS_DAMPING_POLLS: Final = 3
 # sent again when it does not, before the status says it is not accepted.
 FOLLOW_GRACE_S: Final = 15.0
 FOLLOW_RESENDS: Final = 2
-# A battery power switch holding the battery is ignored when the battery still moves
-# more than this, once settled, for this long.
-SWITCH_IGNORED_W: Final = 200.0
-SWITCH_IGNORED_S: Final = 60.0
+# A battery power switch is ignored when the battery covers at least SWITCH_COVERED
+# of the net demand under its hold, as self-consumption would, for SWITCH_IGNORED_S
+# more than the time it covers less. Time below counts SWITCH_COVERED / (1 -
+# SWITCH_COVERED) times, so the battery must cover it SWITCH_COVERED of the time.
+# Only a net demand of at least SWITCH_MIN_NET_W tells anything.
+SWITCH_COVERED: Final = 0.8
+SWITCH_IGNORED_S: Final = 300.0
+SWITCH_MIN_NET_W: Final = 300.0
 # 0 means "no limit" to the inverter, not "hold at zero", so hold at the lowest
 # power instead. Only where the model has no battery power switch.
 HOLD_SETPOINT_W: Final = 1.0

@@ -52,9 +52,10 @@ from .powerocean.const import (
     HOLD_SETPOINT_W,
     MIN_CONTROL_DWELL_S,
     SOLAR_EXPORT_CAP_MARGIN_W,
+    SWITCH_COVERED,
     SWITCH_HOLD,
     SWITCH_IGNORED_S,
-    SWITCH_IGNORED_W,
+    SWITCH_MIN_NET_W,
 )
 from .powerocean.models import (
     BATTERY_FULL_SOC,
@@ -71,6 +72,7 @@ from .powerocean.models import (
     InverterModel,
     ReserveSource,
     ReserveSupport,
+    battery_coverage,
     deviation_state,
 )
 from .powerocean.plans import (
@@ -179,6 +181,11 @@ class ControlInputs:
     def value(self, key: str) -> Any:
         """Return the value under a key a feature definition names."""
         return getattr(self, key)
+
+
+def _reading(value: Any) -> float | None:
+    """Return a polled value as a number, or None while it is unknown."""
+    return None if value is None else float(value)
 
 
 def _allows_export(
@@ -391,9 +398,10 @@ class ControlManager:
         # method it was last told, so the first poll re-asserts rather than assuming
         # control lapsed. Nothing is written at all while the gate is off.
         self._control_stale = enabled
-        # Since when the battery has moved under a switch hold, and whether that has
-        # lasted long enough to say the inverter ignores the switch.
-        self._switch_moving_since: datetime | None = None
+        # How long the battery has covered the net demand under a switch hold, less
+        # the time it has not, and whether that says the inverter ignores the switch.
+        self._scan_interval_s = scan_interval_s
+        self._switch_covered_s = 0.0
         self._switch_ignored = False
         # How the commanded setpoint is being met, held over brief excursions.
         self._deviation = ControlStatus.ACTIVE
@@ -411,7 +419,7 @@ class ControlManager:
 
     @property
     def battery_switch_ignored(self) -> bool:
-        """Return whether the battery kept moving under a hold by the switch.
+        """Return whether the battery ran self-consumption under a hold by the switch.
 
         Kept until the entry reloads, so a flicker does not clear what was seen.
         """
@@ -1745,27 +1753,38 @@ class ControlManager:
             self._deviation = state
 
     def _watch_switch(self, inputs: ControlInputs) -> None:
-        """Notice a battery power switch that does not hold the battery.
+        """Notice an inverter that ignores the battery power switch.
 
-        A battery that keeps moving under the hold, once the command has settled,
-        means the inverter ignores bits 8-9.
+        It runs self-consumption under the hold, so the battery covers the house's
+        net demand. One that holds loosely, letting a load step or a few tens of
+        watts through (#275), or winds down into the hold (#276), leaves nearly all
+        of it to the grid. Only a settled hold the inverter reports following is
+        judged, and the time adds up across holds.
         """
-        battery = inputs.battery_power
-        moving = (
-            self._commanded_switch is BatterySwitch.HOLD
-            and battery is not None
-            and abs(float(battery)) > SWITCH_IGNORED_W
-            and not self._control_stale
-            and not self._turning_around()
-            and not self._control_written_within(FOLLOW_GRACE_S)
-        )
-        if not moving:
-            self._switch_moving_since = None
+        report = self._report
+        if (
+            self._commanded_switch is not BatterySwitch.HOLD
+            or self._control_stale
+            or self._turning_around()
+            or self._control_written_within(FOLLOW_GRACE_S)
+            or (self._follow_proven and report is not None and not report.manual)
+        ):
             return
-        now = dt.now()
-        if self._switch_moving_since is None:
-            self._switch_moving_since = now
-        elif (now - self._switch_moving_since).total_seconds() >= SWITCH_IGNORED_S:
+        coverage = battery_coverage(
+            battery=_reading(inputs.battery_power),
+            grid=_reading(inputs.grid_power),
+            soc=_reading(inputs.battery_soc),
+            floor_soc=float(inputs.min_soc_limit or 0.0),
+            min_net=SWITCH_MIN_NET_W,
+        )
+        if coverage is None:
+            return
+        if coverage >= SWITCH_COVERED:
+            self._switch_covered_s += self._scan_interval_s
+        else:
+            drain = self._scan_interval_s * SWITCH_COVERED / (1 - SWITCH_COVERED)
+            self._switch_covered_s = max(self._switch_covered_s - drain, 0.0)
+        if self._switch_covered_s >= SWITCH_IGNORED_S:
             self._switch_ignored = True
 
     def _exporting_at_limit(self, inputs: ControlInputs) -> bool:

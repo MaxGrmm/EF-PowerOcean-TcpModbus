@@ -291,9 +291,13 @@ With the **Battery Hold** option set to native, the default, Hold battery, and a
 guard that holds the battery, send 3 on the default method, after a word for the
 method alone, with the setpoint released; the emulated hold keeps the +1 W setpoint,
 which the inverter regulates in its own loop, so each load step reaches the battery
-first. A battery that still moves more than 200 W a minute after the word, once the
-command has settled, means the inverter ignores the switch, and Repairs offers the
-emulated hold. The
+first. If the battery supplies at least 80 % of the net demand under a settled hold,
+as self-consumption would, for 5 minutes more than the time it supplies less, the
+inverter ignores the switch, and Repairs offers the emulated hold. Time below counts
+four times, and the time adds up across holds. Only polls with at least 300 W of net
+demand and a battery that is not full or at the inverter's reserve in that direction
+count. A PowerOcean Single Phase lets a load step through for a minute or two and
+70-90 W for longer (#275), but the grid supplies the rest, so it stays on Native. The
 switch is lifted on the default method before control is given up or a command
 follows, a release that fails is retried at every poll, and with native hold the
 first poll after a start lifts any switch left set, keeping battery saver. Bit 2 and

@@ -263,19 +263,40 @@ def test_a_release_that_fails_is_tried_again_at_the_next_poll(
     assert not switched._release_pending
 
 
-def _poll_at(manager, monkeypatch: pytest.MonkeyPatch, seconds: float, power: float):
+def _poll_at(
+    manager,
+    monkeypatch: pytest.MonkeyPatch,
+    seconds: float,
+    power: float,
+    grid: float = 0.0,
+):
     advance(manager, monkeypatch, seconds)
-    poll(manager, {"battery_soc": 50.0, "battery_power": power})
+    poll(manager, {"battery_soc": 50.0, "battery_power": power, "grid_power": grid})
 
 
-def test_a_battery_that_keeps_moving_under_the_switch_means_it_is_ignored(
+def test_a_battery_that_runs_self_consumption_under_the_switch_means_it_is_ignored(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hold(switched, monkeypatch)
 
-    # Past the settling of the command, the battery still moves for a minute.
-    for seconds in (40, 70, 100):
+    # Past the settling of the command, the battery covers the house for 5 minutes.
+    for seconds in range(40, 40 + 295, 5):
         _poll_at(switched, monkeypatch, seconds, -1500.0)
+    assert not switched.battery_switch_ignored
+
+    _poll_at(switched, monkeypatch, 335, -1500.0)
+    assert switched.battery_switch_ignored
+
+
+def test_covering_most_of_the_time_across_holds_means_it_too(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A load step the grid takes now and then does not hide it."""
+    hold(switched, monkeypatch)
+
+    for seconds in range(40, 1000, 5):
+        covering = seconds % 50 != 0
+        _poll_at(switched, monkeypatch, seconds, -1500.0 if covering else -100.0)
 
     assert switched.battery_switch_ignored
 
@@ -296,21 +317,63 @@ def test_a_held_battery_does_not_mean_the_switch_is_ignored(
 ) -> None:
     hold(switched, monkeypatch)
 
-    for seconds in (40, 70, 100, 400):
-        _poll_at(switched, monkeypatch, seconds, 30.0)
+    for seconds in range(40, 1000, 5):
+        _poll_at(switched, monkeypatch, seconds, 30.0, grid=1500.0)
 
     assert not switched.battery_switch_ignored
 
 
-def test_a_battery_that_moves_only_for_a_moment_does_not_either(
+def test_a_loosely_held_battery_does_not_mean_it_either(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A load step and some tens of watts through, the grid taking the rest (#275)."""
     hold(switched, monkeypatch)
 
-    for seconds, power in ((40, -1500.0), (70, 30.0), (100, -1500.0)):
-        _poll_at(switched, monkeypatch, seconds, power)
+    for seconds in range(40, 160, 5):
+        _poll_at(switched, monkeypatch, seconds, -450.0, grid=2350.0)
+    for seconds in range(160, 3000, 5):
+        _poll_at(switched, monkeypatch, seconds, -80.0, grid=2720.0)
 
     assert not switched.battery_switch_ignored
+
+
+def test_a_battery_winding_down_into_each_hold_does_not_either(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A minute to reach 0 W after the command, then held (#276)."""
+    hold(switched, monkeypatch)
+
+    for seconds in range(40, 3000, 5):
+        battery = -2000.0 if seconds % 600 < 70 else 0.0
+        _poll_at(switched, monkeypatch, seconds, battery, grid=2000.0 + battery)
+
+    assert not switched.battery_switch_ignored
+
+
+def test_an_empty_battery_standing_still_is_no_evidence_either_way(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It cannot discharge, whatever holds it."""
+    hold(switched, monkeypatch)
+    for seconds in range(40, 280, 5):
+        _poll_at(switched, monkeypatch, seconds, -1500.0)
+
+    for seconds in range(280, 2000, 5):
+        advance(switched, monkeypatch, seconds)
+        poll(
+            switched,
+            {
+                "battery_soc": 10.0,
+                "min_soc_limit": 10.0,
+                "battery_power": 0.0,
+                "grid_power": 1500.0,
+            },
+        )
+    assert not switched.battery_switch_ignored
+
+    for seconds in range(2000, 2060, 5):
+        _poll_at(switched, monkeypatch, seconds, -1500.0)
+    assert switched.battery_switch_ignored
 
 
 def test_a_battery_moving_under_the_setpoint_hold_is_not_the_switch(
@@ -319,7 +382,7 @@ def test_a_battery_moving_under_the_setpoint_hold_is_not_the_switch(
 ) -> None:
     hold(control, monkeypatch)
 
-    for seconds in (40, 70, 100):
+    for seconds in range(40, 1000, 5):
         _poll_at(control, monkeypatch, seconds, -1500.0)
 
     assert not control.battery_switch_ignored
