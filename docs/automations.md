@@ -42,13 +42,13 @@ Power stays near 0 W until the battery is full. Instead it follows **Solar Surpl
 solar minus house load, which is the surplus whether it goes to the battery or to the
 grid.
 
-The quickest way is the blueprint. It asks for the device, its power and how full the
-battery should be first:
+The quickest way is the blueprint. It asks for one or more devices, their combined
+power and how full the battery should be first:
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FMaxGrmm%2FEF-PowerOcean-TcpModbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fef_powerocean_tcpmodbus%2Fsurplus_device.yaml)
 
-The blueprint also switches the device off when the surplus ends in the evening, even
-if you turned it on yourself.
+The blueprint switches the devices on and off together. It also switches them off when
+the surplus ends in the evening, even if you turned them on yourself.
 
 To build it yourself instead, a template binary sensor decides when there is a surplus,
 and a short automation follows it. Add the sensor to `configuration.yaml`:

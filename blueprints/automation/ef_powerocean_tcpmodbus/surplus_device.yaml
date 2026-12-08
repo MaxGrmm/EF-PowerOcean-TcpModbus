@@ -1,18 +1,21 @@
 blueprint:
-  name: Run a device on surplus solar
+  name: Run devices on surplus solar
   description: >-
-    Switches a device on while there is solar to spare and off again once it draws
-    from the battery or the grid. It follows the PowerOcean's Solar Surplus, solar
+    Switches one or more devices on while there is solar to spare and off again
+    once they draw from the battery or the grid. It follows the PowerOcean's Solar Surplus, solar
     minus house load, so it doesn't have to wait for the battery to be full and
     the surplus to show up as export.
   domain: automation
   source_url: https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/blueprints/automation/ef_powerocean_tcpmodbus/surplus_device.yaml
   input:
-    device:
-      name: Device
-      description: The device to switch, such as a smart plug.
+    devices:
+      name: Devices
+      description: >-
+        The devices to switch, such as smart plugs. They are switched on and off
+        together.
       selector:
         entity:
+          multiple: true
           filter:
             - domain:
                 - switch
@@ -22,8 +25,8 @@ blueprint:
     device_power:
       name: Device power
       description: >-
-        What the device draws when on. It starts once the surplus exceeds this
-        plus the margin.
+        What the devices draw together when on. They start once the surplus
+        exceeds this plus the margin.
       default: 2000
       selector:
         number:
@@ -35,8 +38,8 @@ blueprint:
     margin:
       name: Margin
       description: >-
-        Surplus beyond the device's power before it starts, and draw from the
-        battery or grid that switches it off again.
+        Surplus beyond the device power before the devices start, and draw from
+        the battery or grid that switches them off again.
       default: 300
       selector:
         number:
@@ -48,8 +51,8 @@ blueprint:
     min_battery:
       name: Battery first, up to
       description: >-
-        The device only starts once the battery is at least this full. Set 0 to
-        run the device first and let the battery charge with what is left.
+        The devices only start once the battery is at least this full. Set 0 to
+        run them first and let the battery charge with what is left.
       default: 90
       selector:
         number:
@@ -58,7 +61,7 @@ blueprint:
           unit_of_measurement: "%"
     start_delay:
       name: Start after
-      description: How long the surplus must last before the device starts.
+      description: How long the surplus must last before the devices start.
       default:
         minutes: 5
       selector:
@@ -66,7 +69,7 @@ blueprint:
     stop_delay:
       name: Stop after
       description: >-
-        How long the device must draw from the battery or grid before it stops.
+        How long the devices must draw from the battery or grid before they stop.
       default:
         minutes: 3
       selector:
@@ -122,14 +125,14 @@ actions:
         sequence:
           - action: homeassistant.turn_on
             target:
-              entity_id: !input device
+              entity_id: !input devices
       - conditions:
           - condition: trigger
             id: shortfall
         sequence:
           - action: homeassistant.turn_off
             target:
-              entity_id: !input device
+              entity_id: !input devices
 
 mode: single
 max_exceeded: silent
