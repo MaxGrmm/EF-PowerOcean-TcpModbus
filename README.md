@@ -108,15 +108,12 @@
 
 ### Known Limitations
 
-- **Modbus has to be enabled by your installer.** It is off by default and can't be
-  switched on from Home Assistant or the regular EcoFlow app.
-- **The EcoFlow app can't control the inverter while Modbus Control is on.** You can
-  still see all data and the current state in the app as usual, but changes have to
-  come from Home Assistant. Even with Modbus Control on, the default automatic mode is
-  the same as the app's Self-powered mode. You can turn Modbus Control off at any time,
-  and the app takes over again after about 60 seconds.
-- **No automatic discovery.** The inverter doesn't announce itself on the network, so it
-  is added by IP address. Give it a reserved address in your router so it can't move.
+- **Modbus must be enabled by your installer.** See
+  [Prerequisites](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#prerequisites).
+- **The EcoFlow app cannot control the inverter while Modbus Control is on.** See
+  [Battery Control](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control).
+- **No automatic discovery.** The inverter does not announce itself on the network. You
+  must add it with its IP address.
 - **One inverter per entry.** Add each inverter as its own entry.
 - **PowerGlow and PowerPulse aren't available over Modbus yet.** If you have one and
   want to help find out whether that can change, join
