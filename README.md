@@ -200,25 +200,36 @@ Or install it from within HACS:
 
 ### Configuration
 
-1. Go to **Settings → Devices & Services → Add Integration**
-2. Search for **EF-PowerOcean-TcpModbus**
-3. Fill in the setup form:
+#### Add the inverter
 
-| Field                      | Default                | Description                                                                                                                                                                                                                                                                                                             |
-| -------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| IP Address                 | –                      | Local IP of your PowerOcean inverter                                                                                                                                                                                                                                                                                    |
-| Port                       | 502                    | Modbus TCP port                                                                                                                                                                                                                                                                                                         |
-| Inverter model             | PowerOcean Three Phase |                                                                                                                                                                                                                                                                                                                         |
-| Number of Batteries        | 0                      | Number of installed battery modules (0–12), of any size. Sets the battery power limits until the inverter reports its total capacity                                                                                                                                                                                    |
-| Maximum solar power        | 12 kW                  | Installed solar power (1–60 kW)                                                                                                                                                                                                                                                                                         |
-| Maximum grid power         | 15 kW                  | Your grid connection (main fuse), not the inverter rating. Rejects implausible readings and caps Import from Grid (1–60 kW)                                                                                                                                                                                             |
-| Calculation of solar power | false                  | In some inverters, the modbus register delivers 0W of solar power. This switch allows the solar power to be calculated from the individual powers of the string.                                                                                                                                                        |
-| Calculation of grid energy | false                  | In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch integrates them from Grid Power instead, see [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power). |
-| Poll Interval (seconds)    | 5                      | How often values are fetched. Some models have been seen not to keep up with very short intervals; if polls fail or time out, increase it                                                                                                                                                                               |
+1. Go to **Settings → Devices & Services → Add Integration**.
+2. Search for **EF-PowerOcean-TcpModbus**.
+3. Enter the **IP Address** of the inverter. Keep the **Modbus TCP Port** at 502.
+4. Make sure that the parameters are correct, then select **Submit**.
 
-To change settings after setup: **Settings → Devices & Services → EF-PowerOcean-TcpModbus → Configure**. The collapsed **Correct energy totals** section there is for a lifetime counter the inverter reset; see [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+| Parameter                  | Default                        | Description                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Inverter model             | The model the inverter reports | The model that the integration uses.                                                                                                                                                                                                                                                                         |
+| Battery module count       | 0                              | The number of battery modules (0–12), of any size. The integration uses it for the battery power limits until the inverter reports its total capacity.                                                                                                                                                       |
+| Maximum solar power [W]    | 12000                          | The installed solar power (1000–60000 W).                                                                                                                                                                                                                                                                    |
+| Maximum grid power [W]     | 15000                          | The limit of your grid connection, set by your main fuse. This is not the inverter rating. The integration uses it to find incorrect readings and to limit Import from grid.                                                                                                                                 |
+| Poll Interval [s]          | 5                              | The time between two reads (2–30 s). If reads fail or time out, increase it.                                                                                                                                                                                                                                 |
+| Calculation of solar power | Off                            | Turn on if Solar Power shows 0 W while the strings supply power. The integration then adds the power of the strings.                                                                                                                                                                                         |
+| Calculation of grid energy | Off                            | Turn on if the grid import and export energy stay at 0 while Grid Power is correct. The integration then calculates them from Grid Power. See [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power). |
 
-To change the IP address or port, for example after the inverter got a new address: open the entry's **⋮** menu on the same page and choose **Reconfigure**. The new address is tested before it is saved, and refused if a different inverter answers on it.
+#### Change the settings
+
+1. Go to **Settings → Devices & Services → EF-PowerOcean-TcpModbus**.
+2. Select **Configure**.
+
+Configure also has **Battery Reserve**, **Battery Hold** and **Alert verbosity**. Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+
+#### Change the IP address
+
+1. On the same page, open the **⋮** menu of the entry and select **Reconfigure**.
+2. Enter the new IP address.
+
+The integration tests the new address before it saves it. If a different inverter answers at that address, the integration does not save it.
 
 ---
 
