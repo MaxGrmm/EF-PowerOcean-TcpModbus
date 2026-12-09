@@ -141,8 +141,13 @@
 #### Prerequisites
 
 > [!IMPORTANT]
-> Modbus must be enabled by your EcoFlow partner or installer. It is disabled by
-> default!
+> Modbus TCP is off by default. Only your EcoFlow partner or installer can turn it on.
+
+Before you add the inverter:
+
+1. Ask your EcoFlow partner or installer to enable Modbus TCP in the EcoFlow Pro app.
+2. In your router, reserve a fixed IP address for the inverter. If the address changes,
+   the integration loses the connection.
 
 #### Supported Devices
 
