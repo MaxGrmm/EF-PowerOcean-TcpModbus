@@ -58,7 +58,7 @@
 - **Local polling** – no EcoFlow cloud account needed
 - **Configurable poll interval** (2–30 seconds, default 5 s)
 - Real-time power flow: house consumption, grid import/export, solar generation, battery
-- Optional **Battery Controls**: charge, discharge, hold, export, import or export solar first, with state-of-charge guards and a grid feed-in switch
+- Optional [**Battery Control**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control): charge, discharge, hold, export, import or export solar first, with state-of-charge guards and a grid feed-in switch
 - Full battery monitoring: SOC, voltage, current, power, temperature, remaining energy
 - Per-module state of charge for up to 12 battery modules
 - Per-string PV power, current and voltage (1–3 strings)
@@ -108,15 +108,12 @@
 
 ### Known Limitations
 
-- **Modbus has to be enabled by your installer.** It is off by default and can't be
-  switched on from Home Assistant or the regular EcoFlow app.
-- **The EcoFlow app can't control the inverter while Modbus Control is on.** You can
-  still see all data and the current state in the app as usual, but changes have to
-  come from Home Assistant. Even with Modbus Control on, the default automatic mode is
-  the same as the app's Self-powered mode. You can turn Modbus Control off at any time,
-  and the app takes over again after about 60 seconds.
-- **No automatic discovery.** The inverter doesn't announce itself on the network, so it
-  is added by IP address. Give it a reserved address in your router so it can't move.
+- **Modbus must be enabled by your installer.** See
+  [Prerequisites](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#prerequisites).
+- **The EcoFlow app cannot control the inverter while Modbus Control is on.** See
+  [Battery Control](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control).
+- **No automatic discovery.** The inverter does not announce itself on the network. You
+  must add it with its IP address.
 - **One inverter per entry.** Add each inverter as its own entry.
 - **PowerGlow and PowerPulse aren't available over Modbus yet.** If you have one and
   want to help find out whether that can change, join
@@ -144,8 +141,14 @@
 #### Prerequisites
 
 > [!IMPORTANT]
-> Modbus must be enabled by your EcoFlow partner or installer. It is disabled by
-> default!
+> Modbus TCP is off by default. Only your EcoFlow partner or installer can turn it on.
+> To turn it on is safe: nothing breaks, and the EcoFlow app continues to work as before.
+
+Before you add the inverter:
+
+1. Ask your EcoFlow partner or installer to enable Modbus TCP in the EcoFlow Pro app.
+2. In your router, reserve a fixed IP address for the inverter. If the address changes,
+   the integration loses the connection.
 
 #### Supported Devices
 
@@ -173,7 +176,7 @@ These values come from the inverter itself, so EcoFlow's Modbus support for the 
 
 </details>
 
-Running an untested model? The **Run register scan** action reads your inverter against the register map this integration expects, without writing anything, and puts the report in the diagnostics download. Attaching it to an issue is what makes a device supportable, see [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/README.md#register-scan). [scripts/register_scan.py](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/scripts/register_scan.py) does the same from a computer, see [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/CONTRIBUTING.md#register-scan).
+Do you have an untested model? Run a [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#register-scan) and attach the result to an issue. [scripts/register_scan.py](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/scripts/register_scan.py) does the same from a computer.
 
 #### Home Assistant Versions
 
@@ -200,25 +203,36 @@ Or install it from within HACS:
 
 ### Configuration
 
-1. Go to **Settings → Devices & Services → Add Integration**
-2. Search for **EF-PowerOcean-TcpModbus**
-3. Fill in the setup form:
+#### Add the inverter
 
-| Field                      | Default                | Description                                                                                                                                                                                                                                                                                                             |
-| -------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| IP Address                 | –                      | Local IP of your PowerOcean inverter                                                                                                                                                                                                                                                                                    |
-| Port                       | 502                    | Modbus TCP port                                                                                                                                                                                                                                                                                                         |
-| Inverter model             | PowerOcean Three Phase |                                                                                                                                                                                                                                                                                                                         |
-| Number of Batteries        | 0                      | Number of installed battery modules (0–12), of any size. Sets the battery power limits until the inverter reports its total capacity                                                                                                                                                                                    |
-| Maximum solar power        | 12 kW                  | Installed solar power (1–60 kW)                                                                                                                                                                                                                                                                                         |
-| Maximum grid power         | 15 kW                  | Your grid connection (main fuse), not the inverter rating. Rejects implausible readings and caps Import from Grid (1–60 kW)                                                                                                                                                                                             |
-| Calculation of solar power | false                  | In some inverters, the modbus register delivers 0W of solar power. This switch allows the solar power to be calculated from the individual powers of the string.                                                                                                                                                        |
-| Calculation of grid energy | false                  | In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch integrates them from Grid Power instead, see [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power). |
-| Poll Interval (seconds)    | 5                      | How often values are fetched. Some models have been seen not to keep up with very short intervals; if polls fail or time out, increase it                                                                                                                                                                               |
+1. Go to **Settings → Devices & Services → Add Integration**.
+2. Search for **EF-PowerOcean-TcpModbus**.
+3. Enter the **IP Address** of the inverter. Keep the **Modbus TCP Port** at 502.
+4. Make sure that the parameters are correct, then select **Submit**.
 
-To change settings after setup: **Settings → Devices & Services → EF-PowerOcean-TcpModbus → Configure**. The collapsed **Correct energy totals** section there is for a lifetime counter the inverter reset; see [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+| Parameter                  | Default                        | Description                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Inverter model             | The model the inverter reports | The model that the integration uses.                                                                                                                                                                                                                                                                         |
+| Battery module count       | 0                              | The number of battery modules (0–12), of any size. The integration uses it for the battery power limits until the inverter reports its total capacity.                                                                                                                                                       |
+| Maximum solar power [W]    | 12000                          | The installed solar power (1000–60000 W).                                                                                                                                                                                                                                                                    |
+| Maximum grid power [W]     | 15000                          | The limit of your grid connection, set by your main fuse. This is not the inverter rating. The integration uses it to find incorrect readings and to limit Import from grid.                                                                                                                                 |
+| Poll Interval [s]          | 5                              | The time between two reads (2–30 s). If reads fail or time out, increase it.                                                                                                                                                                                                                                 |
+| Calculation of solar power | Off                            | Turn on if Solar Power shows 0 W while the strings supply power. The integration then adds the power of the strings.                                                                                                                                                                                         |
+| Calculation of grid energy | Off                            | Turn on if the grid import and export energy stay at 0 while Grid Power is correct. The integration then calculates them from Grid Power. See [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power). |
 
-To change the IP address or port, for example after the inverter got a new address: open the entry's **⋮** menu on the same page and choose **Reconfigure**. The new address is tested before it is saved, and refused if a different inverter answers on it.
+#### Change the settings
+
+1. Go to **Settings → Devices & Services → EF-PowerOcean-TcpModbus**.
+2. Select **Configure**.
+
+Configure also has **Battery Reserve**, **Battery Hold** and **Alert verbosity**. Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+
+#### Change the IP address
+
+1. On the same page, open the **⋮** menu of the entry and select **Reconfigure**.
+2. Enter the new IP address.
+
+The integration tests the new address before it saves it. If a different inverter answers at that address, the integration does not save it.
 
 ---
 
@@ -226,52 +240,93 @@ To change the IP address or port, for example after the inverter got a new addre
 
 ### Battery Control
 
-Off by default. Turn on **Modbus Control** (in the Configuration section) to let the
-integration control the inverter. While it is on, the EcoFlow app still shows all data
-and the current state, but **can't control the inverter**. The default automatic mode
-behaves like the app's Self-powered mode. Turn Modbus Control off at any time and the
-app takes over again after about 60 seconds.
+Battery control is off by default. When you turn it on, the integration controls the
+battery through Modbus. The EcoFlow app continues to show all data and the state of the
+inverter, but the app cannot control the inverter.
 
-Choose what the battery does with **Battery Mode**:
+> [!IMPORTANT]
+> It is recommended to turn off all automations in the EcoFlow app before you use
+> battery control. If you do not turn them off, the behavior of the battery can be
+> inconsistent.
 
-| Mode               | What happens                                                                      |
-| ------------------ | --------------------------------------------------------------------------------- |
-| Automatic          | Normal self-consumption, as the app runs it                                       |
-| Hold battery       | The battery stays idle; surplus solar is exported                                 |
-| Charge battery     | The battery charges at the set power, from the grid if solar falls short          |
-| Discharge battery  | The battery discharges at the set power; the rest is exported                     |
-| Export to grid     | The grid export stays at the set power; the battery covers the difference         |
-| Import from grid   | The grid import stays at the set power; the battery takes what's left             |
-| Export solar first | Surplus solar is exported up to the Solar Export Limit before the battery charges |
+#### Start battery control
 
-Each mode's power can be set in advance; only the selected mode's is sent. Charge or
-Discharge at 0 W holds the battery. For Export solar first, **Active Control Method**
-shows what it is running, and its limit stays 100 W under your export limit so the
-inverter never has to curtail solar.
+1. Turn on **Modbus Control**.
+2. Set the power of the mode that you want to use.
+3. Select the mode in **Battery Mode**.
+4. Look at **Control Status**. It always shows what the battery control does at this
+   time. For the meaning of each status, see
+   [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status).
+
+#### Stop battery control
+
+1. Turn off **Modbus Control**.
+2. Wait approximately 60 seconds. During this time, Control Status shows **Handing back
+   to the app**.
+
+The app then controls the inverter again.
+
+#### Battery modes
+
+| Battery Mode       | Power setting           | Function                                                                                                                                                                                                                                                |
+| ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automatic          | –                       | The inverter uses its usual self-consumption. This is the same as the Self-powered mode in the app.<br>_Example: solar 3 kW, house 1 kW → battery charges with the remaining 2 kW, grid 0 kW._                                                          |
+| Hold battery       | –                       | The battery does not charge or discharge. The grid supplies the house or receives the surplus solar power.<br>_Example: solar 3 kW, house 1 kW → battery 0 kW, grid receives the remaining 2 kW._                                                       |
+| Charge battery     | Battery Charge Power    | The battery charges at the set power. If the solar power is not sufficient, the grid supplies the difference.<br>_Example: solar 3 kW, house 1 kW, set to 4 kW → battery charges at 4 kW, grid supplies the missing 2 kW._                              |
+| Discharge battery  | Battery Discharge Power | The battery discharges at the set power. The inverter exports the power that the house does not use.<br>_Example: solar 3 kW, house 1 kW, set to 1 kW → battery discharges at 1 kW, grid receives the remaining 3 kW._                                  |
+| Export to grid     | Grid Export Power       | The export to the grid stays at the set power. The battery charges or discharges to supply the difference.<br>_Example: solar 3 kW, house 1 kW, set to 0.5 kW → grid receives 0.5 kW, battery charges with the remaining 1.5 kW._                       |
+| Import from grid   | Grid Import Power       | The import from the grid stays at the set power. The battery charges or discharges to supply the difference.<br>_Example: solar 3 kW, house 1 kW, set to 0.5 kW → grid supplies 0.5 kW, battery charges with the remaining 2.5 kW._                     |
+| Export solar first | Solar Export Limit      | The inverter exports the surplus solar power up to the set limit. The battery charges only with the solar power above the limit.<br>_Example: solar 3 kW, house 1 kW, set to 1.5 kW → grid receives 1.5 kW, battery charges with the remaining 0.5 kW._ |
+
+- You can set the power of each mode before you select the mode. The integration sends
+  only the power of the selected mode.
+- If you set Battery Charge Power or Battery Discharge Power to 0 W, the battery does
+  not charge or discharge.
+- If the battery is full and there is surplus solar power, Hold battery lets the
+  inverter operate in Automatic. This prevents a limit on the solar power. Control
+  Status then shows **Battery full, hold not needed**.
+- Export solar first keeps its limit 100 W below the export limit of the inverter. This
+  prevents a limit on the solar power. **Active Control Method** shows the method that
+  the inverter uses at this time.
 
 #### Guards
 
-**Charge Limit** stops the battery charging above a level, and **Battery Reserve** stops
-it discharging below one. The guards apply in every mode and only ever stop the battery,
-never reverse it. Both are off by default.
+| Guard                | Function                                              | Off at |
+| -------------------- | ----------------------------------------------------- | ------ |
+| Battery Charge Limit | Stops the charge when the battery is at this level    | 100 %  |
+| Battery Reserve      | Stops the discharge when the battery is at this level | 0 %    |
 
-Turn off schedules in the EcoFlow app, since the inverter follows them whenever it runs
-on its own.
+The guards operate in all battery modes. A guard only stops the battery. A guard does
+not reverse the direction of the battery. Both guards are off by default.
 
-#### More on battery control
+#### Grid Feed-in
 
-[docs/battery-control.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) covers:
+Turn off **Grid Feed-in** to stop all export to the grid, for example when the grid
+price is below zero. Turn it on again to restore the export settings that the inverter
+had before. The switch operates only when Modbus Control is on.
 
-- [Guards](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#guards): when they release, native and emulated
-  reserve, and Charge to Battery Reserve
-- [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status): what each status means,
-  and the reading checks that make control step aside
-- [Commanding the battery from automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations)
-  with the Set battery command action, and
+When Grid Feed-in is off:
+
+- Hold battery cannot export the surplus solar power. The inverter then limits the solar
+  power.
+- Export solar first operates the same as Automatic.
+
+#### More about battery control
+
+[docs/battery-control.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) gives more data about:
+
+- [Hold battery](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#hold-battery):
+  the native and the emulated hold
+- [Guards](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#guards):
+  when a guard releases, the native and the emulated reserve, and Charge to Battery
+  Reserve
+- [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status):
+  the meaning of each status, and the reading checks that stop control
+- [Commanding the battery from automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations):
+  the Set battery command action, and
   [example automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md)
-  that use it
-- [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update)
-  with the Run control test action
+- [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update):
+  the Run control test action
 
 ### Sensors
 
@@ -290,21 +345,19 @@ The full list, and how the energy totals are checked and corrected, is in
 
 ### Register Scan
 
-The **Run register scan** action reads, once and without writing anything, every
-register the integration maps for your model, the registers from EcoFlow's newer point
-table it does not poll yet, and the address ranges around them. It is what makes an
-untested model supportable, and shows whether the candidate registers hold data on
-yours.
+The **Run register scan** action reads all registers that the integration knows for your model. It also reads the registers from EcoFlow's newer point table that the integration does not poll yet, and the address ranges near them. It does not write to the inverter. Use it to help add support for an untested model.
 
-```yaml
-action: ef_powerocean_tcpmodbus.run_register_scan
-```
+1. Run the action:
 
-It takes a minute or two, with its reads between the polls, and never touches the
-heartbeat register, so Modbus Control can stay on. It refuses to start during a
-control test. A notification says when it is done; then choose **Download
-diagnostics** on the device page and attach the file to an issue. The report is kept
-until Home Assistant restarts.
+   ```yaml
+   action: ef_powerocean_tcpmodbus.run_register_scan
+   ```
+
+2. Wait for the notification. The scan takes 1 to 2 minutes.
+3. On the device page, select **Download diagnostics**.
+4. Open an issue and attach the file.
+
+Modbus Control can stay on during the scan. The scan does not start during a control test. The report stays available until Home Assistant restarts.
 
 ### Troubleshooting
 
@@ -377,10 +430,9 @@ Coordinator Status shows why the last poll failed.
 <details>
 <summary><b>A battery mode has no effect</b></summary>
 
-Check **Control Status**: it says when a guard, a full or empty battery, or the export
-limit stops a command, and when Modbus Control is off. After a firmware update, run the
-[control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update) to see which methods the
-inverter still follows.
+1. Make sure that **Modbus Control** is on.
+2. Look at **Control Status**. It shows why the mode does not operate, for example a guard, a full or empty battery, or the export limit. For the meaning of each status, see [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status).
+3. If the inverter had a firmware update, run the [control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update). The test shows which control methods the inverter still follows.
 
 </details>
 
@@ -405,13 +457,20 @@ raises under Settings → Repairs. Each level raises everything the one before i
 | **Detailed**  | Frequent reconnects, late polls, repeated control writes with Modbus Control off, power that doesn't add up    |
 | **Debug**     | Every warning and error the integration logs                                                                   |
 
-Each kind of alert is one issue, updated at most every 10 minutes with how often and
-when it was seen. Open it to ignore it this time, until it goes away and comes back;
-for 24 hours; until the next release of the integration; or permanently. Setting the verbosity back to Essential forgets every alert
-you ignored. The alerts only watch: they never change what the integration does.
-Debug is meant for testing a release on a live inverter. A failed poll is still
-logged at once, but raised only if polls keep failing for 3 minutes, since the
-inverter misses a poll now and then.
+Each type of alert is one issue in Repairs. The issue updates at most every 10 minutes. It shows how often and when the problem occurred.
+
+To ignore an alert, open it and select one of these:
+
+- **Ignore this time:** until the problem stops and occurs again
+- **Ignore for 24 hours**
+- **Ignore until the next release** of the integration
+- **Ignore permanently**
+
+If you set Alert verbosity back to Essential, the integration forgets all ignored alerts.
+
+- The alerts only monitor. They do not change what the integration does.
+- Use Debug to test a release on a live inverter.
+- The integration logs a failed poll immediately. It shows an alert only if polls fail for 3 minutes, because the inverter sometimes misses a poll.
 
 ### Removing the Integration
 
