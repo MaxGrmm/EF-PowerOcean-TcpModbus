@@ -142,6 +142,7 @@
 
 > [!IMPORTANT]
 > Modbus TCP is off by default. Only your EcoFlow partner or installer can turn it on.
+> To turn it on is safe: nothing breaks, and the EcoFlow app continues to work as before.
 
 Before you add the inverter:
 
