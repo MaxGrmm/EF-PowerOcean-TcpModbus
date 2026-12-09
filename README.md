@@ -429,10 +429,9 @@ Coordinator Status shows why the last poll failed.
 <details>
 <summary><b>A battery mode has no effect</b></summary>
 
-Check **Control Status**: it says when a guard, a full or empty battery, or the export
-limit stops a command, and when Modbus Control is off. After a firmware update, run the
-[control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update) to see which methods the
-inverter still follows.
+1. Make sure that **Modbus Control** is on.
+2. Look at **Control Status**. It shows why the mode does not operate, for example a guard, a full or empty battery, or the export limit. For the meaning of each status, see [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status).
+3. If the inverter had a firmware update, run the [control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update). The test shows which control methods the inverter still follows.
 
 </details>
 
@@ -457,13 +456,20 @@ raises under Settings → Repairs. Each level raises everything the one before i
 | **Detailed**  | Frequent reconnects, late polls, repeated control writes with Modbus Control off, power that doesn't add up    |
 | **Debug**     | Every warning and error the integration logs                                                                   |
 
-Each kind of alert is one issue, updated at most every 10 minutes with how often and
-when it was seen. Open it to ignore it this time, until it goes away and comes back;
-for 24 hours; until the next release of the integration; or permanently. Setting the verbosity back to Essential forgets every alert
-you ignored. The alerts only watch: they never change what the integration does.
-Debug is meant for testing a release on a live inverter. A failed poll is still
-logged at once, but raised only if polls keep failing for 3 minutes, since the
-inverter misses a poll now and then.
+Each type of alert is one issue in Repairs. The issue updates at most every 10 minutes. It shows how often and when the problem occurred.
+
+To ignore an alert, open it and select one of these:
+
+- **Ignore this time:** until the problem stops and occurs again
+- **Ignore for 24 hours**
+- **Ignore until the next release** of the integration
+- **Ignore permanently**
+
+If you set Alert verbosity back to Essential, the integration forgets all ignored alerts.
+
+- The alerts only monitor. They do not change what the integration does.
+- Use Debug to test a release on a live inverter.
+- The integration logs a failed poll immediately. It shows an alert only if polls fail for 3 minutes, because the inverter sometimes misses a poll.
 
 ### Removing the Integration
 
