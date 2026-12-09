@@ -175,7 +175,7 @@ These values come from the inverter itself, so EcoFlow's Modbus support for the 
 
 </details>
 
-Running an untested model? The **Run register scan** action reads your inverter against the register map this integration expects, without writing anything, and puts the report in the diagnostics download. Attaching it to an issue is what makes a device supportable, see [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/README.md#register-scan). [scripts/register_scan.py](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/scripts/register_scan.py) does the same from a computer, see [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/CONTRIBUTING.md#register-scan).
+Do you have an untested model? Run a [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#register-scan) and attach the result to an issue. [scripts/register_scan.py](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/scripts/register_scan.py) does the same from a computer.
 
 #### Home Assistant Versions
 
@@ -344,21 +344,19 @@ The full list, and how the energy totals are checked and corrected, is in
 
 ### Register Scan
 
-The **Run register scan** action reads, once and without writing anything, every
-register the integration maps for your model, the registers from EcoFlow's newer point
-table it does not poll yet, and the address ranges around them. It is what makes an
-untested model supportable, and shows whether the candidate registers hold data on
-yours.
+The **Run register scan** action reads all registers that the integration knows for your model. It also reads the registers from EcoFlow's newer point table that the integration does not poll yet, and the address ranges near them. It does not write to the inverter. Use it to help add support for an untested model.
 
-```yaml
-action: ef_powerocean_tcpmodbus.run_register_scan
-```
+1. Run the action:
 
-It takes a minute or two, with its reads between the polls, and never touches the
-heartbeat register, so Modbus Control can stay on. It refuses to start during a
-control test. A notification says when it is done; then choose **Download
-diagnostics** on the device page and attach the file to an issue. The report is kept
-until Home Assistant restarts.
+   ```yaml
+   action: ef_powerocean_tcpmodbus.run_register_scan
+   ```
+
+2. Wait for the notification. The scan takes 1 to 2 minutes.
+3. On the device page, select **Download diagnostics**.
+4. Open an issue and attach the file.
+
+Modbus Control can stay on during the scan. The scan does not start during a control test. The report stays available until Home Assistant restarts.
 
 ### Troubleshooting
 
