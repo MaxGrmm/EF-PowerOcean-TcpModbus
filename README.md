@@ -31,8 +31,8 @@
   - [Installation](#installation)
   - [Configuration](#configuration)
 - [Using the Integration](#using-the-integration)
-  - [Battery Control](#battery-control)
   - [Sensors](#sensors)
+  - [Battery Control](#battery-control)
   - [Register Scan](#register-scan)
   - [Troubleshooting](#troubleshooting)
   - [Removing the Integration](#removing-the-integration)
@@ -247,7 +247,6 @@ The full list, and how the energy totals are checked and corrected, is in
 - [Inverter side and grid side](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-side-and-grid-side)
 - [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power)
 - [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total)
-
 
 ### Battery Control
 
