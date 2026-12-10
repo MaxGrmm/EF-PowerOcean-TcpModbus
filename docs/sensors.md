@@ -15,6 +15,7 @@ checked and corrected. For setup and battery control, see the
 - [Status](#status)
 - [Faults (Diagnostic)](#faults-diagnostic)
 - [Inverter Limits (Diagnostic)](#inverter-limits-diagnostic)
+- [Modbus (Diagnostic)](#modbus-diagnostic)
 - [Energy – Today](#energy--today)
 - [Energy – Lifetime](#energy--lifetime)
 
@@ -46,6 +47,7 @@ checked and corrected. For setup and battery control, see the
 | Available Battery Discharge Power | W    | Discharge power limit reported from the EcoFlow app (diagnostic) |
 | App Backup Reserve                | %    | Backup reserve set in the EcoFlow app (emulated reserve only)    |
 | Effective Battery Reserve         | %    | Reserve the battery is held at now; `source` says by what        |
+| BMS Connected                     |      | The battery management system is connected (diagnostic)          |
 
 > ⚠️ _Available Battery Charge/Discharge Power_ reflect limits configured in the
 > EcoFlow app, but **battery control over Modbus ignores those limits**. For example,
@@ -106,6 +108,7 @@ so the integration disables them, and enables them again once a meter reports.
 | Intelligent Mode  | Active / Inactive                                 | AI mode                                       |
 | Battery Heating   | Running / Not running                             | The inverter is heating the batteries         |
 | System Fault      |                                                   | Device reports an abnormal system state       |
+| System Alerts     | None / alert codes                                | Alerts the device reports, comma-separated    |
 | System Powered On |                                                   | Device is powered on (diagnostic)             |
 | Modbus Control    |                                                   | The device is accepting our commands          |
 | Control Status    |                                                   | What the selected battery mode is achieving   |
@@ -145,12 +148,25 @@ history in the EcoFlow portal. To add one, see
 | Maximum feed-in Power (Effective)  | W    | Export cap after the safety rules (40609), not on the PO Plus   |
 | Maximum feed-in Power (Percent)    | %    | Export cap as a share of the rated power, not on the PO Plus    |
 | Grid Feed-in Mode                  | –    | Whether the export is limited in watts, in percent or unlimited |
+| Circuit Breaker Capacity           | A    | Circuit breaker capacity set by the installer (40540)           |
 | System Modes                       | –    | Raw system status                                               |
 | Coordinator Status                 | –    | Integration polling state; Readings stalled during a stall      |
 
 The inverter keeps its own copy of settings such as the export cap for Modbus
 mode. It takes the app's values the first time Modbus mode is turned on, and
 after that the two copies are no longer kept in step.
+
+## Modbus (Diagnostic)
+
+| Sensor                  | Unit | Description                                                                  |
+| ----------------------- | ---- | ---------------------------------------------------------------------------- |
+| Active Control Method   | –    | Control method the inverter follows now, which can differ from the one sent  |
+| Modbus Control (Device) |      | The device's own flag for Modbus control                                     |
+| System Power Setpoint   | W    | Target of the System feed/draw method, as the device reads it back (40542)   |
+| Inverter Power Setpoint | W    | Target of the Inverter feed/draw method, as the device reads it back (40544) |
+| Battery Power Setpoint  | W    | Battery power target, positive to charge (40571)                             |
+| Modbus Protocol Version | –    | Version of the Modbus protocol the device reports                            |
+| Modbus Device Address   | –    | Modbus unit ID the device answers to                                         |
 
 ## Energy – Today
 
@@ -162,18 +178,22 @@ after that the two copies are no longer kept in step.
 | Grid Export Today        | kWh  | Energy exported to grid today      |
 | Battery Charged Today    | kWh  | Energy charged today               |
 | Battery Discharged Today | kWh  | Energy discharged today            |
+| Inverter AC Input Today  | kWh  | AC input of the inverter today     |
+| Inverter AC Output Today | kWh  | AC output of the inverter today    |
 
 ### Energy - Today (Diagnostic)
 
 Daily energy values are calculated from the corresponding lifetime counters because device-reported daily values have been shown to not reliably reset. The original device values remain available through these diagnostic sensors.
 
-| Sensor                            | Entity key                 | Unit |
-| --------------------------------- | -------------------------- | ---- |
-| Solar Yield Today (Device)        | `solar_today_raw`          | kWh  |
-| Grid Import Today (Device)        | `grid_import_today_raw`    | kWh  |
-| Grid Export Today (Device)        | `grid_export_today_raw`    | kWh  |
-| Battery Charged Today (Device)    | `bat_charged_today_raw`    | kWh  |
-| Battery Discharged Today (Device) | `bat_discharged_today_raw` | kWh  |
+| Sensor                            | Entity key                  | Unit |
+| --------------------------------- | --------------------------- | ---- |
+| Solar Yield Today (Device)        | `solar_today_raw`           | kWh  |
+| Grid Import Today (Device)        | `grid_import_today_raw`     | kWh  |
+| Grid Export Today (Device)        | `grid_export_today_raw`     | kWh  |
+| Battery Charged Today (Device)    | `bat_charged_today_raw`     | kWh  |
+| Battery Discharged Today (Device) | `bat_discharged_today_raw`  | kWh  |
+| Inverter AC Input Today (Device)  | `inverter_ac_in_today_raw`  | kWh  |
+| Inverter AC Output Today (Device) | `inverter_ac_out_today_raw` | kWh  |
 
 ## Energy – Lifetime
 
@@ -186,6 +206,8 @@ Daily energy values are calculated from the corresponding lifetime counters beca
 | Battery Charged Total    | kWh  | Lifetime energy charged               |
 | Battery Discharged Total | kWh  | Lifetime energy discharged            |
 | Battery Energy Loss      | kWh  | Charged minus discharged (diagnostic) |
+| Inverter AC Input Total  | kWh  | Lifetime AC input of the inverter     |
+| Inverter AC Output Total | kWh  | Lifetime AC output of the inverter    |
 
 ### Energy - Lifetime (Diagnostic)
 
