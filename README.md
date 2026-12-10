@@ -167,7 +167,7 @@ Some Ocean 2 users report:
 - The battery count and per-battery values are wrong ([#139](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/139), [#251](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/251)).
 - Grid import and export energy stay at 0 ([#218](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/218), [#251](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/251)).
 - Grid power doesn't match the EcoFlow app ([#254](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/254)).
-- On the Ocean 2 Plus, charging over Modbus stops at about 3.4 kW and the battery reserve is ignored ([#144](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/144)).
+- On the Ocean 2 Plus, Modbus control keeps grid import below about 3.3 kW. To do this, the inverter discharges the battery, even against a charge command. The EcoFlow app does not have this limit ([#144](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/144)).
 
 These values come from the inverter itself, so EcoFlow's Modbus support for the Ocean 2 looks incomplete. For grid energy, switch on **Calculation of grid energy** in the settings.
 
