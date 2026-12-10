@@ -49,27 +49,24 @@
 <!-- tocstop -->
 <!-- ha-marketplace:exclude-end -->
 
----
-
 ## Overview
 
 ### Features
 
-- **Local polling** – no EcoFlow cloud account needed
-- **Configurable poll interval** (2–30 seconds, default 5 s)
-- Real-time power flow: house consumption, grid import/export, solar generation, battery
-- Optional [**Battery Control**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control): charge, discharge, hold, export, import or export solar first, with state-of-charge guards and a grid feed-in switch
-- Full battery monitoring: SOC, voltage, current, power, temperature, remaining energy
-- Per-module state of charge for up to 12 battery modules
-- Per-string PV power, current and voltage (1–3 strings)
-- Per-phase AC measurements: voltage, current, frequency
-- Energy counters: daily and lifetime for grid, solar, battery charge/discharge, house consumption
-- Operating mode, grid mode and system status as dedicated entities
-- Fault reporting: active fault count, and the fault codes with their names where known
-- Serial number and firmware version read from the device. The model it reports pre-fills the setup form; the model you select is the one the integration uses
-- Settings changeable after setup via **Configure**, and a moved inverter via **Reconfigure** (no re-install needed)
-- Debug logging toggle directly in the HA UI
-- German and English translations
+- **Local polling:** no EcoFlow cloud account needed
+- **Configurable poll interval:** 2–30 s, default 5 s
+- **Real-time power and energy flow:** house consumption, grid import/export, solar generation, battery
+- **[Controlling the inverter and battery](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control):** (optional) charge, discharge, hold, export, import or export solar first, with state-of-charge guards and a grid feed-in switch
+- **Battery monitoring:** SOC, voltage, current, power, temperature, remaining energy
+- **Per-module state of charge:** for up to 12 battery modules
+- **Per-string PV:** power, current and voltage (1–3 strings)
+- **Per-phase AC measurements:** voltage, current, frequency
+- **Status entities:** operating mode, grid mode and system status
+- **Fault reporting:** active fault count, and the fault codes with their names where known
+- **Settings after setup:** changeable via **Configure**, and a moved inverter via **Reconfigure** (no re-install needed)
+- **Debug logging:** toggle directly in the HA UI
+- **Configurable [alerts](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#alert-verbosity):** Repair Issues for any detected faults
+- **Translations:** English and German (we are open to contributions)
 
 ### Use Cases
 
@@ -91,15 +88,22 @@
   sensors, logbook entries and events, ready to trigger a notification
   ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults)).
 
-[docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) has these as example automations.
+All examples are in [docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md).
 
 ### Screenshots
 
-<img width="431" height="555" alt="Controls" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/controls.jpg" />
-<img width="431" height="510" alt="Configuration" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/configuration.jpg" />
+<table>
+  <tr>
+    <td valign="top">
+      <img width="380" alt="Controls" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/controls.jpg" />
+    </td>
+    <td valign="top">
+      <img width="380" alt="Configuration" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/configuration.jpg" />
+    </td>
+  </tr>
+</table>
 
-Every sensor and diagnostic entity is listed in
-[docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md).
+Every sensor is listed in [docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md).
 
 ### Known Limitations
 
@@ -127,8 +131,6 @@ Every sensor and diagnostic entity is listed in
   controls the inverter follows; see
   [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update).
 
----
-
 ## Getting Started
 
 ### Requirements
@@ -137,7 +139,7 @@ Every sensor and diagnostic entity is listed in
 
 > [!IMPORTANT]
 > Modbus TCP is off by default. Only your EcoFlow partner or installer can turn it on.
-> To turn it on is safe: nothing breaks, and the EcoFlow app continues to work as before.
+> Turning it on is safe: nothing breaks, and the EcoFlow app continues to work as before.
 
 Before you add the inverter:
 
@@ -171,7 +173,7 @@ These values come from the inverter itself, so EcoFlow's Modbus support for the 
 
 </details>
 
-Do you have an untested model? Run a [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#register-scan) and attach the result to an issue. [scripts/register_scan.py](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/scripts/register_scan.py) does the same from a computer.
+Do you have an untested model? Run a [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#register-scan) and attach the result to an issue.
 
 #### Home Assistant Versions
 
@@ -211,7 +213,7 @@ Or install it from within HACS:
 | Battery module count       | 0                              | The number of battery modules (0–12), of any size. The integration uses it for the battery power limits until the inverter reports its total capacity.                                                                                                                                                       |
 | Maximum solar power [W]    | 12000                          | The installed solar power (1000–60000 W).                                                                                                                                                                                                                                                                    |
 | Maximum grid power [W]     | 15000                          | The limit of your grid connection, set by your main fuse. This is not the inverter rating. The integration uses it to find incorrect readings and to limit Import from grid.                                                                                                                                 |
-| Poll Interval [s]          | 5                              | The time between two reads (2–30 s). If reads fail or time out, increase it.                                                                                                                                                                                                                                 |
+| Poll interval [s]          | 5                              | The time between two reads (2–30 s). If reads fail or time out, increase it.                                                                                                                                                                                                                                 |
 | Calculation of solar power | Off                            | Turn on if Solar Power shows 0 W while the strings supply power. The integration then adds the power of the strings.                                                                                                                                                                                         |
 | Calculation of grid energy | Off                            | Turn on if the grid import and export energy stay at 0 while Grid Power is correct. The integration then calculates them from Grid Power. See [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power). |
 
@@ -229,9 +231,23 @@ Configure also has **Battery Reserve**, **Battery Hold** and **Alert verbosity**
 
 The integration tests the new address before it saves it. If a different inverter answers at that address, the integration does not save it.
 
----
-
 ## Using the Integration
+
+### Sensors
+
+The integration creates sensors for power flow, the battery and each module, the PV
+strings, the AC side per phase, the inverter's status, faults and limits, and energy
+today and in total. The lifetime totals feed Home Assistant's Energy dashboard
+directly.
+
+The full list, and how the energy totals are checked and corrected, is in
+[docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md):
+
+- [Sensor groups](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#contents)
+- [Inverter side and grid side](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-side-and-grid-side)
+- [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power)
+- [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total)
+
 
 ### Battery Control
 
@@ -308,7 +324,7 @@ When Grid Feed-in is off:
 
 #### More about battery control
 
-[docs/battery-control.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) gives more data about:
+[docs/battery-control.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) goes into more detail on:
 
 - [Hold battery](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#hold-battery):
   the native and the emulated hold
@@ -322,21 +338,6 @@ When Grid Feed-in is off:
   [example automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md)
 - [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update):
   the Run control test action
-
-### Sensors
-
-The integration creates sensors for power flow, the battery and each module, the PV
-strings, the AC side per phase, the inverter's status, faults and limits, and energy
-today and in total. The lifetime totals feed Home Assistant's Energy dashboard
-directly.
-
-The full list, and how the energy totals are checked and corrected, is in
-[docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md):
-
-- [Sensor groups](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#contents)
-- [Inverter side and grid side](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-side-and-grid-side)
-- [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power)
-- [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total)
 
 ### Register Scan
 
@@ -481,8 +482,6 @@ Deleting the entry also deletes the energy counters and control state the integr
 saved. Reports of control tests stay in the `ef_powerocean_tcpmodbus` folder of your
 configuration directory; delete it if you no longer need them.
 
----
-
 ## Technical Details
 
 ### How Data Is Updated
@@ -507,8 +506,7 @@ polls, to keep control from passing back to the EcoFlow app.
 
 - **Protocol:** Modbus TCP (port 502), reading holding registers and writing single
   or multiple registers
-- **Tested firmware:** 3.0.19.19 + 3.0.20.54(PO+)
-- **Tested pymodbus version:** 3.6.9, 3.11.x and 3.13.x
+- **Tested firmware:** 3.0.19.19, and 3.0.20.54 on the PowerOcean Plus
 
 The register map lives in [`powerocean/registers.py`](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/custom_components/ef_powerocean_tcpmodbus/powerocean/registers.py) as absolute Modbus addresses.
 
@@ -524,8 +522,6 @@ the inverter, and why:
 - [Where the specification and the hardware disagree](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#where-the-specification-and-the-hardware-disagree)
 - [Registers not yet mapped](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#not-yet-mapped)
 
----
-
 ## Project
 
 ### Contributing
@@ -538,21 +534,25 @@ review checklist.
 
 Special thanks to all contributors for the massive amount of time and effort that helped this project grow so fast!
 
-<p>
-  <a href="https://github.com/windmark">
-    <img src="https://github.com/windmark.png" width="50" height="50" alt="windmark"/><br/>
-    windmark
-  </a>
-</p>
-<p>
-  <a href="https://github.com/fuchsi585">
-    <img src="https://github.com/fuchsi585.png" width="50" height="50" alt="fuchsi585"/><br/>
-    fuchsi585
-  </a>
-</p>
-<p>
-  Kater Carlo
-</p>
+<table>
+  <tr>
+    <td align="center" width="110">
+      <a href="https://github.com/windmark">
+        <img src="https://github.com/windmark.png" width="60" height="60" alt="windmark"/><br/>
+        <sub><b>windmark</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://github.com/fuchsi585">
+        <img src="https://github.com/fuchsi585.png" width="60" height="60" alt="fuchsi585"/><br/>
+        <sub><b>fuchsi585</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <sub><b>Kater Carlo</b></sub>
+    </td>
+  </tr>
+</table>
 
 ### Disclaimer
 
@@ -563,4 +563,4 @@ Use at your own risk. Not affiliated with EcoFlow Technology Co., Ltd.
 
 ### License
 
-MIT License – free to use, modify and distribute with attribution.
+[MIT License](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/LICENSE): free to use, modify and distribute with attribution.
