@@ -138,19 +138,19 @@ history in the EcoFlow portal. To add one, see
 
 ## Inverter Limits (Diagnostic)
 
-| Sensor                             | Unit | Description                                                     |
-| ---------------------------------- | ---- | --------------------------------------------------------------- |
-| Inverter Rated Power               | W    | Nameplate system power                                          |
-| Maximum Inverter Power (DC to AC)  | W    | Nameplate inverter (discharge direction) capacity               |
-| Maximum Rectifier Power (AC to DC) | W    | Nameplate rectifier (charge direction) capacity                 |
-| Maximum feed-in Power              | W    | The export cap in force, which bounds Export to Grid            |
-| Maximum feed-in Power (Configured) | W    | Export cap as configured (40538)                                |
-| Maximum feed-in Power (Effective)  | W    | Export cap after the safety rules (40609), not on the PO Plus   |
-| Maximum feed-in Power (Percent)    | %    | Export cap as a share of the rated power, not on the PO Plus    |
-| Grid Feed-in Mode                  | –    | Whether the export is limited in watts, in percent or unlimited |
-| Circuit Breaker Capacity           | A    | Circuit breaker capacity set by the installer (40540)           |
-| System Modes                       | –    | Raw system status                                               |
-| Coordinator Status                 | –    | Integration polling state; Readings stalled during a stall      |
+| Sensor                             | Unit | Description                                                                   |
+| ---------------------------------- | ---- | ----------------------------------------------------------------------------- |
+| Inverter Rated Power               | W    | Nameplate system power                                                        |
+| Maximum Inverter Power (DC to AC)  | W    | Nameplate inverter (discharge direction) capacity                             |
+| Maximum Rectifier Power (AC to DC) | W    | Nameplate rectifier (charge direction) capacity                               |
+| Maximum feed-in Power              | W    | The export cap in force, which bounds Export to Grid                          |
+| Maximum feed-in Power (Configured) | W    | Export cap as configured (40538)                                              |
+| Maximum feed-in Power (Effective)  | W    | Export cap after the safety rules (40609), not on the PO Plus or Ocean 2 Plus |
+| Maximum feed-in Power (Percent)    | %    | Export cap as a share of the rated power, not on the PO Plus                  |
+| Grid Feed-in Mode                  | –    | Whether the export is limited in watts, in percent or unlimited               |
+| Circuit Breaker Capacity           | A    | Circuit breaker capacity set by the installer (40540)                         |
+| System Modes                       | –    | Raw system status                                                             |
+| Coordinator Status                 | –    | Integration polling state; Readings stalled during a stall                    |
 
 The inverter keeps its own copy of settings such as the export cap for Modbus
 mode. It takes the app's values the first time Modbus mode is turned on, and

@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- On the Ocean 2 Plus, the export cap now comes from the configured setting (40538). Register 40609 holds a voltage on this model, so a cap of 0 W was read as about 82800 W (#144). The Maximum feed-in Power (Effective) sensor is no longer created for this model.
 - The power setpoint sensors no longer show a value 65536 times too large, such as 655360000 W for 10000 W, for a poll right after the integration writes a setpoint (#275). The inverter echoes a new setpoint in the order it was written before swapping it into read order, and such a reading is now decoded the other way round.
 
 ## [2.13.0] - 2026-12-07

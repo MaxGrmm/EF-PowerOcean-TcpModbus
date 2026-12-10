@@ -241,6 +241,9 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         energy_in_watt_hours=True,
         rejects_unimplemented=True,
         guard_tracks_setpoints=True,
+        # 40609 holds a voltage as a float, such as 236 V read as 82796 W, or 0,
+        # whatever the cap (issue #144).
+        reports_effective_feed_cap=False,
         # Fixes energy counters stored in kW before this fix
         energy_state_revision=1,
     ),
