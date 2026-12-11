@@ -17,6 +17,9 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.ef_powerocean_tcpmodbus import services
 from custom_components.ef_powerocean_tcpmodbus.const import DOMAIN
+from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks import (
+    ControlTestMode,
+)
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import ControlFeature
 from tests.harness import MockConfigEntry
 
@@ -189,8 +192,37 @@ async def test_the_control_test_returns_as_soon_as_it_has_started(
         blocking=True,
     )
 
-    inverter.control_test.async_start.assert_called_once_with(1000.0)
+    inverter.control_test.async_start.assert_called_once_with(
+        1000.0, ControlTestMode.METHODS
+    )
     inverter.control_test.async_run.assert_not_awaited()
+
+
+async def test_the_control_test_takes_a_mode_and_leaves_the_power_to_it(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    await hass.services.async_call(
+        DOMAIN,
+        services.SERVICE_RUN_CONTROL_TEST,
+        {"device_id": inverter.device_id, "confirm": True, "mode": "import_limit"},
+        blocking=True,
+    )
+
+    inverter.control_test.async_start.assert_called_once_with(
+        None, ControlTestMode.IMPORT_LIMIT
+    )
+
+
+async def test_an_unknown_control_test_mode_is_refused(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            services.SERVICE_RUN_CONTROL_TEST,
+            {"device_id": inverter.device_id, "confirm": True, "mode": "everything"},
+            blocking=True,
+        )
 
 
 async def test_a_control_test_power_out_of_range_is_refused(
@@ -200,7 +232,7 @@ async def test_a_control_test_power_out_of_range_is_refused(
         await hass.services.async_call(
             DOMAIN,
             services.SERVICE_RUN_CONTROL_TEST,
-            {"device_id": inverter.device_id, "confirm": True, "power": 5000},
+            {"device_id": inverter.device_id, "confirm": True, "power": 20000},
             blocking=True,
         )
 

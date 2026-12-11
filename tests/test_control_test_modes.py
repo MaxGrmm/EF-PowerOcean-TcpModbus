@@ -1,0 +1,408 @@
+"""The control test's other modes, against a fake inverter that has a switch,
+a reserve and an import cap."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+
+from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
+from custom_components.ef_powerocean_tcpmodbus.heartbeat import Heartbeat
+from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
+from custom_components.ef_powerocean_tcpmodbus.powerocean import (
+    control_test_checks as checks,
+)
+from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks import (
+    CheckResult,
+    CheckVerdict,
+    ControlTestMode,
+)
+from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
+    BatterySwitch,
+    ControlMode,
+)
+from custom_components.ef_powerocean_tcpmodbus.tools.control_test import (
+    RESERVE_ADDRESS,
+    ControlTest,
+    Timing,
+    run_power,
+)
+from tests.test_control_test import (
+    SETPOINTS,
+    FakeCoordinator,
+    FakeHeartbeat,
+    FakeInverter,
+    int32,
+)
+
+HOUSE_W = 800.0
+FAST = Timing(
+    settle_s=0.2,
+    return_s=0.02,
+    status_bit_s=0.2,
+    handback_s=0.3,
+    frame_timeout_s=1,
+    phase_s=0.08,
+    phase_settle_s=0.03,
+    import_s=0.1,
+    import_ramp_s=0.03,
+    reserve_s=0.1,
+)
+
+
+@dataclass
+class SwitchInverter(FakeInverter):
+    """Covers the house unless a command, a switch or the reserve says not."""
+
+    honours: set[BatterySwitch] = field(default_factory=lambda: set(BatterySwitch))
+    switch: BatterySwitch = BatterySwitch.ALLOW
+    keeps_switch: bool = True
+    takes_unbeaten_words: bool = True
+    reserve: int = 20
+    acts_on_reserve: bool = True
+    import_cap: float | None = None
+
+    async def async_write(self, address: int, words: list[int], *, what: str) -> None:
+        if address == RESERVE_ADDRESS:
+            self.writes.append((address, list(words)))
+            self.reserve = words[0]
+            return
+        if address == device_const.CONTROL_COMMAND_REGISTER:
+            if not self.in_control:
+                if self.takes_unbeaten_words:  # As on a PowerOcean Plus.
+                    self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
+                return
+            self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
+        await super().async_write(address, words, what=what)
+
+    def frame(self) -> dict[str, Any]:
+        if not self.beating and self.handback_polls:
+            self.handback_polls -= 1
+        if not self.in_control and not self.keeps_switch:
+            self.switch = BatterySwitch.ALLOW
+        battery = -HOUSE_W
+        if self.in_control and self.method is ControlMode.BATTERY_LIMITS:
+            battery = float(self.setpoints["battery_power_setpoint"])
+        elif self.in_control and self.method is ControlMode.SYSTEM_FEED:
+            battery = float(self.setpoints["system_power_setpoint"]) - HOUSE_W
+        if self.acts_on_reserve and self.reserve > self.soc:
+            battery = 2000.0
+        elif self.acts_on_reserve and self.reserve >= self.soc:
+            battery = max(battery, 0.0)
+        switch = self.switch if self.switch in self.honours else BatterySwitch.ALLOW
+        if switch in (BatterySwitch.HOLD, BatterySwitch.NO_CHARGE):
+            battery = min(battery, 0.0)
+        if switch in (BatterySwitch.HOLD, BatterySwitch.NO_DISCHARGE):
+            battery = max(battery, 0.0)
+        grid = HOUSE_W + battery
+        if self.import_cap is not None and grid > self.import_cap:
+            battery, grid = battery - (grid - self.import_cap), self.import_cap
+        return {
+            "battery_power": battery,
+            "grid_power": grid,
+            "solar_power": 0.0,
+            "house_power": HOUSE_W,
+            "battery_soc": self.soc,
+            "min_soc_limit": self.reserve,
+            "battery_saver_mode_ena": False,
+            "active_control_mode": str(
+                self.method if self.in_control else ControlMode.DEFAULT
+            ),
+            "device_modbus_control": self.in_control,
+            "system_modes_hex": "0x0000501C",
+            **self.setpoints,
+        }
+
+
+@pytest.fixture
+def inverter() -> SwitchInverter:
+    return SwitchInverter(soc=50.0)
+
+
+@pytest.fixture
+async def coordinator(hass: HomeAssistant, inverter: SwitchInverter, tmp_path: Path):
+    hass.config.config_dir = str(tmp_path)
+    fake = FakeCoordinator(hass, inverter)
+    fake.registers_by_key = dict(SETPOINTS)
+    fake.limits = {
+        device_const.CONF_MAX_GRID_POWER: 15000,
+        device_const.CONF_MAX_BATTERY_CHARGED_POWER: 5228,
+    }
+    fake.start_polling()
+    yield fake
+    await fake.stop_polling()
+
+
+async def run(coordinator: FakeCoordinator, mode: ControlTestMode, power=None):
+    test = ControlTest(
+        cast(EcoflowCoordinator, coordinator),
+        timing=FAST,
+        heartbeat_factory=lambda: cast(Heartbeat, FakeHeartbeat(coordinator.inverter)),
+    )
+    report = await test.async_run(power, mode)
+    return report, {c["key"]: c["verdict"] for c in report["checks"]}, test
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_switch_that_works_as_described_passes(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    report, verdicts, test = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert report["outcome"] == "done"
+    assert set(verdicts.values()) == {"passed"}, report["checks"]
+    assert len(verdicts) == 10
+    assert all(item["result"] for item in test.attributes["checklist"])
+    assert inverter.switch is BatterySwitch.ALLOW
+    assert not inverter.beating
+
+
+@pytest.mark.usefixtures("hass")
+async def test_switches_1_and_2_doing_nothing_fail_only_where_they_should_stop(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    """The PowerOcean Plus on 3.0.21.24."""
+    inverter.honours = {BatterySwitch.HOLD}
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts["switch_1_charge"] == "failed"
+    assert verdicts["switch_2_discharge"] == "failed"
+    assert verdicts["switch_2_automatic"] == "failed"
+    assert verdicts["switch_1_discharge"] == "passed"
+    assert verdicts["switch_3_charge"] == "passed"
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_switch_dropped_with_the_heartbeat_fails_the_failsafe(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.keeps_switch = False
+
+    report, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts[checks.FAILSAFE_KEY] == "failed"
+    assert report["outcome"] == "done"
+    assert inverter.switch is BatterySwitch.ALLOW
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_switch_kept_under_the_app_is_lifted_under_a_heartbeat(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.takes_unbeaten_words = False
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts[checks.FAILSAFE_KEY] == "failed"
+    assert inverter.switch is BatterySwitch.ALLOW
+    assert not inverter.beating
+
+
+@pytest.mark.usefixtures("hass")
+async def test_switch_bits_that_do_nothing_leave_the_failsafe_open(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.honours = set()
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts["switch_3_automatic"] == "failed"
+    assert verdicts[checks.FAILSAFE_KEY] == "inconclusive"
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_full_battery_skips_the_charge_context(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.soc = 95
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts["switch_3_charge"] == "skipped"
+    assert verdicts["switch_3_automatic"] == "passed"
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_grid_cap_shows_as_the_ceiling(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.import_cap = 3300
+
+    report, verdicts, _ = await run(coordinator, ControlTestMode.IMPORT_LIMIT, 5000)
+
+    assert verdicts["grid_draw_3000"] == "passed"
+    assert verdicts["grid_draw_4500"] == "failed"
+    ceiling = report["checks"][-1]
+    assert ceiling["values"]["grid_w"] == pytest.approx(3300)
+    assert "stopped at about 3300 W" in ceiling["detail"]
+    assert inverter.method is ControlMode.DEFAULT
+    assert set(inverter.setpoints.values()) == {0}
+
+
+@pytest.mark.usefixtures("hass")
+async def test_the_import_limit_stays_under_the_grid_power_max_option(
+    coordinator: FakeCoordinator,
+) -> None:
+    coordinator.limits[device_const.CONF_MAX_GRID_POWER] = 3000
+
+    report, verdicts, _ = await run(coordinator, ControlTestMode.IMPORT_LIMIT, 6000)
+
+    assert report["parameters"]["limit_w"] == 3000
+    assert "grid_draw_4500" not in verdicts
+
+
+@pytest.mark.usefixtures("hass")
+async def test_the_import_steps_stop_at_the_battery_charge_limit(
+    coordinator: FakeCoordinator,
+) -> None:
+    _, verdicts, _ = await run(coordinator, ControlTestMode.IMPORT_LIMIT, 10000)
+
+    assert verdicts["grid_draw_4500"] == "passed"
+    assert verdicts["grid_draw_6000"] == "skipped"
+    assert "grid_draw_7500" not in verdicts
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_full_battery_skips_the_reserve_above_it(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.soc = 92
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_RESERVE)
+
+    assert verdicts["reserve_charge"] == "skipped"
+
+
+@pytest.mark.usefixtures("hass")
+@pytest.mark.parametrize(("acts", "verdict"), ((True, "passed"), (False, "failed")))
+async def test_the_reserve_checks_and_the_reserve_is_put_back(
+    coordinator: FakeCoordinator, inverter: SwitchInverter, acts: bool, verdict: str
+) -> None:
+    inverter.acts_on_reserve = acts
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_RESERVE)
+
+    assert verdicts == {"reserve_charge": verdict, "reserve_floor": verdict}
+    assert inverter.reserve == 20
+
+
+@pytest.mark.parametrize(
+    ("reference", "switch", "want"),
+    (
+        ("charged", BatterySwitch.NO_CHARGE, "blocked"),
+        ("discharged", BatterySwitch.NO_CHARGE, "discharged"),
+        ("discharged", BatterySwitch.NO_DISCHARGE, "blocked"),
+        ("charged", BatterySwitch.HOLD, "blocked"),
+    ),
+)
+def test_each_switch_stops_only_its_own_direction(
+    reference: str, switch: BatterySwitch, want: str
+) -> None:
+    assert checks.expected(reference, switch) == want
+
+
+def test_a_reference_that_did_not_move_is_inconclusive() -> None:
+    result = checks.judge_switch("k", "n", "blocked", BatterySwitch.HOLD, [0.0])
+
+    assert result.verdict is CheckVerdict.INCONCLUSIVE
+
+
+def test_one_short_step_is_no_cap() -> None:
+    steps = [
+        CheckResult("a", "a", CheckVerdict.PASSED, values={"grid_w": 1500}),
+        CheckResult("b", "b", CheckVerdict.FAILED, values={"grid_w": 2900}),
+    ]
+
+    assert checks.import_ceiling(steps).detail == "2900 W"
+
+
+@pytest.mark.parametrize(
+    ("mode", "power", "expected"),
+    (
+        (ControlTestMode.METHODS, None, 1500),
+        (ControlTestMode.IMPORT_LIMIT, None, 5000),
+        (ControlTestMode.IMPORT_LIMIT, 10000, 10000),
+    ),
+)
+def test_each_mode_has_its_own_power(
+    mode: ControlTestMode, power: float | None, expected: float
+) -> None:
+    assert run_power(mode, power) == expected
+
+
+def test_a_power_above_the_mode_range_is_refused() -> None:
+    with pytest.raises(ServiceValidationError):
+        run_power(ControlTestMode.BATTERY_SWITCH, 5000)
+
+
+@pytest.mark.parametrize(
+    ("powers", "did"),
+    (([], "unread"), ([120.0, -120.0, 90.0], "in between"), ([5.0, -5.0], "blocked")),
+)
+def test_what_the_battery_did(powers: list[float], did: str) -> None:
+    assert checks.battery_did(powers) == did
+
+
+def test_no_samples_settle_to_nothing() -> None:
+    assert checks.settled([], 15) == []
+
+
+@pytest.mark.parametrize(
+    ("frame", "charging", "reason"),
+    (
+        ({}, True, ""),
+        ({"battery_soc": 22, "min_soc_limit": 20}, False, "too close to its reserve"),
+        ({"battery_soc": 95}, True, "too full"),
+    ),
+)
+def test_room_for_the_battery(frame: dict, charging: bool, reason: str) -> None:
+    assert reason in checks.room_for(frame, charging)
+    assert bool(reason) == bool(checks.room_for(frame, charging))
+
+
+def test_a_grid_draw_beyond_the_charge_limit_has_no_room() -> None:
+    frame = {"battery_soc": 50, "house_power": 500}
+
+    assert "above its limit" in checks.import_room(6000, frame, 5228)
+    assert "too full" in checks.import_room(1500, {"battery_soc": 95}, 5228)
+
+
+def test_steps_without_readings_leave_the_ceiling_open() -> None:
+    assert checks.judge_import(1500, [{"t": 0}], 0).verdict is (
+        CheckVerdict.INCONCLUSIVE
+    )
+    assert checks.import_ceiling([]).verdict is CheckVerdict.INCONCLUSIVE
+
+
+@pytest.mark.parametrize(
+    ("key", "soc", "target"),
+    (
+        ("reserve_charge", None, 0),
+        ("reserve_charge", 90, 0),
+        ("reserve_floor", 10, 0),
+        ("reserve_floor", 50.6, 50),
+    ),
+)
+def test_the_reserve_written(key: str, soc: float | None, target: int) -> None:
+    assert checks.reserve_target(key, soc)[0] == target
+
+
+@pytest.mark.parametrize(
+    ("key", "before"), (("reserve_charge", "charged"), ("reserve_floor", "blocked"))
+)
+def test_a_reserve_with_nothing_to_change_is_inconclusive(
+    key: str, before: str
+) -> None:
+    result = checks.judge_reserve(key, "n", before, before)
+
+    assert result.verdict is CheckVerdict.INCONCLUSIVE
+
+
+def test_the_methods_mode_has_no_checklist() -> None:
+    assert checks.checklist(ControlTestMode.METHODS) == []

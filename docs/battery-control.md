@@ -227,25 +227,23 @@ Run one controller at a time; the action doesn't arbitrate between them.
 
 ## Testing the controls after a firmware update
 
-EcoFlow firmware updates can change which control methods the inverter follows. The
-**Run control test** action checks each method in both directions and writes a report
-you can attach to an issue, so a change in behaviour shows up before it surprises an
-automation.
+EcoFlow firmware updates can change how the inverter follows Modbus control. The
+**Run control test** action checks this and writes a report that you can attach to an
+issue. Then a change in behaviour shows before it surprises an automation.
 
-1. Run the action, with **Confirm** on:
+1. Run the action, with **Confirm** on. Select a **Mode** (the default is `methods`):
 
    ```yaml
    action: ef_powerocean_tcpmodbus.run_control_test
    data:
      confirm: true
+     mode: methods
      power: 1500
    ```
 
-2. Follow the **Control Test** sensor (diagnostic), or wait for the notification. It
-   takes about 10 minutes. The
-   battery charges and discharges briefly at the test power and power flows to and
-   from the grid. At the end the inverter is handed back to the EcoFlow app for a
-   minute, which the report times, and then to Modbus Control if it was on.
+2. Follow the **Control Test** sensor (diagnostic), or wait for the notification. The
+   sensor's `checklist` attribute shows each check of the mode and its result when
+   it is done.
 3. When it shows **Done**, open a
    [Control test report](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=control_test_report.yml) issue and
    attach the report: either **Download diagnostics** on the device page, or the file
@@ -262,7 +260,30 @@ The action returns as soon as the test has started, so the page can be closed; a
 notification says when the report is ready. **Cancel control test** stops a run and
 hands control back.
 
-A run is most useful with the battery well above its reserve and below 94 %: a test
-the battery cannot take part in is reported as skipped rather than failed. The checks
-that need the EcoFlow app open, or that change device settings, are left to
-[scripts/control_feature_scan.py](../CONTRIBUTING.md#control-test).
+Every run ends with the default method, no battery power switch, the reserve as
+before and the EcoFlow app in control, also when cancelled. A check shows as
+**skipped** when the battery has no room, and as **inconclusive** when the house and
+the sun gave nothing to see. These are not failures.
+
+### Modes
+
+Each mode checks a behaviour that the integration cannot yet confirm on every model.
+Except for `methods`, use them only if you can watch the inverter for the full run.
+
+| Mode                | Time    | Power                         | Checks                                                                                                                                                                    |
+| ------------------- | ------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `methods` (default) | ~10 min | 600-3000 W, default 1500 W    | Each control method in each direction, the heartbeat and the hand back.                                                                                                   |
+| `battery_switch`    | ~15 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Then whether switch 3 stays after the heartbeat stops, and lifts without one. |
+| `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                        |
+| `battery_reserve`   | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                    |
+
+- `battery_switch` expects what EcoFlow describes: 1 stops charging, 2 stops
+  discharging, 3 stops both. The checks in Automatic need the house to use more than
+  the solar makes.
+- `import_limit` never goes above the **Grid Power Max** option, or above what the
+  battery can charge. Make sure that your main fuse is good for the power you set.
+  Two steps that stop at the same value show a cap, as on the Ocean 2 Plus (#144).
+- `battery_reserve` writes 40536 under Modbus and sets it back after each check.
+
+The checks that need the EcoFlow app open, or that change the export settings, are
+left to [scripts/control_feature_scan.py](../CONTRIBUTING.md#control-test).

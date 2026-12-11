@@ -258,6 +258,14 @@
         "detailed": "Detailed",
         "debug": "Debug"
       }
+    },
+    "control_test_mode": {
+      "options": {
+        "methods": "Control methods",
+        "battery_switch": "Battery power switch",
+        "import_limit": "Import limit",
+        "battery_reserve": "Battery reserve register"
+      }
     }
   },
   "entity": {
@@ -779,7 +787,7 @@
     },
     "run_control_test": {
       "name": "Run control test",
-      "description": "Checks which control methods this inverter's firmware follows, as scripts/control_feature_scan.py does, and writes a report to attach to a GitHub issue. If Modbus Control is on, the selected battery mode pauses for the test and resumes after it. The battery charges and discharges briefly at the test power, and the inverter is handed back to the EcoFlow app at the end. Takes about 10 minutes. The action returns at once; the Control Test sensor follows the run, and a notification says when the report is ready.",
+      "description": "Checks how this inverter's firmware follows Modbus control and writes a report to attach to a GitHub issue. The mode chooses what is checked: the control methods, the battery power switch, the grid import limit or the battery reserve register. If Modbus Control is on, the selected battery mode pauses for the test and resumes after it. At the end the inverter is on the default method, the switch and the reserve are as before, and the EcoFlow app is in control. Takes 10 to 15 minutes. The action returns at once; the Control Test sensor follows the run and shows its checklist, and a notification says when the report is ready.",
       "fields": {
         "device_id": {
           "name": "Inverter",
@@ -791,11 +799,15 @@
         },
         "confirm": {
           "name": "Confirm",
-          "description": "Must be on. The test writes control commands and pauses any selected battery mode, so the battery charges and discharges and power flows to and from the grid for a few minutes."
+          "description": "Must be on. The test writes control commands and pauses any selected battery mode, so the battery charges and discharges and power flows to and from the grid."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "What the test checks. See docs/battery-control.md for the checklist of each mode."
         },
         "power": {
           "name": "Test power",
-          "description": "Power to command each method at, 600 to 3000 W. Lowered where the export cap allows less."
+          "description": "For the methods and battery switch modes, the power of each command, 600 to 3000 W (default 1500 W). For the import limit, the highest grid draw to try, up to 10000 W (default 5000 W) and never above the Grid Power Max option."
         }
       }
     },
@@ -921,6 +933,9 @@
     },
     "register_scan_control_test": {
       "message": "A control test is running on this inverter. Start the register scan after it."
+    },
+    "control_test_power_range": {
+      "message": "The {mode} mode takes a test power from {low} to {high} W. Nothing was written."
     }
   },
   "device_automation": {
