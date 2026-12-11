@@ -9,6 +9,8 @@
 - The integration's events are offered as device triggers, so the automation editor lists them under the inverter. [docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#events) lists every event and its data.
 - A blueprint that runs one or more devices on surplus solar, importable with one click from [docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar).
 
+- The **Run control test** action has a **Mode**. Next to the control methods (`methods`, the default), it can check the battery power switch (`battery_switch`), how far grid import goes under Modbus (`import_limit`) and whether the inverter acts on a written reserve (`battery_reserve`). The Control Test sensor's `checklist` attribute shows each check of the mode. See [docs/battery-control.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#modes).
+
 ### Fixed
 
 - On the Ocean 2 Plus, the export cap now comes from the configured setting (40538). Register 40609 holds a voltage on this model, so a cap of 0 W was read as about 82800 W (#144). The Maximum feed-in Power (Effective) sensor is no longer created for this model.
