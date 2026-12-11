@@ -62,6 +62,7 @@ class SwitchInverter(FakeInverter):
     honours: set[BatterySwitch] = field(default_factory=lambda: set(BatterySwitch))
     switch: BatterySwitch = BatterySwitch.ALLOW
     keeps_switch: bool = True
+    takes_unbeaten_words: bool = True
     reserve: int = 20
     acts_on_reserve: bool = True
     import_cap: float | None = None
@@ -72,10 +73,11 @@ class SwitchInverter(FakeInverter):
             self.reserve = words[0]
             return
         if address == device_const.CONTROL_COMMAND_REGISTER:
-            word = int32(words)
-            self.switch = BatterySwitch(word >> 8 & 0b11)
             if not self.in_control:
-                return  # Taken without a heartbeat, as on a PowerOcean Plus.
+                if self.takes_unbeaten_words:  # As on a PowerOcean Plus.
+                    self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
+                return
+            self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
         await super().async_write(address, words, what=what)
 
     def frame(self) -> dict[str, Any]:
@@ -190,6 +192,31 @@ async def test_a_switch_dropped_with_the_heartbeat_fails_the_failsafe(
 
 
 @pytest.mark.usefixtures("hass")
+async def test_a_switch_kept_under_the_app_is_lifted_under_a_heartbeat(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.takes_unbeaten_words = False
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts[checks.FAILSAFE_KEY] == "failed"
+    assert inverter.switch is BatterySwitch.ALLOW
+    assert not inverter.beating
+
+
+@pytest.mark.usefixtures("hass")
+async def test_switch_bits_that_do_nothing_leave_the_failsafe_open(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.honours = set()
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts["switch_3_automatic"] == "failed"
+    assert verdicts[checks.FAILSAFE_KEY] == "inconclusive"
+
+
+@pytest.mark.usefixtures("hass")
 async def test_a_full_battery_skips_the_charge_context(
     coordinator: FakeCoordinator, inverter: SwitchInverter
 ) -> None:
@@ -228,6 +255,28 @@ async def test_the_import_limit_stays_under_the_grid_power_max_option(
 
     assert report["parameters"]["limit_w"] == 3000
     assert "grid_draw_4500" not in verdicts
+
+
+@pytest.mark.usefixtures("hass")
+async def test_the_import_steps_stop_at_the_battery_charge_limit(
+    coordinator: FakeCoordinator,
+) -> None:
+    _, verdicts, _ = await run(coordinator, ControlTestMode.IMPORT_LIMIT, 10000)
+
+    assert verdicts["grid_draw_4500"] == "passed"
+    assert verdicts["grid_draw_6000"] == "skipped"
+    assert "grid_draw_7500" not in verdicts
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_full_battery_skips_the_reserve_above_it(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.soc = 92
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_RESERVE)
+
+    assert verdicts["reserve_charge"] == "skipped"
 
 
 @pytest.mark.usefixtures("hass")
@@ -290,3 +339,70 @@ def test_each_mode_has_its_own_power(
 def test_a_power_above_the_mode_range_is_refused() -> None:
     with pytest.raises(ServiceValidationError):
         run_power(ControlTestMode.BATTERY_SWITCH, 5000)
+
+
+@pytest.mark.parametrize(
+    ("powers", "did"),
+    (([], "unread"), ([120.0, -120.0, 90.0], "in between"), ([5.0, -5.0], "blocked")),
+)
+def test_what_the_battery_did(powers: list[float], did: str) -> None:
+    assert checks.battery_did(powers) == did
+
+
+def test_no_samples_settle_to_nothing() -> None:
+    assert checks.settled([], 15) == []
+
+
+@pytest.mark.parametrize(
+    ("frame", "charging", "reason"),
+    (
+        ({}, True, ""),
+        ({"battery_soc": 22, "min_soc_limit": 20}, False, "too close to its reserve"),
+        ({"battery_soc": 95}, True, "too full"),
+    ),
+)
+def test_room_for_the_battery(frame: dict, charging: bool, reason: str) -> None:
+    assert reason in checks.room_for(frame, charging)
+    assert bool(reason) == bool(checks.room_for(frame, charging))
+
+
+def test_a_grid_draw_beyond_the_charge_limit_has_no_room() -> None:
+    frame = {"battery_soc": 50, "house_power": 500}
+
+    assert "above its limit" in checks.import_room(6000, frame, 5228)
+    assert "too full" in checks.import_room(1500, {"battery_soc": 95}, 5228)
+
+
+def test_steps_without_readings_leave_the_ceiling_open() -> None:
+    assert checks.judge_import(1500, [{"t": 0}], 0).verdict is (
+        CheckVerdict.INCONCLUSIVE
+    )
+    assert checks.import_ceiling([]).verdict is CheckVerdict.INCONCLUSIVE
+
+
+@pytest.mark.parametrize(
+    ("key", "soc", "target"),
+    (
+        ("reserve_charge", None, 0),
+        ("reserve_charge", 90, 0),
+        ("reserve_floor", 10, 0),
+        ("reserve_floor", 50.6, 50),
+    ),
+)
+def test_the_reserve_written(key: str, soc: float | None, target: int) -> None:
+    assert checks.reserve_target(key, soc)[0] == target
+
+
+@pytest.mark.parametrize(
+    ("key", "before"), (("reserve_charge", "charged"), ("reserve_floor", "blocked"))
+)
+def test_a_reserve_with_nothing_to_change_is_inconclusive(
+    key: str, before: str
+) -> None:
+    result = checks.judge_reserve(key, "n", before, before)
+
+    assert result.verdict is CheckVerdict.INCONCLUSIVE
+
+
+def test_the_methods_mode_has_no_checklist() -> None:
+    assert checks.checklist(ControlTestMode.METHODS) == []
