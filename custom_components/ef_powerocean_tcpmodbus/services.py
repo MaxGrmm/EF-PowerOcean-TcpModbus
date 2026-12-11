@@ -17,11 +17,8 @@ from homeassistant.helpers import entity_registry as er
 from .const import ATTR_MODE, DOMAIN
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
 from .powerocean.const import CONTROL_FEATURES
-from .powerocean.control_test_core import (
-    DEFAULT_TEST_POWER_W,
-    MAX_TEST_POWER_W,
-    MIN_TEST_POWER_W,
-)
+from .powerocean.control_test_checks import MAX_IMPORT_LIMIT_W, ControlTestMode
+from .powerocean.control_test_core import MIN_TEST_POWER_W
 from .powerocean.models import ControlFeature
 
 SERVICE_SET_BATTERY_COMMAND: Final = "set_battery_command"
@@ -66,8 +63,12 @@ RUN_CONTROL_TEST_SCHEMA: Final = vol.Schema(
     {
         **INVERTER_FIELDS,
         vol.Required(ATTR_CONFIRM): cv.boolean,
-        vol.Optional(ATTR_POWER, default=DEFAULT_TEST_POWER_W): vol.All(
-            vol.Coerce(float), vol.Range(min=MIN_TEST_POWER_W, max=MAX_TEST_POWER_W)
+        vol.Optional(ATTR_MODE, default=str(ControlTestMode.METHODS)): vol.In(
+            [str(mode) for mode in ControlTestMode]
+        ),
+        # Each mode checks its own range when the run starts.
+        vol.Optional(ATTR_POWER): vol.All(
+            vol.Coerce(float), vol.Range(min=MIN_TEST_POWER_W, max=MAX_IMPORT_LIMIT_W)
         ),
     }
 )
@@ -126,18 +127,20 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def async_run_control_test(call: ServiceCall) -> None:
         """Start the control test and return at once.
 
-        The run takes about ten minutes. Waiting for it here would tie it to the
-        caller: the app's connection drops when the phone locks, and Developer
-        Tools then shows an error for a test that is in fact still running. The
-        Control Test sensor follows the run, and a notification says when the
-        report is ready.
+        A run takes ten to fifteen minutes, depending on the mode. Waiting for it
+        here would tie it to the caller: the app's connection drops when the
+        phone locks, and Developer Tools then shows an error for a test that is
+        in fact still running. The Control Test sensor follows the run, and a
+        notification says when the report is ready.
         """
         if not call.data[ATTR_CONFIRM]:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="control_test_not_confirmed"
             )
         control_test = _coordinator_for(hass, call.data).control_test
-        control_test.async_start(call.data[ATTR_POWER])
+        control_test.async_start(
+            call.data.get(ATTR_POWER), ControlTestMode(call.data[ATTR_MODE])
+        )
 
     async def async_cancel_control_test(call: ServiceCall) -> None:
         await _coordinator_for(hass, call.data).control_test.async_cancel()

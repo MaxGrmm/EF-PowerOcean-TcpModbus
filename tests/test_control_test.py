@@ -189,6 +189,7 @@ class FakeCoordinator:
         self.identity = SimpleNamespace(firmware_version="V1.2.3", protocol_version=1)
         self.is_modbus_disabled = False
         self.connected = True
+        self.limits: dict[str, float] = {}
         self.control = SimpleNamespace(
             enabled=False,
             holds_control=False,

@@ -231,6 +231,9 @@ class ControlTestReport:
 
     source: str
     created_at: str
+    # What the run checked: a TestMode of control_test_checks. Reports from before
+    # the modes are all "methods".
+    mode: str = "methods"
     integration_version: str | None = None
     home_assistant_version: str | None = None
     model: str | None = None
@@ -243,6 +246,8 @@ class ControlTestReport:
     # Seconds until the inverter reported Modbus control, None if it never did.
     manual_mode_bit_s: float | None = None
     features: list[FeatureResult] = field(default_factory=list)
+    # The checklist of the other modes, as control_test_checks.CheckResult dicts.
+    checks: list[dict[str, Any]] = field(default_factory=list)
     handback: str = "not tested"
     # Seconds after the last heartbeat until it reported the app back in charge.
     handback_s: float | None = None
@@ -259,8 +264,11 @@ class ControlTestReport:
         return data
 
     def summary(self) -> dict[str, str]:
-        """Return each feature's verdict, the line a sensor or logbook can show."""
-        return {result.name: str(result.verdict) for result in self.features}
+        """Return each verdict by name, the line a sensor or logbook can show."""
+        return {
+            **{result.name: str(result.verdict) for result in self.features},
+            **{check["name"]: str(check["verdict"]) for check in self.checks},
+        }
 
 
 def compose_control_word(method: ControlMode, battery_saver: bool) -> int:
@@ -488,6 +496,9 @@ def compare_reports(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Diff
     is significant. One that becomes skipped or inconclusive is noted but not: the
     battery or the sun decided that, not the firmware.
     """
+    old_mode, new_mode = old.get("mode", "methods"), new.get("mode", "methods")
+    if old_mode != new_mode:
+        return [Difference("mode", "checked", old_mode, new_mode, False)]
     differences: list[Difference] = []
     old_features = {item["name"]: item for item in old.get("features", [])}
     new_features = {item["name"]: item for item in new.get("features", [])}
@@ -544,6 +555,7 @@ def compare_reports(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Diff
                     )
                 )
 
+    differences.extend(compare_checks(old, new))
     if old.get("heartbeat") != new.get("heartbeat"):
         differences.append(
             Difference(
@@ -564,6 +576,30 @@ def compare_reports(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Diff
                     "seen" if seen_before else "not seen",
                     "seen" if seen_after else "not seen",
                     True,
+                )
+            )
+    return differences
+
+
+# A check's verdict counts as decided either way; anything else depends on the day.
+_DECISIVE_CHECKS: Final = ("passed", "failed")
+
+
+def compare_checks(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Difference]:
+    """Return how the checklist items in *new* came out differently from *old*."""
+    before = {item["key"]: item for item in old.get("checks", [])}
+    after = {item["key"]: item for item in new.get("checks", [])}
+    differences: list[Difference] = []
+    for key in sorted(before.keys() & after.keys()):
+        old_verdict, new_verdict = before[key]["verdict"], after[key]["verdict"]
+        if old_verdict != new_verdict:
+            differences.append(
+                Difference(
+                    after[key].get("name", key),
+                    "verdict",
+                    old_verdict,
+                    new_verdict,
+                    old_verdict in _DECISIVE_CHECKS and new_verdict in _DECISIVE_CHECKS,
                 )
             )
     return differences

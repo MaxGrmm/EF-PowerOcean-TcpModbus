@@ -258,6 +258,14 @@
         "detailed": "Ausführlich",
         "debug": "Fehlersuche"
       }
+    },
+    "control_test_mode": {
+      "options": {
+        "methods": "Steuerungsmethoden",
+        "battery_switch": "Batterieschalter",
+        "import_limit": "Bezugsgrenze",
+        "battery_reserve": "Reserveregister der Batterie"
+      }
     }
   },
   "entity": {
@@ -790,7 +798,7 @@
     },
     "run_control_test": {
       "name": "Steuerungstest ausführen",
-      "description": "Prüft, welchen Steuerungsmethoden die Firmware dieses Wechselrichters folgt, wie scripts/control_feature_scan.py, und schreibt einen Bericht, der an ein GitHub-Issue angehängt werden kann. Ist die Modbus-Steuerung eingeschaltet, pausiert der gewählte Batteriemodus während des Tests und wird danach fortgesetzt. Die Batterie lädt und entlädt kurz mit der Testleistung, am Ende wird der Wechselrichter an die EcoFlow-App zurückgegeben. Dauert etwa 10 Minuten. Die Aktion kehrt sofort zurück; der Sensor Steuerungstest zeigt den Fortschritt, und eine Benachrichtigung meldet, wenn der Bericht bereit ist.",
+      "description": "Prüft, wie die Firmware dieses Wechselrichters der Modbus-Steuerung folgt, und schreibt einen Bericht, der an ein GitHub-Issue angehängt werden kann. Der Modus wählt, was geprüft wird: die Steuerungsmethoden, den Batterieschalter, die Bezugsgrenze oder das Reserveregister der Batterie. Ist die Modbus-Steuerung eingeschaltet, pausiert der gewählte Batteriemodus während des Tests und wird danach fortgesetzt. Am Ende läuft der Wechselrichter mit der Standardmethode, Schalter und Reserve sind wie zuvor, und die EcoFlow-App steuert. Dauert 10 bis 15 Minuten. Die Aktion kehrt sofort zurück; der Sensor Steuerungstest zeigt den Fortschritt und die Checkliste, und eine Benachrichtigung meldet, wenn der Bericht bereit ist.",
       "fields": {
         "device_id": {
           "name": "Wechselrichter",
@@ -802,11 +810,15 @@
         },
         "confirm": {
           "name": "Bestätigen",
-          "description": "Muss eingeschaltet sein. Der Test schreibt Steuerbefehle und pausiert einen gewählten Batteriemodus, die Batterie lädt und entlädt, und für einige Minuten fließt Leistung ins und aus dem Netz."
+          "description": "Muss eingeschaltet sein. Der Test schreibt Steuerbefehle und pausiert einen gewählten Batteriemodus, die Batterie lädt und entlädt, und Leistung fließt ins und aus dem Netz."
+        },
+        "mode": {
+          "name": "Modus",
+          "description": "Was der Test prüft. Die Checkliste jedes Modus steht in docs/battery-control.md."
         },
         "power": {
           "name": "Testleistung",
-          "description": "Leistung für jede Methode, 600 bis 3000 W. Wird reduziert, wo die Einspeisebegrenzung weniger erlaubt."
+          "description": "Für die Modi Steuerungsmethoden und Batterieschalter die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Option Maximale Netzleistung."
         }
       }
     },
@@ -932,6 +944,9 @@
     },
     "register_scan_control_test": {
       "message": "Auf diesem Wechselrichter läuft ein Steuerungstest. Den Registerscan danach starten."
+    },
+    "control_test_power_range": {
+      "message": "Der Modus {mode} nimmt eine Testleistung von {low} bis {high} W. Es wurde nichts geschrieben."
     }
   },
   "device_automation": {

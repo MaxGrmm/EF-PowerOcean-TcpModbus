@@ -7,6 +7,10 @@ report come from control_test_core, so a run here and a run of the script can be
 compared. The checks that need someone watching the EcoFlow app, and the ones that
 change device settings, stay in the script and show as not tested.
 
+The other modes, from control_test_checks, check the battery power switch, the
+grid import limit and the reserve register. Each puts back what it wrote: the
+default method, no switch and the reserve as found.
+
 Nothing happens unless the run_control_test action is called with the
 confirmation set. With Modbus Control on, the test takes over from the control manager,
 which refuses every command while it runs and sends the selected mode again after.
@@ -40,16 +44,28 @@ from homeassistant.util import dt
 from ..const import DOMAIN, EVENT_CONTROL_TEST_FINISHED, EVENT_CONTROL_TEST_STARTED
 from ..heartbeat import Heartbeat
 from ..modbus import ModbusRejected
+from ..powerocean import control_test_checks as checks
 from ..powerocean.const import (
+    BATTERY_RESERVE_REGISTER_KEY,
+    CONF_MAX_BATTERY_CHARGED_POWER,
+    CONF_MAX_GRID_POWER,
     CONTROL_COMMAND_REGISTER,
+    CONTROL_COMMAND_SWITCH_SHIFT,
     CONTROL_COMMAND_UNSAFE_BITS,
     CONTROL_STATUS_DAMPING_POLLS,
+)
+from ..powerocean.control_test_checks import (
+    CheckResult,
+    CheckVerdict,
+    ControlTestMode,
 )
 from ..powerocean.control_test_core import (
     CONTROL_SETTLE_S,
     CORE_TESTS,
     DEFAULT_TEST_POWER_W,
     HANDBACK_WAIT_S,
+    MAX_TEST_POWER_W,
+    MIN_TEST_POWER_W,
     REQUIRED_KEYS,
     RETURN_SETTLE_S,
     SETPOINT_KEYS,
@@ -66,8 +82,14 @@ from ..powerocean.control_test_core import (
     plan_test,
     trace_sample,
 )
-from ..powerocean.models import ControlMode, ControlStatus, GridMode, deviation_state
-from ..powerocean.registers import RegisterType, encode_register
+from ..powerocean.models import (
+    BatterySwitch,
+    ControlMode,
+    ControlStatus,
+    GridMode,
+    deviation_state,
+)
+from ..powerocean.registers import REGISTERS_BY_KEY, RegisterType, encode_register
 
 if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator
@@ -75,6 +97,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 REPORT_DIRECTORY: Final = DOMAIN
+RESERVE_ADDRESS: Final = REGISTERS_BY_KEY[BATTERY_RESERVE_REGISTER_KEY].address
 WRITE_ATTEMPTS: Final = 3
 WRITE_RETRY_S: Final = 1.0
 
@@ -106,6 +129,11 @@ class Timing:
     # Longest wait for one poll before the connection counts as lost. None for a
     # few poll intervals.
     frame_timeout_s: float | None = None
+    phase_s: float = checks.PHASE_S
+    phase_settle_s: float = checks.SETTLE_S
+    import_s: float = checks.IMPORT_S
+    import_ramp_s: float = checks.IMPORT_RAMP_S
+    reserve_s: float = checks.RESERVE_S
 
 
 class AbortTest(Exception):
@@ -137,6 +165,10 @@ class ControlTest:
         self._state = ControlTestState.IDLE
         self._step = ""
         self._progress = (0, 0)
+        self._mode = ControlTestMode.METHODS
+        # What the other modes leave to undo, whatever ends the run.
+        self._switch_set = False
+        self._reserve_original: int | None = None
         self._started_at: datetime | None = None
         self._finished_at: datetime | None = None
         self._report: ControlTestReport | None = None
@@ -163,7 +195,14 @@ class ControlTest:
     def attributes(self) -> dict[str, Any]:
         done, total = self._progress
         report = self._report
+        found = {c["key"]: c["verdict"] for c in report.checks} if report else {}
         return {
+            "mode": str(self._mode),
+            "checklist": [
+                {"check": name, "result": found.get(key)}
+                for key, name in checks.checklist(self._mode)
+            ]
+            or None,
             "step": self._step or None,
             "progress": f"{done}/{total}" if total else None,
             "started_at": self._started_at,
@@ -203,16 +242,25 @@ class ControlTest:
                 translation_key="control_test_other_controller",
             )
 
-    def async_start(self, power: float = DEFAULT_TEST_POWER_W) -> None:
+    def async_start(
+        self,
+        power: float | None = None,
+        mode: ControlTestMode = ControlTestMode.METHODS,
+    ) -> None:
         """Start a run in the background."""
+        power = run_power(mode, power)
         self.check_preconditions()
         self._task = self._coordinator.hass.async_create_background_task(
-            self._async_run(power), name=f"{DOMAIN} control test"
+            self._async_run(power, mode), name=f"{DOMAIN} control test"
         )
 
-    async def async_run(self, power: float = DEFAULT_TEST_POWER_W) -> dict[str, Any]:
+    async def async_run(
+        self,
+        power: float | None = None,
+        mode: ControlTestMode = ControlTestMode.METHODS,
+    ) -> dict[str, Any]:
         """Run the test to its end and return the report, for callers that wait."""
-        self.async_start(power)
+        self.async_start(power, mode)
         assert self._task is not None
         return await asyncio.shield(self._task)
 
@@ -227,17 +275,21 @@ class ControlTest:
 
     # ── The run ──────────────────────────────────────────────────────────────
 
-    async def _async_run(self, power: float) -> dict[str, Any]:
+    async def _async_run(self, power: float, mode: ControlTestMode) -> dict[str, Any]:
         coordinator = self._coordinator
         loop = asyncio.get_running_loop()
         self._loop_start = loop.time()
         self._state = ControlTestState.RUNNING
         self._started_at, self._finished_at = dt.now(), None
         self._report_path = None
-        self._wrote = False
+        self._wrote = self._switch_set = False
+        self._reserve_original = None
+        self._mode = mode
         tests = list(CORE_TESTS)
         self._progress = (0, len(tests) + 2)
-        report = self._report = await self._new_report(power)
+        if mode is not ControlTestMode.METHODS:
+            self._progress = (0, len(checks.checklist(mode)))
+        report = self._report = await self._new_report(power, mode)
         saver = False
         originals: dict[str, int] = {}
 
@@ -245,9 +297,11 @@ class ControlTest:
         await coordinator.control.async_begin_test()
         # Polled for the run even with their entities disabled; the next poll
         # follows at once, and is the first one read below.
-        release = coordinator.async_require(REQUIRED_KEYS)
+        release = coordinator.async_require(
+            REQUIRED_KEYS | {BATTERY_RESERVE_REGISTER_KEY}
+        )
         persistent_notification.async_dismiss(coordinator.hass, self._notification_id())
-        self._fire(EVENT_CONTROL_TEST_STARTED, {"power": power})
+        self._fire(EVENT_CONTROL_TEST_STARTED, {"power": power, "mode": str(mode)})
         try:
             frame = await self._next_frame()
             report.conditions = conditions_of(frame)
@@ -260,7 +314,9 @@ class ControlTest:
             }
 
             self._set_step("taking control")
-            if await self._take_control(report):
+            if mode is not ControlTestMode.METHODS:
+                await self._run_mode(report, mode, power, saver, originals)
+            elif await self._take_control(report):
                 self._advance()
                 for test in tests:
                     self._set_step(test.name)
@@ -316,7 +372,9 @@ class ControlTest:
         coordinator.async_update_listeners()
         return report.to_dict()
 
-    async def _new_report(self, power: float) -> ControlTestReport:
+    async def _new_report(
+        self, power: float, mode: ControlTestMode
+    ) -> ControlTestReport:
         coordinator = self._coordinator
         try:
             version = str(
@@ -328,6 +386,7 @@ class ControlTest:
         return ControlTestReport(
             source="home_assistant",
             created_at=dt.now().isoformat(),
+            mode=str(mode),
             integration_version=version,
             home_assistant_version=HA_VERSION,
             model=str(coordinator.inverter_model),
@@ -338,7 +397,7 @@ class ControlTest:
                 "scan_interval_s": coordinator.scan_interval,
                 "settle_s": self._timing.settle_s,
             },
-            extra=dict(SCRIPT_ONLY),
+            extra=dict(SCRIPT_ONLY) if mode is ControlTestMode.METHODS else {},
         )
 
     async def _take_control(self, report: ControlTestReport) -> bool:
@@ -467,13 +526,25 @@ class ControlTest:
             )
 
     async def _restore(self, saver: bool, originals: dict[str, int]) -> None:
-        """Leave the inverter as found, whatever ended the run."""
-        if not self._wrote:
+        """Leave the inverter as found, whatever ended the run.
+
+        The battery power switch outlives the heartbeat, so it is lifted without one
+        too; so is the reserve, a setting.
+        """
+        if not (self._wrote or self._switch_set or self._reserve_original is not None):
             return
         try:
-            if self._heartbeat is not None and self._heartbeat.in_control:
+            if self._wrote and self._heartbeat and self._heartbeat.in_control:
                 await self._return_to_default(saver)
                 await self._restore_setpoints(originals)
+            elif self._switch_set:
+                await self._write_control_word(
+                    compose_control_word(ControlMode.DEFAULT, saver)
+                )
+            if self._reserve_original is not None:
+                await self._write(
+                    RESERVE_ADDRESS, [self._reserve_original], "reserve back"
+                )
         except Exception as err:
             _LOGGER.warning(
                 "Could not restore the inverter after the control test (%r); it "
@@ -483,6 +554,213 @@ class ControlTest:
         finally:
             await self._stop_heartbeat()
             self._wrote = False
+
+    # ── The other modes ──────────────────────────────────────────────────────
+
+    async def _run_mode(
+        self,
+        report: ControlTestReport,
+        mode: ControlTestMode,
+        power: float,
+        saver: bool,
+        originals: dict[str, int],
+    ) -> None:
+        if not await self._take_control(report):
+            raise AbortTest("the heartbeat was refused")
+        if mode is ControlTestMode.BATTERY_SWITCH:
+            await self._run_switch(report, power, saver)
+        elif mode is ControlTestMode.IMPORT_LIMIT:
+            await self._run_import(report, power, saver)
+        else:
+            await self._run_reserve(report, saver)
+        # The switch check's fail-safe has already handed control back.
+        if self._wrote:
+            self._set_step("handing back")
+            await self._hand_back(report, saver, originals)
+
+    async def _run_switch(
+        self, report: ControlTestReport, power: float, saver: bool
+    ) -> None:
+        """Try each switch in each context, the integration's way: method first."""
+        for context in checks.SWITCH_CONTEXTS:
+            frame = await self._next_frame()
+            room = checks.room_for(frame, charging=context.sign > 0)
+            names = [
+                (checks.switch_key(context, s), checks.switch_name(context, s), s)
+                for s in checks.SWITCHES
+            ]
+            if room:
+                for key, name, _ in names:
+                    self._record(
+                        report, CheckResult(key, name, CheckVerdict.SKIPPED, room)
+                    )
+                continue
+            self._set_step(f"no switch {context.name}")
+            await self._command(context.method, power * context.sign, saver)
+            reference = checks.battery_did(await self._watch(self._timing.phase_s))
+            for key, name, switch in names:
+                self._set_step(name)
+                word = compose_control_word(context.method, saver)
+                await self._write_control_word(
+                    word | int(switch) << CONTROL_COMMAND_SWITCH_SHIFT
+                )
+                powers = await self._watch(self._timing.phase_s)
+                self._record(
+                    report, checks.judge_switch(key, name, reference, switch, powers)
+                )
+                # Lifted through the default method, as the integration does.
+                await self._command(context.method, power * context.sign, saver)
+            await self._return_to_default(saver)
+            await self._sleep_polls(self._timing.return_s)
+        await self._run_failsafe(report, saver)
+
+    async def _run_failsafe(self, report: ControlTestReport, saver: bool) -> None:
+        """Hold with switch 3, let the heartbeat lapse, then lift it without one."""
+        key, name = checks.FAILSAFE_KEY, checks.FAILSAFE_NAME
+        self._set_step(name)
+        reference = checks.battery_did(await self._watch(self._timing.phase_s))
+        hold = compose_control_word(ControlMode.DEFAULT, saver)
+        await self._write_control_word(
+            hold | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
+        )
+        held = checks.battery_did(await self._watch(self._timing.phase_s))
+        if (
+            reference not in (checks.CHARGED, checks.DISCHARGED)
+            or held != checks.BLOCKED
+        ):
+            self._record(
+                report,
+                CheckResult(
+                    key,
+                    name,
+                    CheckVerdict.INCONCLUSIVE,
+                    f"without a switch {reference}, with switch 3 {held}",
+                ),
+            )
+            return
+        # The heartbeat stops with the switch set, as after a crash.
+        await self._stop_heartbeat()
+        self._wrote = False
+        await self._wait_for(
+            lambda frame: frame.get("device_modbus_control") is False,
+            self._timing.handback_s,
+        )
+        kept = checks.battery_did(await self._watch(self._timing.phase_s))
+        await self._write_control_word(compose_control_word(ControlMode.DEFAULT, saver))
+        lifted = checks.battery_did(await self._watch(self._timing.phase_s))
+        if lifted == checks.BLOCKED and self._heartbeat is not None:
+            # Still held under the app: lift it under a heartbeat instead.
+            self._switch_set = True
+            if await self._heartbeat.async_ensure_fresh():
+                await self._write_control_word(
+                    compose_control_word(ControlMode.DEFAULT, saver)
+                )
+            await self._stop_heartbeat()
+        passed = kept == checks.BLOCKED and lifted == reference
+        self._record(
+            report,
+            CheckResult(
+                key,
+                name,
+                CheckVerdict.PASSED if passed else CheckVerdict.FAILED,
+                f"app in control: {kept}; lifted without heartbeat: {lifted}",
+            ),
+        )
+
+    async def _run_import(
+        self, report: ControlTestReport, limit: float, saver: bool
+    ) -> None:
+        limits = self._coordinator.limits
+        limit = min(limit, float(limits.get(CONF_MAX_GRID_POWER) or limit))
+        charge_max = float(limits.get(CONF_MAX_BATTERY_CHARGED_POWER) or 0)
+        report.parameters["limit_w"] = limit
+        steps: list[CheckResult] = []
+        for target in checks.import_steps(limit):
+            if reason := checks.import_room(
+                target, await self._next_frame(), charge_max
+            ):
+                steps.append(
+                    CheckResult(
+                        f"grid_draw_{target}",
+                        f"Grid draw at {target} W",
+                        CheckVerdict.SKIPPED,
+                        reason,
+                    )
+                )
+                break
+            self._set_step(f"grid draw at {target} W")
+            await self._command(ControlMode.SYSTEM_FEED, target, saver)
+            samples = await self._watch(self._timing.import_s, keep=True)
+            steps.append(
+                checks.judge_import(target, samples, self._timing.import_ramp_s)
+            )
+            await self._return_to_default(saver)
+            await self._sleep_polls(self._timing.return_s)
+            # Two steps short in a row: a cap, which higher steps only repeat.
+            if [s.verdict for s in steps[-2:]] == [CheckVerdict.FAILED] * 2:
+                break
+        for step in steps:
+            report.checks.append(step.to_dict())
+        self._record(report, checks.import_ceiling(steps))
+
+    async def _run_reserve(self, report: ControlTestReport, saver: bool) -> None:
+        frame = await self._next_frame()
+        original = frame.get(BATTERY_RESERVE_REGISTER_KEY)
+        if original is None:
+            raise AbortTest("the reserve (40536) is unreadable")
+        self._reserve_original = int(original)
+        report.parameters["reserve_before"] = self._reserve_original
+        await self._return_to_default(saver)
+        for key, name in checks.RESERVE_CHECKS:
+            self._set_step(name)
+            frame = await self._next_frame()
+            target, reason = checks.reserve_target(key, frame.get("battery_soc"))
+            if reason:
+                self._record(
+                    report, CheckResult(key, name, CheckVerdict.SKIPPED, reason)
+                )
+                continue
+            before = checks.battery_did(await self._watch(self._timing.phase_s))
+            await self._ensure_fresh()
+            await self._write(RESERVE_ADDRESS, [target], f"reserve {target}%")
+            after = checks.battery_did(await self._watch(self._timing.reserve_s))
+            await self._write(RESERVE_ADDRESS, [self._reserve_original], "reserve back")
+            await self._sleep_polls(self._timing.return_s)
+            self._record(report, checks.judge_reserve(key, name, before, after))
+
+    async def _command(self, method: ControlMode, watts: float, saver: bool) -> None:
+        """Select *method* at *watts*, setpoint first, through the default method."""
+        await self._ensure_fresh()
+        await self._write_control_word(compose_control_word(ControlMode.DEFAULT, saver))
+        if method is ControlMode.DEFAULT:
+            return
+        key = (
+            "system_power_setpoint"
+            if method is ControlMode.SYSTEM_FEED
+            else "battery_power_setpoint"
+        )
+        register = self._coordinator.registers_by_key[key]
+        await self._write(
+            register.address,
+            encode_register(round(watts), RegisterType.INT32),
+            f"{key} {round(watts)} W",
+        )
+        if failure := await self._write_control_word(
+            compose_control_word(method, saver)
+        ):
+            raise AbortTest(f"control word refused ({failure})")
+
+    async def _watch(self, seconds: float, keep: bool = False) -> Any:
+        """Return the settled battery powers over *seconds*, or the samples."""
+        samples: list[dict[str, Any]] = []
+        start = self._now()
+        while self._now() - start < seconds:
+            samples.append(trace_sample(self._now() - start, await self._next_frame()))
+        return samples if keep else checks.settled(samples, self._timing.phase_settle_s)
+
+    def _record(self, report: ControlTestReport, result: CheckResult) -> None:
+        report.checks.append(result.to_dict())
+        self._advance()
 
     # ── Writes ───────────────────────────────────────────────────────────────
 
@@ -526,11 +804,17 @@ class ControlTest:
     async def _write_control_word(self, value: int) -> str:
         if value & CONTROL_COMMAND_UNSAFE_BITS:
             raise AbortTest(f"refused to write control word 0x{value:08X}")
-        return await self._write(
+        # Counted as set before the write, as a refused write may still have landed.
+        switch = bool(value >> CONTROL_COMMAND_SWITCH_SHIFT & 0b11)
+        self._switch_set = self._switch_set or switch
+        failure = await self._write(
             CONTROL_COMMAND_REGISTER,
             encode_register(value, RegisterType.UINT32),
             f"control command 0x{value:08X}",
         )
+        if not failure:
+            self._switch_set = switch
+        return failure
 
     async def _write(self, address: int, words: list[int], what: str) -> str:
         """Write, retrying a refusal for the moment; return why it failed, if it did."""
@@ -703,3 +987,23 @@ class ControlTest:
             _LOGGER.warning("Could not save the control test report: %s", err)
             return
         self._report_path = str(path)
+
+
+def run_power(mode: ControlTestMode, power: float | None) -> float:
+    """Return the power a run uses, refusing one outside the mode's range."""
+    high, default = MAX_TEST_POWER_W, DEFAULT_TEST_POWER_W
+    if mode is ControlTestMode.IMPORT_LIMIT:
+        high, default = checks.MAX_IMPORT_LIMIT_W, checks.DEFAULT_IMPORT_LIMIT_W
+    if power is None:
+        return float(default)
+    if not MIN_TEST_POWER_W <= power <= high:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="control_test_power_range",
+            translation_placeholders={
+                "mode": str(mode),
+                "low": str(MIN_TEST_POWER_W),
+                "high": str(high),
+            },
+        )
+    return float(power)
