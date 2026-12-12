@@ -4,7 +4,7 @@
 
 ### Added
 
-- A **Circuit Breaker Capacity Setting** number that writes 40540, disabled by default. The inverter keeps its own copy of the breaker for Modbus mode, which a change in the app may not reach; on an Ocean 2 Plus a stale 16 A there may be what keeps grid import near 3.3 kW (#144). See [docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-limits-diagnostic).
+- A **Circuit Breaker Capacity Setting** number that writes 40540, disabled by default. The inverter keeps its own copy of the breaker for Modbus mode, which a change in the app may not reach; on an Ocean 2 Plus a stale 16 A there held grid import near 3.3 kW under Modbus, and setting it to the real breaker lifts that cap (#144). Control on the Ocean 2 Plus is now confirmed. See [docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-limits-diagnostic).
 
 ## [2.14.0] - 2026-12-12
 

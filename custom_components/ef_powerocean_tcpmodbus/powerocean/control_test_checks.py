@@ -5,8 +5,8 @@ Each mode checks a behaviour the integration cannot yet confirm on every model:
 - battery_switch: switches 1, 2 and 3 (bits 8-9 of 40534) in Automatic and against
   charge and discharge commands, and whether switch 3 outlives the heartbeat.
   Native Battery Hold relies on switch 3.
-- import_limit: grid draw in steps, to find a cap such as the ~3.3 kW of the
-  Ocean 2 Plus under Modbus (#144).
+- import_limit: grid draw in steps, to find a cap such as the ~3.3 kW that a
+  16 A breaker capacity (40540) held an Ocean 2 Plus to under Modbus (#144).
 - battery_reserve: whether a reserve written to 40536 under Modbus charges the
   battery and stops its discharge, which a native Battery Reserve needs.
 
