@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [2.14.0] - 2026-12-12
+
 ### Added
 
 - A **Solar Surplus** sensor: Solar Power minus House Power, whether the battery stores the surplus or it is exported. Automations that switch a device on spare solar can trigger on it directly, since Grid Power stays near 0 W while the battery takes the surplus.
