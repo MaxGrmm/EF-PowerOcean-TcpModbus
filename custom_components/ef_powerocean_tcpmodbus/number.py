@@ -194,7 +194,7 @@ class EcoFlowGenericNumber(EcoFlowBaseEntity, NumberEntity):
         # Raw register access the control mode already covers.
         self._attr_entity_registry_enabled_default = not description.advanced
 
-        self._attr_mode = (
+        self._attr_mode = description.mode or (
             NumberMode.BOX
             if self.native_max_value - self.native_min_value > SLIDER_MAX_RANGE
             else NumberMode.SLIDER
