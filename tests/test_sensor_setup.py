@@ -1,4 +1,4 @@
-"""The Effective Battery Reserve shows what the control manager says holds."""
+"""Which sensors are set up, and what the Effective Battery Reserve shows."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
 from tests.harness import MockConfigEntry
 
 
-async def effective_reserve(hass, reserve_in_force):
+async def set_up(hass, reserve_in_force=(None, None)) -> list:
     control = SimpleNamespace(
         reserve_native=False, reserve_in_force=reserve_in_force, status=None
     )
@@ -35,9 +35,13 @@ async def effective_reserve(hass, reserve_in_force):
     entry.runtime_data = coordinator
     added: list = []
     await sensor.async_setup_entry(hass, entry, cast(AddEntitiesCallback, added.extend))
+    return added
+
+
+async def effective_reserve(hass, reserve_in_force):
     return next(
         entity
-        for entity in added
+        for entity in await set_up(hass, reserve_in_force)
         if entity.entity_description.key == definitions.EFFECTIVE_RESERVE_SENSOR.key
     )
 
@@ -54,3 +58,12 @@ async def test_nothing_known_is_unknown_not_zero(hass) -> None:
 
     assert entity.native_value is None
     assert entity.extra_state_attributes == {"source": None}
+
+
+async def test_a_disabled_number_keeps_its_read_only_sensor(hass) -> None:
+    keys = {entity.entity_description.key for entity in await set_up(hass)}
+
+    # The breaker number starts disabled, so the sensor is what shows the value.
+    assert "breaker_capacity" in keys
+    # The LED number is enabled and shows the value itself.
+    assert "device_led_brightness" not in keys

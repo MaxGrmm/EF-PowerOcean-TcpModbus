@@ -82,11 +82,13 @@ async def async_setup_entry(
         BATTERY_SOC_KEYS[coordinator.limits[CONF_BATTERY_COUNT] :]
     )
     # A writable number already shows its register's value, so a read-only twin would
-    # only be a second row saying the same thing.
+    # only be a second row saying the same thing. One that starts disabled shows
+    # nothing until enabled, so its sensor stays.
     controlled_keys = {
         number_def.read_key
         for number_def in WRITABLE_NUMBERS_MAP
         if coordinator.inverter_model not in number_def.unsupported_models
+        and not number_def.advanced
     }
     # A native Battery Reserve is that register, so the App Backup Reserve would
     # repeat it.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- A **Circuit Breaker Capacity Setting** number (40540), disabled by default. It can be used to fix an invalid capacity set by the installer.
+
 ## [2.14.0] - 2026-12-12
 
 ### Added

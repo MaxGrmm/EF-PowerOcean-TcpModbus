@@ -282,7 +282,9 @@ Except for `methods`, use them only if you can watch the inverter for the full r
   the solar makes.
 - `import_limit` never goes above the **Grid Power Max** option, or above what the
   battery can charge. Make sure that your main fuse is good for the power you set.
-  Two steps that stop at the same value show a cap, as on the Ocean 2 Plus (#144).
+  Two steps that stop at the same value show a cap. On an Ocean 2 Plus that was
+  a 16 A Circuit Breaker Capacity kept for Modbus mode, fixed with the
+  Circuit Breaker Capacity Setting (#144).
 - `battery_reserve` writes 40536 under Modbus and sets it back after each check.
 
 The checks that need the EcoFlow app open, or that change the export settings, are

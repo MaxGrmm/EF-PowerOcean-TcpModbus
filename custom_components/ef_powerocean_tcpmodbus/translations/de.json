@@ -734,6 +734,9 @@
       },
       "device_led_brightness_control": {
         "name": "Helligkeit LED-Geräteanzeige"
+      },
+      "breaker_capacity_control": {
+        "name": "Hauptsicherung Nennstrom (Einstellung)"
       }
     },
     "select": {
