@@ -5,6 +5,7 @@
 ### Added
 
 - A **Circuit Breaker Capacity Setting** number (40540), disabled by default. It can be used to fix an invalid capacity set by the installer.
+- A **Battery Power Switch** diagnostic sensor, with native Battery Hold: the switch the integration last sent, as Both ways, No charging, No discharging or Held. The inverter reports no switch, so it shows what was sent. Its `release_pending` attribute is true while a switch may still be set.
 
 ### Fixed
 

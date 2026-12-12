@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, sensor
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
+    BatterySwitch,
     DeviceIdentity,
     InverterModel,
     ReserveSource,
@@ -16,9 +17,15 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
 from tests.harness import MockConfigEntry
 
 
-async def set_up(hass, reserve_in_force=(None, None)) -> list:
+async def set_up(hass, reserve_in_force=(None, None), **extra) -> list:
     control = SimpleNamespace(
-        reserve_native=False, reserve_in_force=reserve_in_force, status=None
+        **{
+            "reserve_native": False,
+            "reserve_in_force": reserve_in_force,
+            "status": None,
+            "uses_battery_switch": False,
+            **extra,
+        }
     )
     coordinator = SimpleNamespace(
         control=control,
@@ -67,3 +74,29 @@ async def test_a_disabled_number_keeps_its_read_only_sensor(hass) -> None:
     assert "breaker_capacity" in keys
     # The LED number is enabled and shows the value itself.
     assert "device_led_brightness" not in keys
+
+
+def by_key(entities: list, key: str):
+    return next((e for e in entities if e.entity_description.key == key), None)
+
+
+async def test_the_battery_switch_sensor_shows_the_switch_as_text(hass) -> None:
+    entity = by_key(
+        await set_up(
+            hass,
+            uses_battery_switch=True,
+            battery_switch=BatterySwitch.HOLD,
+            switch_release_pending=False,
+        ),
+        definitions.BATTERY_SWITCH_SENSOR.key,
+    )
+
+    assert entity.native_value == "hold"
+    assert entity.native_value in entity.entity_description.options
+    assert entity.extra_state_attributes == {"release_pending": False}
+
+
+async def test_the_battery_switch_sensor_is_left_out_with_emulated_hold(hass) -> None:
+    entities = await set_up(hass)
+
+    assert by_key(entities, definitions.BATTERY_SWITCH_SENSOR.key) is None

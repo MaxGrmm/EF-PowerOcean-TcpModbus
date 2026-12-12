@@ -514,6 +514,16 @@ class ControlManager:
         return self._commanded_switch
 
     @property
+    def uses_battery_switch(self) -> bool:
+        """Return whether Battery Hold uses the battery power switch (native)."""
+        return self._battery_switch
+
+    @property
+    def switch_release_pending(self) -> bool:
+        """Return whether a switch may still be set and waits to be lifted."""
+        return self._release_pending
+
+    @property
     def power(self) -> float:
         """Return the power magnitude currently being commanded."""
         return self._commanded_power
