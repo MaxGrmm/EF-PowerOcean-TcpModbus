@@ -723,6 +723,9 @@
       },
       "device_led_brightness_control": {
         "name": "LED Brightness"
+      },
+      "breaker_capacity_control": {
+        "name": "Circuit Breaker Capacity Setting"
       }
     },
     "select": {

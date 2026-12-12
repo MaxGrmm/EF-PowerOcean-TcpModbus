@@ -156,6 +156,12 @@ The inverter keeps its own copy of settings such as the export cap for Modbus
 mode. It takes the app's values the first time Modbus mode is turned on, and
 after that the two copies are no longer kept in step.
 
+The **Circuit Breaker Capacity Setting** number writes 40540, for when the
+Modbus copy differs from the breaker set in the app (#144). It starts disabled.
+Set it no higher than your main breaker: the inverter uses it to keep the grid
+current below what the breaker can take. Not every model accepts the write; if
+the sensor does not follow, the inverter refused or ignored it.
+
 ## Modbus (Diagnostic)
 
 | Sensor                  | Unit | Description                                                                  |

@@ -16,7 +16,11 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntityDescription,
 )
-from homeassistant.components.number import NumberEntityDescription
+from homeassistant.components.number import (
+    NumberDeviceClass,
+    NumberEntityDescription,
+    NumberMode,
+)
 from homeassistant.components.select import SelectEntityDescription
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -790,5 +794,21 @@ WRITABLE_NUMBERS_MAP: list[EcoflowNumberEntityDescription] = [
         native_max_value=100.0,
         native_step=10.0,
         native_unit_of_measurement=UNIT_OF_RATIO,
+    ),
+    # The V1.0 protocol has it read-only, EcoFlow's register schema read-write. The
+    # inverter keeps its own copy for Modbus mode, so a breaker changed in the app
+    # may never reach it (issue #144). Off by default: set too high, the inverter
+    # no longer protects the breaker.
+    EcoflowNumberEntityDescription(
+        key="breaker_capacity_control",
+        read_key="breaker_capacity",
+        register=REGISTERS_BY_KEY["breaker_capacity"].address,
+        native_min_value=5.0,
+        native_max_value=400.0,
+        native_step=1.0,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        device_class=NumberDeviceClass.CURRENT,
+        mode=NumberMode.BOX,
+        advanced=True,
     ),
 ]

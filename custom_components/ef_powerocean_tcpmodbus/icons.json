@@ -9,6 +9,9 @@
       "battery_reserve_soc": {
         "default": "mdi:battery-lock"
       },
+      "breaker_capacity_control": {
+        "default": "mdi:fuse"
+      },
       "charge_battery_power": {
         "default": "mdi:speedometer"
       },
