@@ -270,16 +270,19 @@ the sun gave nothing to see. These are not failures.
 Each mode checks a behaviour that the integration cannot yet confirm on every model.
 Except for `methods`, use them only if you can watch the inverter for the full run.
 
-| Mode                | Time    | Power                         | Checks                                                                                                                                                                    |
-| ------------------- | ------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `methods` (default) | ~10 min | 600-3000 W, default 1500 W    | Each control method in each direction, the heartbeat and the hand back.                                                                                                   |
-| `battery_switch`    | ~15 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Then whether switch 3 stays after the heartbeat stops, and lifts without one. |
-| `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                        |
-| `battery_reserve`   | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                    |
+| Mode                | Time    | Power                         | Checks                                                                                                                                                                                                                                                                       |
+| ------------------- | ------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `methods` (default) | ~10 min | 600-3000 W, default 1500 W    | Each control method in each direction, the heartbeat and the hand back.                                                                                                                                                                                                      |
+| `battery_switch`    | ~18 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Switch 3 right after leaving a charge command, as on a change from Charge battery to Hold battery. Then whether switch 3 stays after the heartbeat stops, and lifts without one. |
+| `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                                                                                                                           |
+| `battery_reserve`   | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                                                                                                                       |
 
 - `battery_switch` expects what EcoFlow describes: 1 stops charging, 2 stops
   discharging, 3 stops both. The checks in Automatic need the house to use more than
-  the solar makes.
+  the solar makes. Each switch goes out once the method has settled, because the
+  inverter can ignore a switch that comes right after a method change. A switch with
+  nothing to stop, such as switch 2 while the battery charges, shows as
+  **inconclusive**.
 - `import_limit` never goes above the **Grid Power Max** option, or above what the
   battery can charge. Make sure that your main fuse is good for the power you set.
   Two steps that stop at the same value show a cap, as on the Ocean 2 Plus (#144).

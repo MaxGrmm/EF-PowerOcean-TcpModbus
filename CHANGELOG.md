@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- The control test's `battery_switch` mode waits for the method to settle before each switch. A switch sent right after a method change was ignored on the PowerOcean Plus, so some checks failed for the wrong reason. A new check sends switch 3 right after a charge command, as the integration does on a change to Hold battery. A switch with nothing to stop now shows as inconclusive, and the lift without a heartbeat is watched for 90 s.
+
 ## [2.14.0] - 2026-12-12
 
 ### Added
