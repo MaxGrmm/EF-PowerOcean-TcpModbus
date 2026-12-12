@@ -89,12 +89,79 @@ def test_hold_releases_the_setpoint_a_mode_before_it_left(
     asyncio.run(switched.async_select_feature(Feature.HOLD_BATTERY))
 
     # The method goes first, so method 3 never runs on a released setpoint, which
-    # it would take as no limit at all.
-    assert commands(write) == [
-        (WORD, words(0x0000)),
-        (SETPOINT, [0, 0]),
-        (WORD, words(0x0300)),
-    ]
+    # it would take as no limit at all. The switch waits for a later poll.
+    assert commands(write) == [(WORD, words(0x0000)), (SETPOINT, [0, 0])]
+
+
+def _charge_then_hold(switched, monkeypatch: pytest.MonkeyPatch):
+    write = allow_writes(switched, monkeypatch)
+    switched._inputs = control_module.ControlInputs.from_mapping({"battery_soc": 50.0})
+    asyncio.run(switched.async_select_feature(Feature.CHARGE_BATTERY))
+    asyncio.run(switched.async_select_feature(Feature.HOLD_BATTERY))
+    write.reset_mock()
+    return write
+
+
+def test_a_switch_after_a_method_change_goes_out_once_the_method_settled(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A PowerOcean Plus ignored a switch sent right after Charge battery ended."""
+    write = _charge_then_hold(switched, monkeypatch)
+
+    _poll_at(switched, monkeypatch, 10, 0.0)
+    assert control_words(write) == []
+    assert switched.battery_switch is Switch.ALLOW
+
+    _poll_at(switched, monkeypatch, 15, 0.0)
+    assert control_words(write) == [0x0300]
+    assert switched.battery_switch is Switch.HOLD
+
+    _poll_at(switched, monkeypatch, 20, 0.0)
+    assert control_words(write) == [0x0300]
+
+
+def test_leaving_hold_before_the_switch_went_out_never_sends_it(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = _charge_then_hold(switched, monkeypatch)
+    _poll_at(switched, monkeypatch, 5, 0.0)
+
+    asyncio.run(switched.async_select_feature(Feature.AUTOMATIC))
+    for seconds in (20, 25, 30):
+        _poll_at(switched, monkeypatch, seconds, 0.0)
+
+    assert all(word & 0x0300 == 0 for word in control_words(write))
+
+
+def test_a_new_method_change_starts_the_wait_over(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = _charge_then_hold(switched, monkeypatch)
+    advance(switched, monkeypatch, 10)
+    asyncio.run(switched.async_select_feature(Feature.CHARGE_BATTERY))
+    asyncio.run(switched.async_select_feature(Feature.HOLD_BATTERY))
+    write.reset_mock()
+
+    _poll_at(switched, monkeypatch, 20, 0.0)
+    assert 0x0300 not in control_words(write)
+
+    _poll_at(switched, monkeypatch, 25, 0.0)
+    assert control_words(write) == [0x0300]
+
+
+def test_waiting_for_the_switch_is_not_judged_as_ignored_or_limited(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The battery runs self-consumption until the switch goes out."""
+    # A wait well past the grace after the method word, so only the wait protects.
+    monkeypatch.setattr(control_module, "SWITCH_AFTER_METHOD_S", 120.0)
+    _charge_then_hold(switched, monkeypatch)
+
+    for seconds in range(20, 120, 5):
+        _poll_at(switched, monkeypatch, seconds, -1500.0)
+
+    assert switched.status is not Status.LIMITED_BY_INVERTER
+    assert switched._switch_covered_s == 0
 
 
 def test_a_full_battery_is_held_against_the_house_but_not_against_the_sun(

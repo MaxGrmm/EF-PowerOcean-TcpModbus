@@ -52,6 +52,7 @@ from .powerocean.const import (
     HOLD_SETPOINT_W,
     MIN_CONTROL_DWELL_S,
     SOLAR_EXPORT_CAP_MARGIN_W,
+    SWITCH_AFTER_METHOD_S,
     SWITCH_COVERED,
     SWITCH_HOLD,
     SWITCH_IGNORED_S,
@@ -395,6 +396,9 @@ class ControlManager:
         # While the switch holds the export off, readings are ours, not the device's.
         self._grid_feed_stopped = False
         self._last_control_write_time: datetime | None = None
+        # When the method bits last changed in a written word; a switch waits
+        # SWITCH_AFTER_METHOD_S after it, sent by a later poll.
+        self._method_changed_at: datetime | None = None
         # A restart within the inverter's control window leaves it still following the
         # method it was last told, so the first poll re-asserts rather than assuming
         # control lapsed. Nothing is written at all while the gate is off.
@@ -510,8 +514,8 @@ class ControlManager:
 
     @property
     def battery_switch(self) -> BatterySwitch:
-        """Return the battery power switch currently being commanded."""
-        return self._commanded_switch
+        """Return the battery power switch last written, which a wait can delay."""
+        return _switch_of(self._written_word)
 
     @property
     def uses_battery_switch(self) -> bool:
@@ -1733,10 +1737,10 @@ class ControlManager:
         battery takes the step up, which is the system working rather than failing.
         """
         definition = self._definition(self._commanded_feature)
-        # A switch hold is judged too: its target is 0 W on the battery.
-        if (
-            not definition.commands_power
-            and self._commanded_switch is BatterySwitch.ALLOW
+        # A switch hold is judged too: its target is 0 W on the battery, once the
+        # switch has gone out.
+        if not definition.commands_power and (
+            self._commanded_switch is BatterySwitch.ALLOW or self._switch_unsent()
         ):
             self._reset_deviation()
             return
@@ -1784,6 +1788,7 @@ class ControlManager:
         report = self._report
         if (
             self._commanded_switch is not BatterySwitch.HOLD
+            or self._switch_unsent()
             or self._control_stale
             or self._turning_around()
             or self._control_written_within(FOLLOW_GRACE_S)
@@ -1888,6 +1893,8 @@ class ControlManager:
         try:
             if changed or self._control_stale:
                 await self._async_send_control(feature, power, switch)
+            elif self._switch_unsent():
+                await self._async_send_waiting_switch()
             # Committed only once the inverter has been told: recording a command the
             # write never delivered would look settled and never be retried.
             retargeted = (
@@ -1994,10 +2001,38 @@ class ControlManager:
         else:
             await self._async_write_new_word(method_word)
             await self._async_clear_setpoint(self._commanded_feature)
-        if switch is not BatterySwitch.ALLOW:
+        # Right after a method change the switch would be ignored; a later poll
+        # sends it.
+        if switch is not BatterySwitch.ALLOW and self._switch_may_follow():
             await self._async_write_new_word(
                 self._compose_control_command(feature, switch)
             )
+        self._note_control_written()
+
+    def _switch_may_follow(self) -> bool:
+        """Return whether the method has run long enough to take a switch."""
+        if self._method_changed_at is None:
+            return True
+        age = (dt.now() - self._method_changed_at).total_seconds()
+        return age >= SWITCH_AFTER_METHOD_S
+
+    def _switch_unsent(self) -> bool:
+        """Return whether the commanded switch still waits to be written."""
+        return (
+            self._commanded_switch is not BatterySwitch.ALLOW
+            and _switch_of(self._written_word) is not self._commanded_switch
+        )
+
+    async def _async_send_waiting_switch(self) -> None:
+        """Send the switch a method change held back, once the method has settled."""
+        if not self._switch_may_follow():
+            return
+        await self._async_require_control_authority()
+        await self._async_write_new_word(
+            self._compose_control_command(
+                self._commanded_feature, self._commanded_switch
+            )
+        )
         self._note_control_written()
 
     async def _async_write_new_word(self, value: int) -> None:
@@ -2131,6 +2166,10 @@ class ControlManager:
             encode_register(value, RegisterType.UINT32),
             what=f"control command 0x{value:08X}",
         )
+        if self._written_word is not None and _method_of(value) != _method_of(
+            self._written_word
+        ):
+            self._method_changed_at = dt.now()
         self._written_word = value
         # Whatever switch the inverter had, it now has the one written.
         self._release_pending = False
@@ -2139,3 +2178,15 @@ class ControlManager:
         """Record a command as delivered, so polling neither repeats nor drops it."""
         self._last_control_write_time = dt.now()
         self._control_stale = False
+
+
+def _method_of(word: int) -> int:
+    return (word >> CONTROL_COMMAND_METHOD_SHIFT) & CONTROL_COMMAND_METHOD_MASK
+
+
+def _switch_of(word: int | None) -> BatterySwitch:
+    if word is None:
+        return BatterySwitch.ALLOW
+    return BatterySwitch(
+        (word >> CONTROL_COMMAND_SWITCH_SHIFT) & CONTROL_COMMAND_SWITCH_MASK
+    )

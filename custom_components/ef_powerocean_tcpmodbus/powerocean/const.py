@@ -265,6 +265,9 @@ CONTROL_STATUS_DAMPING_POLLS: Final = 3
 # sent again when it does not, before the status says it is not accepted.
 FOLLOW_GRACE_S: Final = 15.0
 FOLLOW_RESENDS: Final = 2
+# A battery power switch goes out this long after a change of control method: a
+# PowerOcean Plus ignored one sent right after the change and took one 15 s after.
+SWITCH_AFTER_METHOD_S: Final = 15.0
 # A battery power switch is ignored when the battery covers at least SWITCH_COVERED
 # of the net demand under its hold, as self-consumption would, for SWITCH_IGNORED_S
 # more than the time it covers less. Time below counts SWITCH_COVERED / (1 -
