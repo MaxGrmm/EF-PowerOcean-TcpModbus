@@ -169,6 +169,9 @@ class ControlTest:
         self._mode = ControlTestMode.METHODS
         # What the other modes leave to undo, whatever ends the run.
         self._switch_set = False
+        # Set once a switch was lifted without a heartbeat, which can leave the
+        # battery charging but not discharging; only the clean lift clears it.
+        self._needs_clean_lift = False
         self._reserve_original: int | None = None
         self._started_at: datetime | None = None
         self._finished_at: datetime | None = None
@@ -283,7 +286,7 @@ class ControlTest:
         self._state = ControlTestState.RUNNING
         self._started_at, self._finished_at = dt.now(), None
         self._report_path = None
-        self._wrote = self._switch_set = False
+        self._wrote = self._switch_set = self._needs_clean_lift = False
         self._reserve_original = None
         self._mode = mode
         tests = list(CORE_TESTS)
@@ -538,10 +541,17 @@ class ControlTest:
         The battery power switch outlives the heartbeat, so it is lifted without one
         too; so is the reserve, a setting.
         """
-        if not (self._wrote or self._switch_set or self._reserve_original is not None):
+        if not (
+            self._wrote
+            or self._switch_set
+            or self._needs_clean_lift
+            or self._reserve_original is not None
+        ):
             return
         try:
-            if self._wrote and self._heartbeat and self._heartbeat.in_control:
+            if self._needs_clean_lift:
+                await self._clean_lift(saver)
+            elif self._wrote and self._heartbeat and self._heartbeat.in_control:
                 await self._return_to_default(saver)
                 await self._restore_setpoints(originals)
             elif self._switch_set:
@@ -634,25 +644,49 @@ class ControlTest:
         await self._run_failsafe(report, saver)
         self._set_step("lifting the switch under a heartbeat")
         await self._clean_lift(saver)
+        self._record(report, await self._check_released())
 
     async def _clean_lift(self, saver: bool) -> None:
         """Set switch 3 and lift it under a heartbeat, then let control lapse.
 
         After a lift without a heartbeat the PowerOcean Plus charged again but did
-        not discharge, and only this cleared it.
+        not discharge, and only this cleared it, done as by hand: in control a
+        while before the hold, and the hold kept long enough to take effect.
         """
         if self._heartbeat is None or not await self._heartbeat.async_ensure_fresh():
             return
         default = compose_control_word(ControlMode.DEFAULT, saver)
+        hold = default | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
         await self._write_control_word(default)
-        await self._write_control_word(
-            default | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
-        )
         await self._sleep_polls(self._timing.phase_settle_s)
+        await self._heartbeat.async_ensure_fresh()
+        await self._write_control_word(hold)
+        await self._sleep_polls(self._timing.phase_s)
         await self._heartbeat.async_ensure_fresh()
         await self._write_control_word(default)
         await self._stop_heartbeat()
-        self._wrote = False
+        self._wrote = self._needs_clean_lift = False
+
+    async def _check_released(self) -> CheckResult:
+        """Check the battery covers the house again once the app has it back."""
+        key, name = checks.RELEASED_KEY, checks.RELEASED_NAME
+        self._set_step(name)
+        samples = await self._watch(self._timing.release_s, keep=True)
+        tail = checks.settled(samples, self._timing.release_s - self._timing.phase_s)
+        did = checks.battery_did(tail)
+        grid = checks.mean_of(samples[-len(tail) :] if tail else [], "grid_power")
+        reason = checks.room_for(samples[-1] if samples else {}, charging=False)
+        if did in (checks.CHARGED, checks.DISCHARGED):
+            verdict, detail = CheckVerdict.PASSED, f"the battery {did}"
+        elif grid is not None and grid >= checks.MOVE_W and not reason:
+            verdict = CheckVerdict.FAILED
+            detail = (
+                f"the grid covers {grid:.0f} W while the battery stays at 0 W; set "
+                "Battery Mode to Hold battery for a minute and back to Automatic"
+            )
+        else:
+            verdict, detail = CheckVerdict.INCONCLUSIVE, f"the battery {did}"
+        return CheckResult(key, name, verdict, detail, {"grid_w": grid})
 
     async def _run_method_change(
         self, report: ControlTestReport, power: float, saver: bool, automatic: str
@@ -708,6 +742,8 @@ class ControlTest:
         self._wrote = False
         await self._await_handback(report, last_beat)
         kept = checks.battery_did(await self._watch(self._timing.phase_s))
+        # From here the battery may charge but not discharge, until the clean lift.
+        self._needs_clean_lift = True
         await self._write_control_word(compose_control_word(ControlMode.DEFAULT, saver))
         samples = await self._watch(self._timing.release_s, keep=True)
         moved = next(

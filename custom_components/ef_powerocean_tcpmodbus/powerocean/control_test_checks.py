@@ -147,6 +147,8 @@ METHOD_CHANGE_KEY: Final = "switch_3_after_method_change"
 METHOD_CHANGE_NAME: Final = "Switch 3 right after leaving a charge command"
 # Lifted without a heartbeat, the PowerOcean Plus took about 45 s to move again.
 RELEASE_S: Final = 90.0
+RELEASED_KEY: Final = "battery_free_after_test"
+RELEASED_NAME: Final = "The battery covers the house again after the test"
 FAILSAFE_KEY: Final = "switch_3_after_heartbeat"
 FAILSAFE_NAME: Final = (
     "Switch 3 stays after the heartbeat stops, and lifts without it both ways"
@@ -314,6 +316,7 @@ def checklist(mode: ControlTestMode) -> list[tuple[str, str]]:
             ),
             (METHOD_CHANGE_KEY, METHOD_CHANGE_NAME),
             (FAILSAFE_KEY, FAILSAFE_NAME),
+            (RELEASED_KEY, RELEASED_NAME),
         ]
     if mode is ControlTestMode.IMPORT_LIMIT:
         return [IMPORT_CEILING]
