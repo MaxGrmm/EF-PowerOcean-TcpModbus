@@ -631,6 +631,15 @@
           }
         }
       },
+      "battery_power_switch": {
+        "name": "Battery Power Switch",
+        "state": {
+          "allow": "Both ways",
+          "no_charge": "No charging",
+          "no_discharge": "No discharging",
+          "hold": "Held"
+        }
+      },
       "control_status": {
         "name": "Control Status",
         "state": {

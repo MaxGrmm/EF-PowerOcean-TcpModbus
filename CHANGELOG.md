@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- A **Battery Power Switch** diagnostic sensor, with native Battery Hold: the switch the integration last sent, as Both ways, No charging, No discharging or Held. The inverter reports no switch, so it shows what was sent. Its `release_pending` attribute is true while a switch may still be set.
+
 ### Fixed
 
 - With native Battery Hold and Modbus Control on, the battery power switch is now released under a heartbeat. A release without one let the PowerOcean Plus charge again but not discharge. A restart no longer writes a release when Modbus Control was off, as no switch can be set then, and the integration never takes control only to release.

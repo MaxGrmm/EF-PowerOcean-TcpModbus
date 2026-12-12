@@ -28,6 +28,7 @@ from homeassistant.helpers.typing import StateType
 from .const import CONF_BATTERY_COUNT, UNIT_OF_RATIO
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
 from .definitions import (
+    BATTERY_SWITCH_SENSOR,
     CONTROL_STATUS_SENSOR,
     CONTROL_TEST_SENSOR,
     DAILY_ENERGY_SENSORS_DEVICE_RAW,
@@ -126,6 +127,8 @@ async def async_setup_entry(
             EcoFlowControlTestSensor(coordinator, entry),
         ]
     )
+    if coordinator.control.uses_battery_switch:
+        async_add_entities([EcoFlowBatterySwitchSensor(coordinator, entry)])
 
 
 class EcoFlowControlStatusSensor(EcoFlowBaseEntity, SensorEntity):
@@ -177,6 +180,29 @@ class EcoFlowEffectiveReserveSensor(EcoFlowBaseEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         source = self.coordinator.control.reserve_in_force[1]
         return {"source": None if source is None else str(source)}
+
+
+class EcoFlowBatterySwitchSensor(EcoFlowBaseEntity, SensorEntity):
+    """The battery power switch the integration last sent, with native Battery Hold.
+
+    The inverter reports no switch, so this is what was sent. A switch that may be
+    left set, after a failed lift or a restart, shows in release_pending.
+    """
+
+    def __init__(self, coordinator: EcoflowCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, BATTERY_SWITCH_SENSOR)
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.control.battery_switch.name.lower()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"release_pending": self.coordinator.control.switch_release_pending}
 
 
 class EcoFlowControlTestSensor(EcoFlowBaseEntity, SensorEntity):

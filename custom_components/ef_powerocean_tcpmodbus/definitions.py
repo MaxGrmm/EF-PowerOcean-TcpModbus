@@ -50,6 +50,7 @@ from .powerocean.const import (
 )
 from .powerocean.models import (
     UNKNOWN_STATE,
+    BatterySwitch,
     ControlMode,
     ControlStatus,
     GridFeedMode,
@@ -768,6 +769,15 @@ EFFECTIVE_RESERVE_SENSOR: Final = EcoflowSensorEntityDescription(
     native_unit_of_measurement=UNIT_OF_RATIO,
     state_class=SensorStateClass.MEASUREMENT,
     suggested_display_precision=0,
+)
+
+# Not a device register: the battery power switch the integration last commanded.
+# The inverter reports no switch, so this is what was sent, not what it follows.
+BATTERY_SWITCH_SENSOR: Final = EcoflowSensorEntityDescription(
+    key="battery_power_switch",
+    device_class=SensorDeviceClass.ENUM,
+    entity_category=EntityCategory.DIAGNOSTIC,
+    options=[switch.name.lower() for switch in BatterySwitch],
 )
 
 # The control test the run_control_test action starts; its states are those of
