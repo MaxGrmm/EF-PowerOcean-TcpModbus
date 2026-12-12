@@ -279,17 +279,20 @@ Measured on a PowerOcean Plus (firmware 3.0.21.24):
   self-consumption, discharging into the house or charging up to the app's backup
   reserve.
 - **1 and 2 did nothing** in any of those.
-- The switch is only taken in a word that keeps the method already running: in the
-  same word as a new method it is ignored.
+- The switch is only taken once the method has run a while: in the same word as a
+  new method, or in a word of its own within a second of a method change, it is
+  ignored. 15 s after the change it was taken.
 - It outlives the heartbeat: with control back with the app, the battery stayed at
-  0 W. A word without the bits lifts it, also without a heartbeat.
+  0 W. A word without the bits, sent without a heartbeat, let the battery charge again
+  but not discharge.
 - Lifted by that word alone under a battery setpoint, the battery overshot to 4.5-5 kW
   for a few seconds; through the default method first, to about 1.8 kW.
 - The 40534 read-back shows the bits; the System Status (40530) does not.
 
 With the **Battery Hold** option set to native, the default, Hold battery, and a
-guard that holds the battery, send 3 on the default method, after a word for the
-method alone, with the setpoint released; the emulated hold keeps the +1 W setpoint,
+guard that holds the battery, send 3 on the default method, in a word of its own
+with the setpoint released; after a change of method, a later poll sends it once the
+method has run 15 s; the emulated hold keeps the +1 W setpoint,
 which the inverter regulates in its own loop, so each load step reaches the battery
 first. If the battery supplies at least 80 % of the net demand under a settled hold,
 as self-consumption would, for 5 minutes more than the time it supplies less, the

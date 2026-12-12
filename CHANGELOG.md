@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- With native Battery Hold, Hold battery after Charge battery, Discharge battery or another mode with a setpoint now holds. The inverter ignored a battery power switch sent right after a method change, so the battery kept running self-consumption and, after 5 minutes, Repairs offered the emulated hold. The switch now goes out at a poll 15 s after the method change, and the hold is judged only from then.
 - With native Battery Hold and Modbus Control on, the battery power switch is now released under a heartbeat. A release without one let the PowerOcean Plus charge again but not discharge. A restart no longer writes a release when Modbus Control was off, as no switch can be set then, and the integration never takes control only to release.
 
 - The control test's `battery_switch` mode waits for the method to settle before each switch. A switch sent right after a method change was ignored on the PowerOcean Plus, so some checks failed for the wrong reason. A new check sends switch 3 right after a charge command, as the integration does on a change to Hold battery. A switch with nothing to stop now shows as inconclusive, and the lift without a heartbeat is watched for 90 s and judged on a discharging battery. Each run, also a cancelled one, ends by setting switch 3 and lifting it under a heartbeat, then checks that the battery covers the house again.
