@@ -32,9 +32,12 @@ How the battery is held is the **Battery Hold** integration option:
 
 The inverter keeps the switch after the heartbeat stops, even under the app. The
 integration releases it whenever it gives up control, retries a release that failed at
-every poll, and releases one left by a crash when it starts. If Home Assistant stays
-down while holding, the battery stays at 0 W until the integration runs again; any
-write to 40534 without bits 8-9 releases it too.
+every poll, and releases one left by a crash when it starts. It always releases under
+a heartbeat, so a release with Modbus Control off takes control for up to a minute: on
+a PowerOcean Plus, a release without a heartbeat let the battery charge again but not
+discharge. If Home Assistant stays down while holding, the battery stays at 0 W until
+the integration runs again. If the battery then charges but does not discharge, set
+Battery Mode to **Hold battery** for a minute and back to **Automatic**.
 
 ## Guards
 

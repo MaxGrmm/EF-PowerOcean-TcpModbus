@@ -7,6 +7,7 @@ The tests without the switch, in test_control.py and the behaviour tests, keep t
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
@@ -246,6 +247,67 @@ def test_a_switch_that_may_be_left_from_before_a_restart_is_lifted_once(
     poll(switched, {"battery_soc": 50.0})
 
     assert commands(write) == [(WORD, words(0x0008))]
+
+
+def test_a_switch_is_lifted_under_a_heartbeat_even_with_control_off(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lifted without one, the PowerOcean Plus let the battery charge but not
+    discharge again."""
+    write = allow_writes(switched, monkeypatch)
+    asyncio.run(switched.async_set_enabled(False))
+    switched._heartbeat._last_success = None
+    switched._release_pending = True
+
+    poll(switched, {"battery_soc": 50.0})
+
+    addresses = [call.args[0] for call in write.await_args_list]
+    assert addresses == [device_const.HEARTBEAT_REGISTER, WORD]
+    assert not switched._release_pending
+
+
+def test_a_switch_is_not_lifted_without_a_heartbeat(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = allow_writes(switched, monkeypatch)
+    asyncio.run(switched.async_set_enabled(False))
+    switched._release_pending = True
+    monkeypatch.setattr(
+        switched._heartbeat, "async_ensure_fresh", AsyncMock(return_value=False)
+    )
+
+    poll(switched, {"battery_soc": 50.0})
+
+    assert control_words(write) == []
+    assert switched._release_pending
+
+
+@pytest.mark.parametrize(
+    ("stored", "pending"),
+    (
+        ({"switch_may_be_set": False}, False),
+        ({"switch_may_be_set": True}, True),
+        ({}, True),
+    ),
+)
+def test_a_restart_lifts_only_a_switch_that_may_be_left(
+    switched, stored: dict, pending: bool
+) -> None:
+    """Lifting takes control for a moment, so it is skipped when nothing was set."""
+    switched.load_state(stored)
+
+    assert switched._release_pending is pending
+
+
+def test_the_state_says_whether_a_switch_may_be_set(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    switched._release_pending = False
+    assert switched.dump_state()["switch_may_be_set"] is False
+
+    hold(switched, monkeypatch)
+
+    assert switched.dump_state()["switch_may_be_set"] is True
 
 
 def test_a_release_that_fails_is_tried_again_at_the_next_poll(
