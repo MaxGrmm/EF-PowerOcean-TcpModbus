@@ -4,7 +4,7 @@
 
 ### Added
 
-- A **Circuit Breaker Capacity Setting** number (40540), disabled by default. Setting it to the real breaker lifts the ~3.3 kW grid import cap on the Ocean 2 Plus (#144).
+- A **Circuit Breaker Capacity Setting** number (40540), disabled by default. It can be used to fix an invalid capacity set by the installer.
 
 ## [2.14.0] - 2026-12-12
 
