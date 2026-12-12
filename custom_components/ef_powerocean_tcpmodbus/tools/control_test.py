@@ -53,6 +53,7 @@ from ..powerocean.const import (
     CONTROL_COMMAND_SWITCH_SHIFT,
     CONTROL_COMMAND_UNSAFE_BITS,
     CONTROL_STATUS_DAMPING_POLLS,
+    SWITCH_AFTER_METHOD_S,
 )
 from ..powerocean.control_test_checks import (
     CheckResult,
@@ -134,6 +135,8 @@ class Timing:
     import_s: float = checks.IMPORT_S
     import_ramp_s: float = checks.IMPORT_RAMP_S
     reserve_s: float = checks.RESERVE_S
+    release_s: float = checks.RELEASE_S
+    switch_after_method_s: float = SWITCH_AFTER_METHOD_S
 
 
 class AbortTest(Exception):
@@ -168,6 +171,9 @@ class ControlTest:
         self._mode = ControlTestMode.METHODS
         # What the other modes leave to undo, whatever ends the run.
         self._switch_set = False
+        # Set once a switch was lifted without a heartbeat, which can leave the
+        # battery charging but not discharging; only the clean lift clears it.
+        self._needs_clean_lift = False
         self._reserve_original: int | None = None
         self._started_at: datetime | None = None
         self._finished_at: datetime | None = None
@@ -282,7 +288,7 @@ class ControlTest:
         self._state = ControlTestState.RUNNING
         self._started_at, self._finished_at = dt.now(), None
         self._report_path = None
-        self._wrote = self._switch_set = False
+        self._wrote = self._switch_set = self._needs_clean_lift = False
         self._reserve_original = None
         self._mode = mode
         tests = list(CORE_TESTS)
@@ -508,13 +514,19 @@ class ControlTest:
         await self._restore_setpoints(originals)
         last_beat = self._heartbeat.last_success if self._heartbeat else None
         await self._stop_heartbeat()
+        # Handed back: nothing is left for the clean-up to undo, and a write from
+        # it would renew the window.
+        self._wrote = False
+        await self._await_handback(report, last_beat)
+
+    async def _await_handback(
+        self, report: ControlTestReport, last_beat: datetime | None
+    ) -> None:
+        """Wait for the app to take over, and note when it did."""
         took = await self._wait_for(
             lambda frame: frame.get("device_modbus_control") is False,
             self._timing.handback_s,
         )
-        # Handed back: nothing is left for the clean-up to undo, and a write from
-        # it would renew the window.
-        self._wrote = False
         since = (dt.now() - last_beat).total_seconds() if last_beat else None
         if took is not None and since is not None:
             report.handback_s = round(since, 1)
@@ -531,13 +543,23 @@ class ControlTest:
         The battery power switch outlives the heartbeat, so it is lifted without one
         too; so is the reserve, a setting.
         """
-        if not (self._wrote or self._switch_set or self._reserve_original is not None):
+        if not (
+            self._wrote
+            or self._switch_set
+            or self._needs_clean_lift
+            or self._reserve_original is not None
+        ):
             return
         try:
-            if self._wrote and self._heartbeat and self._heartbeat.in_control:
+            if self._needs_clean_lift:
+                await self._clean_lift(saver)
+            elif self._wrote and self._heartbeat and self._heartbeat.in_control:
                 await self._return_to_default(saver)
                 await self._restore_setpoints(originals)
             elif self._switch_set:
+                # Under a heartbeat if the inverter takes one, as the integration does.
+                if self._heartbeat is not None:
+                    await self._heartbeat.async_ensure_fresh()
                 await self._write_control_word(
                     compose_control_word(ControlMode.DEFAULT, saver)
                 )
@@ -581,7 +603,12 @@ class ControlTest:
     async def _run_switch(
         self, report: ControlTestReport, power: float, saver: bool
     ) -> None:
-        """Try each switch in each context, the integration's way: method first."""
+        """Try each switch in each context, the integration's way: method first.
+
+        Each switch goes out once the method has settled: the inverter ignores a
+        switch that comes right after a method change.
+        """
+        automatic = ""
         for context in checks.SWITCH_CONTEXTS:
             frame = await self._next_frame()
             room = checks.room_for(frame, charging=context.sign > 0)
@@ -598,6 +625,8 @@ class ControlTest:
             self._set_step(f"no switch {context.name}")
             await self._command(context.method, power * context.sign, saver)
             reference = checks.battery_did(await self._watch(self._timing.phase_s))
+            if context.sign == 0:
+                automatic = reference
             for key, name, switch in names:
                 self._set_step(name)
                 word = compose_control_word(context.method, saver)
@@ -610,9 +639,84 @@ class ControlTest:
                 )
                 # Lifted through the default method, as the integration does.
                 await self._command(context.method, power * context.sign, saver)
+                await self._sleep_polls(self._timing.phase_settle_s)
             await self._return_to_default(saver)
             await self._sleep_polls(self._timing.return_s)
+        await self._run_method_change(report, power, saver, automatic)
         await self._run_failsafe(report, saver)
+        self._set_step("lifting the switch under a heartbeat")
+        await self._clean_lift(saver)
+        self._record(report, await self._check_released())
+
+    async def _clean_lift(self, saver: bool) -> None:
+        """Set switch 3 and lift it under a heartbeat, then let control lapse.
+
+        After a lift without a heartbeat the PowerOcean Plus charged again but did
+        not discharge, and only this cleared it, done as by hand: in control a
+        while before the hold, and the hold kept long enough to take effect.
+        """
+        if self._heartbeat is None or not await self._heartbeat.async_ensure_fresh():
+            return
+        default = compose_control_word(ControlMode.DEFAULT, saver)
+        hold = default | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
+        await self._write_control_word(default)
+        await self._sleep_polls(self._timing.phase_settle_s)
+        await self._heartbeat.async_ensure_fresh()
+        await self._write_control_word(hold)
+        await self._sleep_polls(self._timing.phase_s)
+        await self._heartbeat.async_ensure_fresh()
+        await self._write_control_word(default)
+        await self._stop_heartbeat()
+        self._wrote = self._needs_clean_lift = False
+
+    async def _check_released(self) -> CheckResult:
+        """Check the battery covers the house again once the app has it back."""
+        key, name = checks.RELEASED_KEY, checks.RELEASED_NAME
+        self._set_step(name)
+        samples = await self._watch(self._timing.release_s, keep=True)
+        tail = checks.settled(samples, self._timing.release_s - self._timing.phase_s)
+        did = checks.battery_did(tail)
+        grid = checks.mean_of(samples[-len(tail) :] if tail else [], "grid_power")
+        reason = checks.room_for(samples[-1] if samples else {}, charging=False)
+        if did in (checks.CHARGED, checks.DISCHARGED):
+            verdict, detail = CheckVerdict.PASSED, f"the battery {did}"
+        elif grid is not None and grid >= checks.MOVE_W and not reason:
+            verdict = CheckVerdict.FAILED
+            detail = (
+                f"the grid covers {grid:.0f} W while the battery stays at 0 W; set "
+                "Battery Mode to Hold battery for a minute and back to Automatic"
+            )
+        else:
+            verdict, detail = CheckVerdict.INCONCLUSIVE, f"the battery {did}"
+        return CheckResult(key, name, verdict, detail, {"grid_w": grid})
+
+    async def _run_method_change(
+        self, report: ControlTestReport, power: float, saver: bool, automatic: str
+    ) -> None:
+        """Leave a charge command for a hold, as the integration does: the switch
+        SWITCH_AFTER_METHOD_S after the method."""
+        key, name = checks.METHOD_CHANGE_KEY, checks.METHOD_CHANGE_NAME
+        self._set_step(name)
+        if room := checks.room_for(await self._next_frame(), charging=True):
+            self._record(report, CheckResult(key, name, CheckVerdict.SKIPPED, room))
+            return
+        await self._command(ControlMode.BATTERY_LIMITS, power, saver)
+        await self._sleep_polls(self._timing.phase_settle_s)
+        await self._write_control_word(compose_control_word(ControlMode.DEFAULT, saver))
+        await self._sleep_polls(self._timing.switch_after_method_s)
+        await self._ensure_fresh()
+        await self._write_control_word(
+            compose_control_word(ControlMode.DEFAULT, saver)
+            | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
+        )
+        powers = await self._watch(self._timing.phase_s)
+        # Automatic would charge or discharge; under the hold it should not.
+        result = checks.judge_switch(
+            key, name, automatic or "not measured", BatterySwitch.HOLD, powers
+        )
+        self._record(report, result)
+        await self._return_to_default(saver)
+        await self._sleep_polls(self._timing.return_s)
 
     async def _run_failsafe(self, report: ControlTestReport, saver: bool) -> None:
         """Hold with switch 3, let the heartbeat lapse, then lift it without one."""
@@ -624,10 +728,9 @@ class ControlTest:
             hold | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
         )
         held = checks.battery_did(await self._watch(self._timing.phase_s))
-        if (
-            reference not in (checks.CHARGED, checks.DISCHARGED)
-            or held != checks.BLOCKED
-        ):
+        # Charging came back after a lift without a heartbeat while discharging did
+        # not, so only a discharging battery shows whether the lift worked.
+        if reference != checks.DISCHARGED or held != checks.BLOCKED:
             self._record(
                 report,
                 CheckResult(
@@ -639,15 +742,22 @@ class ControlTest:
             )
             return
         # The heartbeat stops with the switch set, as after a crash.
+        last_beat = self._heartbeat.last_success if self._heartbeat else None
         await self._stop_heartbeat()
         self._wrote = False
-        await self._wait_for(
-            lambda frame: frame.get("device_modbus_control") is False,
-            self._timing.handback_s,
-        )
+        await self._await_handback(report, last_beat)
         kept = checks.battery_did(await self._watch(self._timing.phase_s))
+        # From here the battery may charge but not discharge, until the clean lift.
+        self._needs_clean_lift = True
         await self._write_control_word(compose_control_word(ControlMode.DEFAULT, saver))
-        lifted = checks.battery_did(await self._watch(self._timing.phase_s))
+        samples = await self._watch(self._timing.release_s, keep=True)
+        moved = next(
+            (s["t"] for s in samples if abs(s.get("battery_power") or 0) >= 150), None
+        )
+        # Judged on the end of the window: the battery can take a while to move.
+        lifted = checks.battery_did(
+            checks.settled(samples, self._timing.release_s - self._timing.phase_s)
+        )
         if lifted == checks.BLOCKED and self._heartbeat is not None:
             # Still held under the app: lift it under a heartbeat instead.
             self._switch_set = True
@@ -663,7 +773,9 @@ class ControlTest:
                 key,
                 name,
                 CheckVerdict.PASSED if passed else CheckVerdict.FAILED,
-                f"app in control: {kept}; lifted without heartbeat: {lifted}",
+                f"app in control: {kept}; lifted without heartbeat: {lifted}"
+                + (f", moving after {moved:.0f}s" if moved is not None else ""),
+                {"lift_s": None if moved is None else round(moved, 1)},
             ),
         )
 

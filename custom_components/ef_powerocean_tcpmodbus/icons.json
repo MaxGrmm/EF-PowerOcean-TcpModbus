@@ -55,6 +55,14 @@
       "battery_reserve_effective": {
         "default": "mdi:battery-lock"
       },
+      "battery_power_switch": {
+        "default": "mdi:battery-lock-open",
+        "state": {
+          "hold": "mdi:battery-lock",
+          "no_charge": "mdi:battery-lock",
+          "no_discharge": "mdi:battery-lock"
+        }
+      },
       "control_status": {
         "default": "mdi:robot"
       },
