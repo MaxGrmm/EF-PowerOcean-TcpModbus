@@ -53,6 +53,7 @@ from ..powerocean.const import (
     CONTROL_COMMAND_SWITCH_SHIFT,
     CONTROL_COMMAND_UNSAFE_BITS,
     CONTROL_STATUS_DAMPING_POLLS,
+    SWITCH_AFTER_METHOD_S,
 )
 from ..powerocean.control_test_checks import (
     CheckResult,
@@ -135,6 +136,7 @@ class Timing:
     import_ramp_s: float = checks.IMPORT_RAMP_S
     reserve_s: float = checks.RESERVE_S
     release_s: float = checks.RELEASE_S
+    switch_after_method_s: float = SWITCH_AFTER_METHOD_S
 
 
 class AbortTest(Exception):
@@ -691,7 +693,8 @@ class ControlTest:
     async def _run_method_change(
         self, report: ControlTestReport, power: float, saver: bool, automatic: str
     ) -> None:
-        """Leave a charge command for a hold, as the integration does."""
+        """Leave a charge command for a hold, as the integration does: the switch
+        SWITCH_AFTER_METHOD_S after the method."""
         key, name = checks.METHOD_CHANGE_KEY, checks.METHOD_CHANGE_NAME
         self._set_step(name)
         if room := checks.room_for(await self._next_frame(), charging=True):
@@ -700,6 +703,8 @@ class ControlTest:
         await self._command(ControlMode.BATTERY_LIMITS, power, saver)
         await self._sleep_polls(self._timing.phase_settle_s)
         await self._write_control_word(compose_control_word(ControlMode.DEFAULT, saver))
+        await self._sleep_polls(self._timing.switch_after_method_s)
+        await self._ensure_fresh()
         await self._write_control_word(
             compose_control_word(ControlMode.DEFAULT, saver)
             | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
