@@ -365,6 +365,7 @@ class ControlManager:
         self._commanded_switch = BatterySwitch.ALLOW
         # A switch to lift at the next poll: one that failed to lift, or one that may
         # be left from before a restart, which the inverter keeps even under the app.
+        # A restore that knows no switch was set clears it.
         self._release_pending = self._battery_switch
         # The last control word written, so an unchanged one is not sent again.
         self._written_word: int | None = None
@@ -708,6 +709,8 @@ class ControlManager:
             "grid_feed_restore": self._grid_feed_restore,
             "grid_feed_stopped": self._grid_feed_stopped,
             "latches": {name: getattr(self, f"_{name}") for name in _LATCHES},
+            "switch_may_be_set": self._commanded_switch is not BatterySwitch.ALLOW
+            or self._release_pending,
             "reading_checks": self._checks.dump_state(),
             "saved_at": dt.now().isoformat(),
         }
@@ -731,6 +734,10 @@ class ControlManager:
         # off would be a lie until the user toggled it twice.
         if (saver := stored.get("battery_saver")) is not None:
             self._battery_saver = bool(saver)
+        # Lifting takes control for a moment, so it is left out when the integration
+        # stopped with no switch set; a store from before this was known lifts.
+        if self._battery_switch:
+            self._release_pending = bool(stored.get("switch_may_be_set", True))
         self._grid_feed_restore = stored.get("grid_feed_restore") or None
         self._grid_feed_stopped = bool(stored.get("grid_feed_stopped"))
         # Inside a guard's band the next frame cannot tell whether it was on, so it
@@ -1995,19 +2002,24 @@ class ControlManager:
         """Let the battery move both ways again, on the default method.
 
         The inverter keeps a switch after the heartbeat lapses, even under the app,
-        so it is never left to the lapse. Lifting needs no heartbeat, so a write
-        that fails is tried again at every poll until one succeeds.
+        so it is never left to the lapse. It is lifted under a heartbeat, taking
+        control for a moment if need be: on a PowerOcean Plus a lift written without
+        one let the battery charge again but not discharge. A lift that fails is
+        tried again at every poll until one succeeds.
         """
         if self._commanded_switch is BatterySwitch.ALLOW and not self._release_pending:
             return
         word = self._default_word()
         failure: object = "not connected"
         if self._modbus_client.connected:
+            failure = "the heartbeat was refused"
             try:
-                await self._async_write_control_word(word)
+                if await self._heartbeat.async_ensure_fresh():
+                    await self._async_write_control_word(word)
+                    failure = None
             except HomeAssistantError as err:
                 failure = err
-            else:
+            if failure is None:
                 self._commanded_switch = BatterySwitch.ALLOW
                 # The inverter is on the default method now, whatever was commanded.
                 if self._enabled:

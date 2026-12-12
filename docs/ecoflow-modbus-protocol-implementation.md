@@ -300,7 +300,10 @@ count. A PowerOcean Single Phase lets a load step through for a minute or two an
 70-90 W for longer (#275), but the grid supplies the rest, so it stays on Native. The
 switch is lifted on the default method before control is given up or a command
 follows, a release that fails is retried at every poll, and with native hold the
-first poll after a start lifts any switch left set, keeping battery saver. Bit 2 and
+first poll after a start lifts a switch that may be left set, keeping battery saver.
+Every release goes out under a heartbeat: on a PowerOcean Plus a release without one
+let the battery charge again but not discharge, and a default word under a heartbeat
+did not clear that; only switch 3 lifted again under a heartbeat did. Bit 2 and
 bits 10-31 are undescribed and refused like bits 0-1.
 `scripts/control_feature_scan.py` checks a model with its **battery hold switch**
 test, and with `--switch-probe` measures each switch value in detail.
