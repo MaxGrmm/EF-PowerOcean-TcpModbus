@@ -52,7 +52,9 @@ FAST = Timing(
     import_s=0.1,
     import_ramp_s=0.03,
     reserve_s=0.1,
+    release_s=0.16,
 )
+LET_THROUGH = {"switch_1_automatic", "switch_2_charge", "switch_1_discharge"}
 
 
 @dataclass
@@ -66,6 +68,10 @@ class SwitchInverter(FakeInverter):
     reserve: int = 20
     acts_on_reserve: bool = True
     import_cap: float | None = None
+    # Ignores a switch in the first poll after a method change, as the PowerOcean
+    # Plus seemed to on 3.0.21.24.
+    slow_after_method_change: bool = False
+    polls_since_method_change: int = 99
 
     async def async_write(self, address: int, words: list[int], *, what: str) -> None:
         if address == RESERVE_ADDRESS:
@@ -77,10 +83,15 @@ class SwitchInverter(FakeInverter):
                 if self.takes_unbeaten_words:  # As on a PowerOcean Plus.
                     self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
                 return
-            self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
+            word = int32(words)
+            if (word >> 4 & 0xF) != self.method.command_value:
+                self.polls_since_method_change = 0
+            if not self.slow_after_method_change or self.polls_since_method_change:
+                self.switch = BatterySwitch(word >> 8 & 0b11)
         await super().async_write(address, words, what=what)
 
     def frame(self) -> dict[str, Any]:
+        self.polls_since_method_change += 1
         if not self.beating and self.handback_polls:
             self.handback_polls -= 1
         if not self.in_control and not self.keeps_switch:
@@ -155,8 +166,10 @@ async def test_a_switch_that_works_as_described_passes(
     report, verdicts, test = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
 
     assert report["outcome"] == "done"
+    assert {verdicts.pop(key) for key in LET_THROUGH} == {"inconclusive"}
     assert set(verdicts.values()) == {"passed"}, report["checks"]
-    assert len(verdicts) == 10
+    assert len(verdicts) == 8
+    assert report["handback_s"] is not None
     assert all(item["result"] for item in test.attributes["checklist"])
     assert inverter.switch is BatterySwitch.ALLOW
     assert not inverter.beating
@@ -174,8 +187,23 @@ async def test_switches_1_and_2_doing_nothing_fail_only_where_they_should_stop(
     assert verdicts["switch_1_charge"] == "failed"
     assert verdicts["switch_2_discharge"] == "failed"
     assert verdicts["switch_2_automatic"] == "failed"
-    assert verdicts["switch_1_discharge"] == "passed"
+    assert verdicts["switch_1_discharge"] == "inconclusive"
     assert verdicts["switch_3_charge"] == "passed"
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_switch_right_after_a_method_change_shows_as_ignored(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.slow_after_method_change = True
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    # Each switch waits for its method to settle, so only the hold that follows a
+    # method change at once, as the integration sends it, is ignored.
+    assert verdicts["switch_3_charge"] == "passed"
+    assert verdicts["switch_3_discharge"] == "passed"
+    assert verdicts[checks.METHOD_CHANGE_KEY] == "failed"
 
 
 @pytest.mark.usefixtures("hass")
