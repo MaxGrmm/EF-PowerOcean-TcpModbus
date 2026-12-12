@@ -55,6 +55,7 @@ FAST = Timing(
     import_ramp_s=0.03,
     reserve_s=0.1,
     release_s=0.16,
+    switch_after_method_s=0.03,
 )
 LET_THROUGH = {"switch_1_automatic", "switch_2_charge", "switch_1_discharge"}
 
@@ -223,18 +224,17 @@ async def test_switches_1_and_2_doing_nothing_fail_only_where_they_should_stop(
 
 
 @pytest.mark.usefixtures("hass")
-async def test_a_switch_right_after_a_method_change_shows_as_ignored(
+async def test_a_switch_waits_for_the_method_as_the_integration_does(
     coordinator: FakeCoordinator, inverter: SwitchInverter
 ) -> None:
     inverter.slow_after_method_change = True
 
     _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
 
-    # Each switch waits for its method to settle, so only the hold that follows a
-    # method change at once, as the integration sends it, is ignored.
+    # Each switch waits for its method to settle, as the integration's does.
     assert verdicts["switch_3_charge"] == "passed"
     assert verdicts["switch_3_discharge"] == "passed"
-    assert verdicts[checks.METHOD_CHANGE_KEY] == "failed"
+    assert verdicts[checks.METHOD_CHANGE_KEY] == "passed"
 
 
 @pytest.mark.usefixtures("hass")

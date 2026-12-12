@@ -141,10 +141,11 @@ SWITCHES: Final = (
     BatterySwitch.NO_DISCHARGE,
     BatterySwitch.HOLD,
 )
-# Sent the integration's way, the default word and the switch at once, right after
-# leaving a charge command, as on a change from Charge battery to Hold battery.
+# Sent the integration's way after leaving a charge command, as on a change from
+# Charge battery to Hold battery: the default word, then the switch once
+# SWITCH_AFTER_METHOD_S has passed.
 METHOD_CHANGE_KEY: Final = "switch_3_after_method_change"
-METHOD_CHANGE_NAME: Final = "Switch 3 right after leaving a charge command"
+METHOD_CHANGE_NAME: Final = "Switch 3 after leaving a charge command"
 # Lifted without a heartbeat, the PowerOcean Plus took about 45 s to move again.
 RELEASE_S: Final = 90.0
 RELEASED_KEY: Final = "battery_free_after_test"
