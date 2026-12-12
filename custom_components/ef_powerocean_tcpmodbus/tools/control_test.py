@@ -545,6 +545,9 @@ class ControlTest:
                 await self._return_to_default(saver)
                 await self._restore_setpoints(originals)
             elif self._switch_set:
+                # Under a heartbeat if the inverter takes one, as the integration does.
+                if self._heartbeat is not None:
+                    await self._heartbeat.async_ensure_fresh()
                 await self._write_control_word(
                     compose_control_word(ControlMode.DEFAULT, saver)
                 )
@@ -629,6 +632,27 @@ class ControlTest:
             await self._sleep_polls(self._timing.return_s)
         await self._run_method_change(report, power, saver, automatic)
         await self._run_failsafe(report, saver)
+        self._set_step("lifting the switch under a heartbeat")
+        await self._clean_lift(saver)
+
+    async def _clean_lift(self, saver: bool) -> None:
+        """Set switch 3 and lift it under a heartbeat, then let control lapse.
+
+        After a lift without a heartbeat the PowerOcean Plus charged again but did
+        not discharge, and only this cleared it.
+        """
+        if self._heartbeat is None or not await self._heartbeat.async_ensure_fresh():
+            return
+        default = compose_control_word(ControlMode.DEFAULT, saver)
+        await self._write_control_word(default)
+        await self._write_control_word(
+            default | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
+        )
+        await self._sleep_polls(self._timing.phase_settle_s)
+        await self._heartbeat.async_ensure_fresh()
+        await self._write_control_word(default)
+        await self._stop_heartbeat()
+        self._wrote = False
 
     async def _run_method_change(
         self, report: ControlTestReport, power: float, saver: bool, automatic: str
@@ -665,10 +689,9 @@ class ControlTest:
             hold | int(BatterySwitch.HOLD) << CONTROL_COMMAND_SWITCH_SHIFT
         )
         held = checks.battery_did(await self._watch(self._timing.phase_s))
-        if (
-            reference not in (checks.CHARGED, checks.DISCHARGED)
-            or held != checks.BLOCKED
-        ):
+        # Charging came back after a lift without a heartbeat while discharging did
+        # not, so only a discharging battery shows whether the lift worked.
+        if reference != checks.DISCHARGED or held != checks.BLOCKED:
             self._record(
                 report,
                 CheckResult(

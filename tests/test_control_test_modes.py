@@ -71,6 +71,9 @@ class SwitchInverter(FakeInverter):
     # Ignores a switch in the first poll after a method change, as the PowerOcean
     # Plus seemed to on 3.0.21.24.
     slow_after_method_change: bool = False
+    # Lifted without a heartbeat, switch 3 leaves discharging blocked, and only
+    # switch 3 lifted again under one clears it, as on the PowerOcean Plus.
+    half_lifts_without_heartbeat: bool = False
     polls_since_method_change: int = 99
 
     async def async_write(self, address: int, words: list[int], *, what: str) -> None:
@@ -79,9 +82,19 @@ class SwitchInverter(FakeInverter):
             self.reserve = words[0]
             return
         if address == device_const.CONTROL_COMMAND_REGISTER:
+            new = BatterySwitch(int32(words) >> 8 & 0b11)
             if not self.in_control:
-                if self.takes_unbeaten_words:  # As on a PowerOcean Plus.
-                    self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
+                if self.half_lifts_without_heartbeat and new is BatterySwitch.ALLOW:
+                    if self.switch is BatterySwitch.HOLD:
+                        self.switch = BatterySwitch.NO_DISCHARGE
+                elif self.takes_unbeaten_words:  # As on a PowerOcean Plus.
+                    self.switch = new
+                return
+            if (
+                self.half_lifts_without_heartbeat
+                and self.switch is BatterySwitch.NO_DISCHARGE
+                and new is BatterySwitch.ALLOW
+            ):
                 return
             word = int32(words)
             if (word >> 4 & 0xF) != self.method.command_value:
@@ -224,6 +237,19 @@ async def test_a_switch_kept_under_the_app_is_lifted_under_a_heartbeat(
     coordinator: FakeCoordinator, inverter: SwitchInverter
 ) -> None:
     inverter.takes_unbeaten_words = False
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts[checks.FAILSAFE_KEY] == "failed"
+    assert inverter.switch is BatterySwitch.ALLOW
+    assert not inverter.beating
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_lift_that_leaves_discharging_blocked_fails_and_is_cleared(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.half_lifts_without_heartbeat = True
 
     _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
 

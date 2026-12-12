@@ -148,7 +148,9 @@ METHOD_CHANGE_NAME: Final = "Switch 3 right after leaving a charge command"
 # Lifted without a heartbeat, the PowerOcean Plus took about 45 s to move again.
 RELEASE_S: Final = 90.0
 FAILSAFE_KEY: Final = "switch_3_after_heartbeat"
-FAILSAFE_NAME: Final = "Switch 3 stays after the heartbeat stops, and lifts without it"
+FAILSAFE_NAME: Final = (
+    "Switch 3 stays after the heartbeat stops, and lifts without it both ways"
+)
 
 
 def switch_key(context: SwitchContext, switch: BatterySwitch) -> str:
