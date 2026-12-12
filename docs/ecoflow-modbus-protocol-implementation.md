@@ -301,7 +301,8 @@ count. A PowerOcean Single Phase lets a load step through for a minute or two an
 switch is lifted on the default method before control is given up or a command
 follows, a release that fails is retried at every poll, and with native hold the
 first poll after a start lifts a switch that may be left set, keeping battery saver.
-Every release goes out under a heartbeat: on a PowerOcean Plus a release without one
+With Modbus Control on, a release goes out under a heartbeat; control is never taken
+only to release. On a PowerOcean Plus a release without one
 let the battery charge again but not discharge, and a default word under a heartbeat
 did not clear that; only switch 3 lifted again under a heartbeat did. Bit 2 and
 bits 10-31 are undescribed and refused like bits 0-1.
