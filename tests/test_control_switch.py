@@ -7,17 +7,22 @@ The tests without the switch, in test_control.py and the behaviour tests, keep t
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from typing import cast
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
+from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus import control as control_module
+from custom_components.ef_powerocean_tcpmodbus.modbus import ModbusClient
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
 from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
+from custom_components.ef_powerocean_tcpmodbus.powerocean.models import HoldSupport
 from tests.simulation import SwitchSimulation, select
 from tests.test_control import (
     Feature,
@@ -465,3 +470,52 @@ def test_a_battery_moving_under_the_setpoint_hold_is_not_the_switch(
         _poll_at(control, monkeypatch, seconds, -1500.0)
 
     assert not control.battery_switch_ignored
+
+
+def _never_controlled(stored: dict | None):
+    """A native-hold manager for a user who never turned Modbus Control on."""
+    blocks = register_map.register_blocks_for(const.DEFAULT_INVERTER_MODEL)
+    manager = control_module.ControlManager(
+        cast(
+            ModbusClient,
+            SimpleNamespace(
+                connected=True, writes_allowed=True, async_write=AsyncMock()
+            ),
+        ),
+        registers_by_key={
+            register.key: register for block in blocks for register in block.registers
+        },
+        limits={device_const.CONF_MAX_BATTERY_CHARGED_POWER: 5_000},
+        inverter_model=const.DEFAULT_INVERTER_MODEL,
+        enabled=False,
+        scan_interval_s=const.DEFAULT_SCAN_INTERVAL_S,
+        on_update=Mock(),
+        on_refresh=AsyncMock(),
+        write_setting=AsyncMock(),
+        on_command_expired=Mock(),
+        battery_hold=HoldSupport.NATIVE,
+    )
+    if stored is not None:
+        manager.load_state(stored)
+    manager.start()
+    return manager
+
+
+@pytest.mark.parametrize(
+    "stored",
+    (
+        None,  # A new install.
+        {"modbus_control": False},  # Saved by 2.14.0 or earlier.
+        {"modbus_control": False, "switch_may_be_set": False},
+    ),
+)
+def test_a_user_who_never_turned_modbus_control_on_sees_no_writes(
+    stored: dict | None,
+) -> None:
+    """No control word and no heartbeat, so the inverter never leaves the app."""
+    manager = _never_controlled(stored)
+
+    for _ in range(3):
+        poll(manager, {"battery_soc": 50.0})
+
+    manager._modbus_client.async_write.assert_not_awaited()
