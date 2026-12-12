@@ -249,11 +249,41 @@ def test_a_switch_that_may_be_left_from_before_a_restart_is_lifted_once(
     assert commands(write) == [(WORD, words(0x0008))]
 
 
-def test_a_switch_is_lifted_under_a_heartbeat_even_with_control_off(
+def test_a_switch_is_lifted_under_a_heartbeat(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Lifted without one, the PowerOcean Plus let the battery charge but not
     discharge again."""
+    write = allow_writes(switched, monkeypatch)
+    switched._heartbeat._last_success = None
+    switched._release_pending = True
+
+    asyncio.run(switched._async_release_switch())
+
+    addresses = [call.args[0] for call in write.await_args_list]
+    assert addresses == [device_const.HEARTBEAT_REGISTER, WORD]
+    assert not switched._release_pending
+
+
+def test_a_refused_heartbeat_keeps_the_lift_for_the_next_poll(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = allow_writes(switched, monkeypatch)
+    switched._release_pending = True
+    monkeypatch.setattr(
+        switched._heartbeat, "async_ensure_fresh", AsyncMock(return_value=False)
+    )
+
+    asyncio.run(switched._async_release_switch())
+
+    assert control_words(write) == []
+    assert switched._release_pending
+
+
+def test_control_is_never_taken_only_to_lift(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lift left over with Modbus Control off goes out without a heartbeat."""
     write = allow_writes(switched, monkeypatch)
     asyncio.run(switched.async_set_enabled(False))
     switched._heartbeat._last_success = None
@@ -262,32 +292,19 @@ def test_a_switch_is_lifted_under_a_heartbeat_even_with_control_off(
     poll(switched, {"battery_soc": 50.0})
 
     addresses = [call.args[0] for call in write.await_args_list]
-    assert addresses == [device_const.HEARTBEAT_REGISTER, WORD]
-    assert not switched._release_pending
-
-
-def test_a_switch_is_not_lifted_without_a_heartbeat(
-    switched, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    write = allow_writes(switched, monkeypatch)
-    asyncio.run(switched.async_set_enabled(False))
-    switched._release_pending = True
-    monkeypatch.setattr(
-        switched._heartbeat, "async_ensure_fresh", AsyncMock(return_value=False)
-    )
-
-    poll(switched, {"battery_soc": 50.0})
-
-    assert control_words(write) == []
-    assert switched._release_pending
+    assert device_const.HEARTBEAT_REGISTER not in addresses
+    assert control_words(write) == [0x0000]
 
 
 @pytest.mark.parametrize(
     ("stored", "pending"),
     (
-        ({"switch_may_be_set": False}, False),
-        ({"switch_may_be_set": True}, True),
-        ({}, True),
+        ({"switch_may_be_set": False, "modbus_control": True}, False),
+        ({"switch_may_be_set": True, "modbus_control": False}, True),
+        # Saved before the flag: only Modbus Control could have set a switch.
+        ({"modbus_control": True}, True),
+        ({"modbus_control": False}, False),
+        ({}, False),
     ),
 )
 def test_a_restart_lifts_only_a_switch_that_may_be_left(

@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- With native Battery Hold, the battery power switch is now always released under a heartbeat. A release without one, as after a restart with Modbus Control off, let the PowerOcean Plus charge again but not discharge. A restart releases the switch only when one may have been left set, so it no longer takes control for a moment every time.
+- With native Battery Hold and Modbus Control on, the battery power switch is now released under a heartbeat. A release without one let the PowerOcean Plus charge again but not discharge. A restart no longer writes a release when Modbus Control was off, as no switch can be set then, and the integration never takes control only to release.
 
 - The control test's `battery_switch` mode waits for the method to settle before each switch. A switch sent right after a method change was ignored on the PowerOcean Plus, so some checks failed for the wrong reason. A new check sends switch 3 right after a charge command, as the integration does on a change to Hold battery. A switch with nothing to stop now shows as inconclusive, and the lift without a heartbeat is watched for 90 s and judged on a discharging battery. Each run ends by setting switch 3 and lifting it under a heartbeat.
 
