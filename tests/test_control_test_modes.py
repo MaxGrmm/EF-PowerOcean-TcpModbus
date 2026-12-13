@@ -3,6 +3,8 @@ a reserve and an import cap."""
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -52,7 +54,10 @@ FAST = Timing(
     import_s=0.1,
     import_ramp_s=0.03,
     reserve_s=0.1,
+    release_s=0.16,
+    switch_after_method_s=0.03,
 )
+LET_THROUGH = {"switch_1_automatic", "switch_2_charge", "switch_1_discharge"}
 
 
 @dataclass
@@ -66,6 +71,14 @@ class SwitchInverter(FakeInverter):
     reserve: int = 20
     acts_on_reserve: bool = True
     import_cap: float | None = None
+    # Ignores a switch in the first poll after a method change, as the PowerOcean
+    # Plus seemed to on 3.0.21.24.
+    slow_after_method_change: bool = False
+    # Lifted without a heartbeat, switch 3 leaves discharging blocked, and only
+    # switch 3 lifted again under one clears it, as on the PowerOcean Plus.
+    half_lifts_without_heartbeat: bool = False
+    stuck: bool = False
+    polls_since_method_change: int = 99
 
     async def async_write(self, address: int, words: list[int], *, what: str) -> None:
         if address == RESERVE_ADDRESS:
@@ -73,14 +86,25 @@ class SwitchInverter(FakeInverter):
             self.reserve = words[0]
             return
         if address == device_const.CONTROL_COMMAND_REGISTER:
+            new = BatterySwitch(int32(words) >> 8 & 0b11)
             if not self.in_control:
-                if self.takes_unbeaten_words:  # As on a PowerOcean Plus.
-                    self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
+                if self.half_lifts_without_heartbeat and new is BatterySwitch.ALLOW:
+                    self.stuck = self.stuck or self.switch is BatterySwitch.HOLD
+                    self.switch = new
+                elif self.takes_unbeaten_words:  # As on a PowerOcean Plus.
+                    self.switch = new
                 return
-            self.switch = BatterySwitch(int32(words) >> 8 & 0b11)
+            if new is BatterySwitch.HOLD:
+                self.stuck = False
+            word = int32(words)
+            if (word >> 4 & 0xF) != self.method.command_value:
+                self.polls_since_method_change = 0
+            if not self.slow_after_method_change or self.polls_since_method_change:
+                self.switch = BatterySwitch(word >> 8 & 0b11)
         await super().async_write(address, words, what=what)
 
     def frame(self) -> dict[str, Any]:
+        self.polls_since_method_change += 1
         if not self.beating and self.handback_polls:
             self.handback_polls -= 1
         if not self.in_control and not self.keeps_switch:
@@ -95,6 +119,8 @@ class SwitchInverter(FakeInverter):
         elif self.acts_on_reserve and self.reserve >= self.soc:
             battery = max(battery, 0.0)
         switch = self.switch if self.switch in self.honours else BatterySwitch.ALLOW
+        if self.stuck and switch is BatterySwitch.ALLOW:
+            switch = BatterySwitch.NO_DISCHARGE
         if switch in (BatterySwitch.HOLD, BatterySwitch.NO_CHARGE):
             battery = min(battery, 0.0)
         if switch in (BatterySwitch.HOLD, BatterySwitch.NO_DISCHARGE):
@@ -138,6 +164,23 @@ async def coordinator(hass: HomeAssistant, inverter: SwitchInverter, tmp_path: P
     await fake.stop_polling()
 
 
+async def until(
+    coordinator: FakeCoordinator, condition: Callable[[], bool], seconds: float = 20
+) -> None:
+    """Wait for a poll that finds *condition* true."""
+    reached = asyncio.Event()
+
+    def check() -> None:
+        if condition():
+            reached.set()
+
+    remove = coordinator.async_add_listener(check)
+    try:
+        await asyncio.wait_for(reached.wait(), seconds)
+    finally:
+        remove()
+
+
 async def run(coordinator: FakeCoordinator, mode: ControlTestMode, power=None):
     test = ControlTest(
         cast(EcoflowCoordinator, coordinator),
@@ -155,8 +198,10 @@ async def test_a_switch_that_works_as_described_passes(
     report, verdicts, test = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
 
     assert report["outcome"] == "done"
+    assert {verdicts.pop(key) for key in LET_THROUGH} == {"inconclusive"}
     assert set(verdicts.values()) == {"passed"}, report["checks"]
-    assert len(verdicts) == 10
+    assert len(verdicts) == 9
+    assert report["handback_s"] is not None
     assert all(item["result"] for item in test.attributes["checklist"])
     assert inverter.switch is BatterySwitch.ALLOW
     assert not inverter.beating
@@ -174,8 +219,22 @@ async def test_switches_1_and_2_doing_nothing_fail_only_where_they_should_stop(
     assert verdicts["switch_1_charge"] == "failed"
     assert verdicts["switch_2_discharge"] == "failed"
     assert verdicts["switch_2_automatic"] == "failed"
-    assert verdicts["switch_1_discharge"] == "passed"
+    assert verdicts["switch_1_discharge"] == "inconclusive"
     assert verdicts["switch_3_charge"] == "passed"
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_switch_waits_for_the_method_as_the_integration_does(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.slow_after_method_change = True
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    # Each switch waits for its method to settle, as the integration's does.
+    assert verdicts["switch_3_charge"] == "passed"
+    assert verdicts["switch_3_discharge"] == "passed"
+    assert verdicts[checks.METHOD_CHANGE_KEY] == "passed"
 
 
 @pytest.mark.usefixtures("hass")
@@ -200,6 +259,41 @@ async def test_a_switch_kept_under_the_app_is_lifted_under_a_heartbeat(
     _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
 
     assert verdicts[checks.FAILSAFE_KEY] == "failed"
+    assert inverter.switch is BatterySwitch.ALLOW
+    assert not inverter.beating
+
+
+@pytest.mark.usefixtures("hass")
+async def test_a_lift_that_leaves_discharging_blocked_fails_and_is_cleared(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.half_lifts_without_heartbeat = True
+
+    _, verdicts, _ = await run(coordinator, ControlTestMode.BATTERY_SWITCH)
+
+    assert verdicts[checks.FAILSAFE_KEY] == "failed"
+    assert verdicts[checks.RELEASED_KEY] == "passed"
+    assert not inverter.stuck
+    assert inverter.switch is BatterySwitch.ALLOW
+    assert not inverter.beating
+
+
+@pytest.mark.usefixtures("hass")
+async def test_cancelling_after_a_half_lift_still_clears_it(
+    coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    inverter.half_lifts_without_heartbeat = True
+    test = ControlTest(
+        cast(EcoflowCoordinator, coordinator),
+        timing=FAST,
+        heartbeat_factory=lambda: cast(Heartbeat, FakeHeartbeat(coordinator.inverter)),
+    )
+    test.async_start(None, ControlTestMode.BATTERY_SWITCH)
+    await until(coordinator, lambda: inverter.stuck, seconds=30)
+
+    await test.async_cancel()
+
+    assert not inverter.stuck
     assert inverter.switch is BatterySwitch.ALLOW
     assert not inverter.beating
 

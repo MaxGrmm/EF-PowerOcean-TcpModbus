@@ -141,8 +141,19 @@ SWITCHES: Final = (
     BatterySwitch.NO_DISCHARGE,
     BatterySwitch.HOLD,
 )
+# Sent the integration's way after leaving a charge command, as on a change from
+# Charge battery to Hold battery: the default word, then the switch once
+# SWITCH_AFTER_METHOD_S has passed.
+METHOD_CHANGE_KEY: Final = "switch_3_after_method_change"
+METHOD_CHANGE_NAME: Final = "Switch 3 after leaving a charge command"
+# Lifted without a heartbeat, the PowerOcean Plus took about 45 s to move again.
+RELEASE_S: Final = 90.0
+RELEASED_KEY: Final = "battery_free_after_test"
+RELEASED_NAME: Final = "The battery covers the house again after the test"
 FAILSAFE_KEY: Final = "switch_3_after_heartbeat"
-FAILSAFE_NAME: Final = "Switch 3 stays after the heartbeat stops, and lifts without it"
+FAILSAFE_NAME: Final = (
+    "Switch 3 stays after the heartbeat stops, and lifts without it both ways"
+)
 
 
 def switch_key(context: SwitchContext, switch: BatterySwitch) -> str:
@@ -175,6 +186,15 @@ def judge_switch(
         )
     did, want = battery_did(powers), expected(reference, switch)
     mean = statistics.fmean(powers) if powers else 0.0
+    if want == reference and did == want:
+        # Nothing for this switch to stop, so it shows nothing.
+        return CheckResult(
+            key,
+            name,
+            CheckVerdict.INCONCLUSIVE,
+            f"the battery {reference}, which switch {int(switch)} lets through",
+            {"mean_w": round(mean, 1)},
+        )
     return CheckResult(
         key,
         name,
@@ -295,7 +315,9 @@ def checklist(mode: ControlTestMode) -> list[tuple[str, str]]:
                 for c in SWITCH_CONTEXTS
                 for s in SWITCHES
             ),
+            (METHOD_CHANGE_KEY, METHOD_CHANGE_NAME),
             (FAILSAFE_KEY, FAILSAFE_NAME),
+            (RELEASED_KEY, RELEASED_NAME),
         ]
     if mode is ControlTestMode.IMPORT_LIMIT:
         return [IMPORT_CEILING]

@@ -634,6 +634,15 @@
           }
         }
       },
+      "battery_power_switch": {
+        "name": "Batterieschalter",
+        "state": {
+          "allow": "Beide Richtungen",
+          "no_charge": "Kein Laden",
+          "no_discharge": "Kein Entladen",
+          "hold": "Gehalten"
+        }
+      },
       "control_status": {
         "name": "Steuerungsstatus",
         "state": {
