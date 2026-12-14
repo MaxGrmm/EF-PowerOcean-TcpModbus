@@ -33,8 +33,11 @@ Run the same core checks used by CI:
 
 ```shell
 uv run pytest
+uv run mypy
 uv run pre-commit run --all-files
 ```
+
+Mypy checks types in strict mode for `custom_components/` and `tests/`, with the settings in [pyproject.toml](pyproject.toml). It is not a pre-commit hook, so run it yourself before you push. It is a required step in CI. Add type hints to new and changed functions in `custom_components/`; tests need none of their own. If a line needs `# type: ignore`, give the error code, such as `# type: ignore[attr-defined]`.
 
 Pre-commit runs Ruff checks and formatting, Prettier for Markdown, the contents lists between `<!-- toc -->` markers (`<!-- toc depth=3 -->` nests third-level headings; the README's list sits between `ha-marketplace:exclude` markers, since the Home Assistant Marketplace can't follow links within a page), and basic YAML, JSON, whitespace, and line-ending checks. It's recommended to have pre-commit installed (see above) so that it runs automatically on commit. This is a required step in CI and it will fail on any deviaton. Pull requests are also validated by HACS and hassfest.
 
