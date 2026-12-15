@@ -959,6 +959,12 @@
     },
     "control_test_power_range": {
       "message": "Der Modus {mode} nimmt eine Testleistung von {low} bis {high} W. Es wurde nichts geschrieben."
+    },
+    "reconnect_failed": {
+      "message": "Keine erneute Verbindung zum Wechselrichter. Der nächste Versuch folgt in 30 s."
+    },
+    "read_failed": {
+      "message": "Der Wechselrichter konnte nicht gelesen werden. Die Entitäten bleiben bis zum nächsten erfolgreichen Lesen nicht verfügbar."
     }
   },
   "device_automation": {

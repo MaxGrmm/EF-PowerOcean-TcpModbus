@@ -582,7 +582,11 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # ── Check Connection, if not -> start reconnection ──
         if not self._modbus_client.connected and not await self.async_reconnect():
-            raise UpdateFailed("Reconnect failed!")
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="cannot_connect",
+                translation_placeholders={"host": self.host, "port": str(self.port)},
+            )
 
         try:
             # The reconnect above has its own backoff, so it is not budgeted.
@@ -1261,16 +1265,15 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._status = CoordinatorStatus.RECONNECT_FAILED
             await self.async_poll_failed(answers)
             raise UpdateFailed(
-                "Could not reconnect to the inverter; retrying in 30 s",
+                translation_domain=DOMAIN,
+                translation_key="reconnect_failed",
                 retry_after=30,
             ) from err
 
         if raw_data is None:
             self._status = CoordinatorStatus.READ_FAILED
             await self.async_poll_failed(answers)
-            raise UpdateFailed(
-                "Read failed; entities stay unavailable until the next successful read."
-            )
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="read_failed")
         outage.async_answered(self.hass, self.config_entry)
 
         try:
