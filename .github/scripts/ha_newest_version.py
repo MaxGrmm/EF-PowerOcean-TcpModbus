@@ -1,11 +1,15 @@
-"""Print the newest Home Assistant version on PyPI, beta or not."""
+"""Print the newest pytest-homeassistant version on PyPI, beta or not.
+
+Home Assistant publishes it with each release and beta, under the same version
+number, so it names the newest Home Assistant that has a matching harness.
+"""
 
 import json
 import urllib.request
 
 from packaging.version import Version
 
-URL = "https://pypi.org/pypi/homeassistant/json"
+URL = "https://pypi.org/pypi/pytest-homeassistant/json"
 
 with urllib.request.urlopen(URL, timeout=30) as response:
     releases = json.load(response)["releases"]
