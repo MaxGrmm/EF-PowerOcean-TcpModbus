@@ -550,9 +550,10 @@ def test_read_failure_raises_to_show_gap(coordinator) -> None:
     coordinator._last_checked_data = {"grid_import_total": 10.0}
     coordinator.async_get_raw_data = AsyncMock(return_value=None)
 
-    with pytest.raises(UpdateFailed):
+    with pytest.raises(UpdateFailed) as err:
         asyncio.run(coordinator._async_update_data())
 
+    assert err.value.translation_key == "read_failed"
     assert coordinator.status == models.CoordinatorStatus.READ_FAILED
     # The stale frame is not republished; entities go unavailable instead.
     assert coordinator._last_checked_data == {"grid_import_total": 10.0}
@@ -563,9 +564,11 @@ def test_reconnect_failure_updates_coordinator_status(coordinator) -> None:
         side_effect=UpdateFailed("Reconnect failed")
     )
 
-    with pytest.raises(UpdateFailed):
+    with pytest.raises(UpdateFailed) as err:
         asyncio.run(coordinator._async_update_data())
 
+    assert err.value.translation_key == "reconnect_failed"
+    assert err.value.retry_after == 30
     assert coordinator.status == models.CoordinatorStatus.RECONNECT_FAILED
 
 
@@ -1545,8 +1548,10 @@ def test_raw_data_raises_when_reconnect_fails(coordinator) -> None:
     coordinator._modbus_client.connected = False
     coordinator.async_reconnect = AsyncMock(return_value=False)
 
-    with pytest.raises(UpdateFailed, match="Reconnect failed"):
+    with pytest.raises(UpdateFailed) as err:
         asyncio.run(coordinator.async_get_raw_data())
+
+    assert err.value.translation_key == "cannot_connect"
 
 
 # ── Optional registers ────────────────────────────────────────────────────────
