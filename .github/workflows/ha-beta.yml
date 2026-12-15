@@ -2,7 +2,7 @@ name: Home Assistant beta
 
 on:
   schedule:
-    - cron: "23 3 * * *" # Daily; betas start on the last Wednesday of each month
+    - cron: "23 3 * * 1" # Weekly; a beta that starts on the last Wednesday is out by Monday
   workflow_dispatch:
 
 permissions:
