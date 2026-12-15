@@ -13,7 +13,8 @@ from custom_components.ef_powerocean_tcpmodbus import const
 
 INTEGRATION = Path(const.__file__).parent
 LANGUAGES = sorted(path.stem for path in (INTEGRATION / "translations").glob("*.json"))
-SOURCE = "\n".join(path.read_text() for path in INTEGRATION.glob("*.py"))
+# rglob, so the errors raised in the health and tools packages are checked too.
+SOURCE = "\n".join(path.read_text() for path in INTEGRATION.rglob("*.py"))
 
 RAISED = (
     set(re.findall(r'translation_domain=DOMAIN,\s*translation_key="(\w+)"', SOURCE))
@@ -30,6 +31,7 @@ def _messages(language: str) -> dict[str, str]:
 
 def test_the_scan_finds_the_errors() -> None:
     assert {"not_connected", "write_rejected", "identity_mismatch"} <= RAISED
+    assert {"control_test_running", "register_scan_running"} <= RAISED
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
