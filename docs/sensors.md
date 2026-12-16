@@ -26,9 +26,9 @@ checked and corrected. For setup and battery control, see the
 | Sensor        | Unit | Description                                                       |
 | ------------- | ---- | ----------------------------------------------------------------- |
 | House Power   | W    | Current house consumption                                         |
-| Grid Power    | W    | Grid exchange (negative = export)                                 |
+| Grid Power    | W    | Grid exchange (positive = import, negative = export)              |
 | Solar Power   | W    | Total PV generation (sum of active strings)                       |
-| Battery Power | W    | Battery charge/discharge power                                    |
+| Battery Power | W    | Battery power (positive = charge, negative = discharge)           |
 | Solar Surplus | W    | Solar Power minus House Power; negative when the house draws more |
 
 ## Battery
