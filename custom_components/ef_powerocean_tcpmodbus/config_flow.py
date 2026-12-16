@@ -217,7 +217,7 @@ class EcoflowConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     # 2: the settings are read from the entry's options. An older entry keeps them
     # in its data as well, for an earlier release after a downgrade.
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     def __init__(self) -> None:
         """Initialize the config flow."""
