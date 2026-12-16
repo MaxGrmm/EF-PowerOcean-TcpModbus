@@ -2376,3 +2376,15 @@ def test_an_external_meter_survives_a_restart(
 def test_the_meter_readings_are_polled_with_no_sensor_asking(coordinator) -> None:
     """So a meter is noticed while its sensors are disabled."""
     assert set(device_const.EXTERNAL_METER_KEYS) <= coordinator._own_keys
+
+
+def test_the_powers_that_measure_energy_are_polled_with_no_sensor_asking(
+    coordinator,
+) -> None:
+    """So a disabled power sensor does not hold an energy catch-up."""
+    assert {
+        "grid_power",
+        "solar_power",
+        "battery_power",
+        "inverter_output_power",
+    } <= coordinator._own_keys

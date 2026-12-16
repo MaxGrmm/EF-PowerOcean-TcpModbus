@@ -62,6 +62,7 @@ from .definitions import (
 from .energy_processor import (
     DEVICE_TOTAL_KEYS,
     ENERGY_KEYS,
+    MEASURED_BY,
     EnergyProcessor,
     HeldTotal,
     offsets_from,
@@ -1088,11 +1089,14 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # registers count.
         # The external meter's readings are watched for a meter, also while its
         # sensors are disabled.
+        # The powers measure how much the energy totals may rise, also while
+        # their sensors are disabled.
         return (
             TelemetryData.keys(REGISTERS_BY_KEY)
             | ENERGY_KEYS
             | set(EXTERNAL_METER_KEYS)
             | {"grid_power"}
+            | {power_key for power_key, _ in MEASURED_BY.values()}
         )
 
     def _plan_reads(self) -> None:
@@ -1333,6 +1337,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._with_grid_energy(raw_data),
             self._last_checked_data,
             self._last_checked_time,
+            self.control.reading_checks.distrusted,
         )
         result.update(self._energy_processor.raw_daily_values(raw_data))
         result.update(self._energy_processor.raw_total_values(raw_data))

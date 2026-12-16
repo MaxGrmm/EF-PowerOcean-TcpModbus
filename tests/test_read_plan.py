@@ -42,6 +42,8 @@ OWN = (
     | ENERGY_KEYS
     | set(device_const.EXTERNAL_METER_KEYS)
     | {"grid_power"}
+    # The powers that measure how much the energy totals may rise.
+    | {"solar_power", "battery_power", "inverter_output_power"}
 ) & REGISTERS
 
 
