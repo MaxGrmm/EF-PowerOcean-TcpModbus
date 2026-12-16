@@ -38,7 +38,6 @@ from .const import (
     CONF_PORT,
     CONF_SCAN_INTERVAL,
     DEFAULT_BATTERY_COUNT,
-    DEFAULT_BATTERY_HOLD,
     DEFAULT_INVERTER_MODEL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL_S,
@@ -93,6 +92,7 @@ from .powerocean.models import (
     DeviceIdentity,
     HoldSupport,
     InverterModel,
+    battery_hold_for,
     battery_reserve_for,
 )
 from .powerocean.reading_checks import KEYS_BY_CHECK
@@ -262,8 +262,9 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.inverter_model,
                 config_entry.options.get(CONF_BATTERY_RESERVE),
             ),
-            battery_hold=HoldSupport(
-                config_entry.options.get(CONF_BATTERY_HOLD, DEFAULT_BATTERY_HOLD)
+            battery_hold=battery_hold_for(
+                self.inverter_model,
+                config_entry.options.get(CONF_BATTERY_HOLD),
             ),
         )
         self.control_test = ControlTest(self)
