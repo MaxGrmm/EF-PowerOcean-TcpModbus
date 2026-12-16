@@ -73,8 +73,9 @@ class HoldSupport(StrEnum):
     # so each load step reaches the battery before it is corrected.
     EMULATED = "emulated"
     # The battery power switch in the control word (BatterySwitch), which blocks the
-    # battery outright. Confirmed on the PowerOcean Plus only; where the inverter
-    # ignores it, a repair offers the emulated hold.
+    # battery outright. Confirmed on the PowerOcean Plus; the Ocean 2 Three Phase
+    # ignores it (issue #295). Where else an inverter does, a repair offers the
+    # emulated hold.
     NATIVE = "native"
 
 
@@ -125,6 +126,8 @@ class ModelTraits:
     # Whether the Battery Reserve is native. Only once --reserve-probe has shown the
     # inverter acting on a written reserve; the PowerOcean Plus does not (issue #144).
     battery_reserve: ReserveSupport = ReserveSupport.EMULATED
+    # Whether the Battery Hold is native, unless the user chooses otherwise.
+    battery_hold: HoldSupport = HoldSupport.NATIVE
     # Raised when a fix changes how energy counters are read, which resets using the
     # inverters own energy state.
     energy_state_revision: int = 0
@@ -219,6 +222,8 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         energy_in_watt_hours=True,
         rejects_unimplemented=True,
+        # It ignores the battery power switch (issue #295).
+        battery_hold=HoldSupport.EMULATED,
     ),
     InverterModel.OCEAN_2_SINGLE_PHASE: ModelTraits(
         "Ocean 2 Single Phase",
@@ -255,6 +260,13 @@ def battery_reserve_for(model: InverterModel, option: str | None) -> ReserveSupp
     if option in tuple(ReserveSupport):
         return ReserveSupport(option)
     return model.traits.battery_reserve
+
+
+def battery_hold_for(model: InverterModel, option: str | None) -> HoldSupport:
+    """Return the Battery Hold set in the options, else the model's."""
+    if option in tuple(HoldSupport):
+        return HoldSupport(option)
+    return model.traits.battery_hold
 
 
 @dataclass(slots=True)

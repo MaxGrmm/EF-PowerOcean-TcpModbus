@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Final
 
 import voluptuous as vol
@@ -37,7 +38,6 @@ from .const import (
     CONF_PORT,
     CONF_SCAN_INTERVAL,
     DEFAULT_BATTERY_COUNT,
-    DEFAULT_BATTERY_HOLD,
     DEFAULT_INVERTER_MODEL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL_S,
@@ -59,6 +59,7 @@ from .powerocean.models import (
     HoldSupport,
     InverterModel,
     ReserveSupport,
+    battery_hold_for,
     battery_reserve_for,
 )
 from .powerocean.registers import (
@@ -172,6 +173,29 @@ def _connection_schema() -> vol.Schema:
             ),
         }
     )
+
+
+def without_model_defaults(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the options without a Battery Reserve or Hold that is the model's.
+
+    Kept out, the model's default applies, so it reaches the entry when a later
+    release changes it.
+    """
+    try:
+        traits = InverterModel(
+            options.get(CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL)
+        ).traits
+    except ValueError:
+        return dict(options)
+    defaults = {
+        CONF_BATTERY_RESERVE: traits.battery_reserve,
+        CONF_BATTERY_HOLD: traits.battery_hold,
+    }
+    return {
+        key: value
+        for key, value in options.items()
+        if key not in defaults or value != defaults[key]
+    }
 
 
 def _default_title(host: str) -> str:
@@ -417,7 +441,9 @@ class EcoflowOptionsFlow(OptionsFlow):
                         self.hass, self.config_entry.entry_id
                     )
                 return self.async_create_entry(
-                    data={**self.config_entry.options, **user_input, **corrected}
+                    data=without_model_defaults(
+                        {**self.config_entry.options, **user_input, **corrected}
+                    )
                 )
 
         fields: dict[Any, Any] = {
@@ -496,9 +522,14 @@ class EcoflowOptionsFlow(OptionsFlow):
             ),
             vol.Required(
                 CONF_BATTERY_HOLD,
-                default=self.config_entry.options.get(
-                    CONF_BATTERY_HOLD, DEFAULT_BATTERY_HOLD
-                ),
+                default=battery_hold_for(
+                    InverterModel(
+                        self.config_entry.options.get(
+                            CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL
+                        )
+                    ),
+                    self.config_entry.options.get(CONF_BATTERY_HOLD),
+                ).value,
             ): SelectSelector(
                 SelectSelectorConfig(
                     options=[support.value for support in HoldSupport],

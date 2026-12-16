@@ -4,6 +4,8 @@
 
 ### Changed
 
+- The **Battery Hold** default now depends on the model: Emulated on the Ocean 2 Three Phase, which ignores the battery power switch (#295), and Native on all other models.
+- A **Battery Hold** or **Battery Reserve** that is the same as the model's default is no longer saved. A default that changes in a later release then also applies to you.
 - The errors logged for a failed poll are translated, like the other errors of the integration.
 
 ## [2.14.1] - 2026-12-13
