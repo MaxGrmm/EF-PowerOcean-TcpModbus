@@ -59,8 +59,6 @@ from .powerocean.models import (
     HoldSupport,
     InverterModel,
     ReserveSupport,
-    battery_hold_for,
-    battery_reserve_for,
 )
 from .powerocean.registers import (
     DEVICE_INFO_BLOCK,
@@ -176,26 +174,12 @@ def _connection_schema() -> vol.Schema:
 
 
 def without_model_defaults(options: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the options without a Battery Reserve or Hold that is the model's.
-
-    Kept out, the model's default applies, so it reaches the entry when a later
-    release changes it.
-    """
+    """Return the options without the choices that are the model's anyway."""
     try:
-        traits = InverterModel(
-            options.get(CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL)
-        ).traits
+        model = InverterModel(options.get(CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL))
     except ValueError:
         return dict(options)
-    defaults = {
-        CONF_BATTERY_RESERVE: traits.battery_reserve,
-        CONF_BATTERY_HOLD: traits.battery_hold,
-    }
-    return {
-        key: value
-        for key, value in options.items()
-        if key not in defaults or value != defaults[key]
-    }
+    return model.traits.overrides(options)
 
 
 def _default_title(host: str) -> str:
@@ -414,6 +398,17 @@ class EcoflowOptionsFlow(OptionsFlow):
         # The lowered totals last warned about; submitting them again confirms.
         self._warned_lower: dict[str, float] = {}
 
+    @callback
+    def async_create_entry(
+        self, *, data: Mapping[str, Any], **kwargs: Any
+    ) -> ConfigFlowResult:
+        """Save the options, without the choices that are the model's anyway.
+
+        Left out, the model's default applies, so it reaches the entry when a later
+        release changes it.
+        """
+        return super().async_create_entry(data=without_model_defaults(data), **kwargs)
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -441,11 +436,13 @@ class EcoflowOptionsFlow(OptionsFlow):
                         self.hass, self.config_entry.entry_id
                     )
                 return self.async_create_entry(
-                    data=without_model_defaults(
-                        {**self.config_entry.options, **user_input, **corrected}
-                    )
+                    data={**self.config_entry.options, **user_input, **corrected}
                 )
 
+        options = self.config_entry.options
+        traits = InverterModel(
+            options.get(CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL)
+        ).traits.with_options(options)
         fields: dict[Any, Any] = {
             vol.Required(
                 CONF_INVERTER_MODEL,
@@ -504,15 +501,7 @@ class EcoflowOptionsFlow(OptionsFlow):
                 )
             ),
             vol.Required(
-                CONF_BATTERY_RESERVE,
-                default=battery_reserve_for(
-                    InverterModel(
-                        self.config_entry.options.get(
-                            CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL
-                        )
-                    ),
-                    self.config_entry.options.get(CONF_BATTERY_RESERVE),
-                ).value,
+                CONF_BATTERY_RESERVE, default=traits.battery_reserve.value
             ): SelectSelector(
                 SelectSelectorConfig(
                     options=[support.value for support in ReserveSupport],
@@ -521,15 +510,7 @@ class EcoflowOptionsFlow(OptionsFlow):
                 )
             ),
             vol.Required(
-                CONF_BATTERY_HOLD,
-                default=battery_hold_for(
-                    InverterModel(
-                        self.config_entry.options.get(
-                            CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL
-                        )
-                    ),
-                    self.config_entry.options.get(CONF_BATTERY_HOLD),
-                ).value,
+                CONF_BATTERY_HOLD, default=traits.battery_hold.value
             ): SelectSelector(
                 SelectSelectorConfig(
                     options=[support.value for support in HoldSupport],

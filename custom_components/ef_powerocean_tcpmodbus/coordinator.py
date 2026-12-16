@@ -28,7 +28,6 @@ from .const import (
     ATTR_TO,
     CONF_BATTERY_COUNT,
     CONF_BATTERY_HOLD,
-    CONF_BATTERY_RESERVE,
     CONF_CALC_GRID_ENERGY,
     CONF_CALC_SOLAR_POWER,
     CONF_ENERGY_OFFSETS,
@@ -92,8 +91,7 @@ from .powerocean.models import (
     DeviceIdentity,
     HoldSupport,
     InverterModel,
-    battery_hold_for,
-    battery_reserve_for,
+    ModelTraits,
 )
 from .powerocean.reading_checks import KEYS_BY_CHECK
 from .powerocean.reading_checks import REPORTED as READING_CHECKS_REPORTED
@@ -258,14 +256,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             start_task=lambda coro, name: config_entry.async_create_background_task(
                 hass, coro, name
             ),
-            battery_reserve=battery_reserve_for(
-                self.inverter_model,
-                config_entry.options.get(CONF_BATTERY_RESERVE),
-            ),
-            battery_hold=battery_hold_for(
-                self.inverter_model,
-                config_entry.options.get(CONF_BATTERY_HOLD),
-            ),
+            traits=self.traits,
         )
         self.control_test = ControlTest(self)
         self.register_scan = RegisterScan(self)
@@ -291,6 +282,14 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     # ── Properties ────────────────────────────────────────────────────────────
+
+    @property
+    def traits(self) -> ModelTraits:
+        """Return the model's traits, with the user's choices from the options.
+
+        Read these rather than the model's own, which miss the choices.
+        """
+        return self.inverter_model.traits.with_options(self.config_entry.options)
 
     @property
     def connected(self) -> bool:
@@ -359,7 +358,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _persisted_state(self) -> dict[str, Any]:
         """Return the state in a JSON-serializable form."""
         return {
-            "energy_state_revision": self.inverter_model.traits.energy_state_revision,
+            "energy_state_revision": self.traits.energy_state_revision,
             "last_checked_data": self._last_checked_data,
             "last_checked_time": self._last_checked_time.isoformat()
             if self._last_checked_time is not None
@@ -394,7 +393,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._hold_battery_capacity(stored.get("battery_capacity_wh"))
         self._has_external_meter = bool(stored.get("has_external_meter"))
 
-        revision = self.inverter_model.traits.energy_state_revision
+        revision = self.traits.energy_state_revision
         if stored.get("energy_state_revision", 0) != revision:
             _LOGGER.info(
                 "Saved energy counters predate a fix to how they are read; "
@@ -488,7 +487,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         identity.product_category = registers_for(PRODUCT_CATEGORY)[0]
 
         if firmware := decode_firmware_version(
-            registers_for(FIRMWARE_VERSION), self.inverter_model.traits.high_word_first
+            registers_for(FIRMWARE_VERSION), self.traits.high_word_first
         ):
             previous = identity.firmware_version
             identity.firmware_version = firmware
@@ -551,7 +550,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 values[register.key] = None
                 continue
             value = decode_register(
-                raw, register.data_type, self.inverter_model.traits.high_word_first
+                raw, register.data_type, self.traits.high_word_first
             )
             values[register.key] = int(value) if value is not None else None
 
@@ -1243,7 +1242,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._plan_reads()
 
     def _decode(self, words: list[int], register: RegisterDef) -> float | None:
-        traits = self.inverter_model.traits
+        traits = self.traits
         if register.key in POWER_SETPOINT_KEYS:
             return decode_power_setpoint(words, traits.high_word_first)
         value = decode_register(words, register.data_type, traits.high_word_first)
@@ -1346,10 +1345,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         calculated_results = calculate_derived_values(
             TelemetryData.from_mapping(result),
             calculate_solar_power=self._ena_calc_solar_power,
-            startup_voltage=self.inverter_model.traits.startup_voltage,
-            reports_effective_feed_cap=(
-                self.inverter_model.traits.reports_effective_feed_cap
-            ),
+            startup_voltage=self.traits.startup_voltage,
+            reports_effective_feed_cap=(self.traits.reports_effective_feed_cap),
         )
         result.update(calculated_results)
         return self._energy_processor.clamp_calculated(
@@ -1479,7 +1476,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         readback_value = decode_register(
             readback_words,
             register.data_type,
-            self.inverter_model.traits.high_word_first,
+            self.traits.high_word_first,
         )
         # A 32-bit register echoes the words just written and only swaps them into
         # read order a few seconds later, so either form means the write landed.

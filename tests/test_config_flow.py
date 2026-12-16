@@ -20,9 +20,11 @@ from custom_components.ef_powerocean_tcpmodbus import config_flow, const
 from custom_components.ef_powerocean_tcpmodbus.health import watchdog
 from custom_components.ef_powerocean_tcpmodbus.health.outage import Cause
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
+from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
+from custom_components.ef_powerocean_tcpmodbus.powerocean.models import ModelTraits
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import RegisterType
 from tests.fake_inverter import HOST, FakeInverter
 from tests.harness import MockConfigEntry
@@ -159,6 +161,12 @@ async def test_options_leave_the_connection_alone(
     device_settings.assert_not_awaited()
     assert entry.options[const.CONF_SCAN_INTERVAL] == 10
     assert entry.data[const.CONF_HOST] == "192.168.1.10"
+
+
+def test_the_overridable_traits_are_stored_under_the_option_keys() -> None:
+    keys = {item.metadata[device_models.OPTION] for item in ModelTraits.options()}
+
+    assert keys == {const.CONF_BATTERY_RESERVE, const.CONF_BATTERY_HOLD}
 
 
 @pytest.mark.usefixtures("enable_custom_integrations", "device_settings")

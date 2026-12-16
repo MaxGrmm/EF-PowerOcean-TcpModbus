@@ -48,7 +48,7 @@ from custom_components.ef_powerocean_tcpmodbus.tools.control_test import (
     ControlTestState,
     Timing,
 )
-from tests.harness import MockConfigEntry
+from tests.harness import MockConfigEntry, emulated_traits
 
 SETPOINTS = {
     key: register_map.REGISTERS_BY_KEY[key]
@@ -529,6 +529,7 @@ def control_manager() -> control_module.ControlManager:
         on_refresh=AsyncMock(),
         write_setting=AsyncMock(),
         on_command_expired=Mock(),
+        traits=emulated_traits(const.DEFAULT_INVERTER_MODEL),
     )
 
 

@@ -22,7 +22,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import models as devic
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
-from custom_components.ef_powerocean_tcpmodbus.powerocean.models import HoldSupport
+from tests.harness import emulated_traits
 from tests.simulation import SwitchSimulation, select
 from tests.test_control import (
     Feature,
@@ -563,7 +563,7 @@ def _never_controlled(stored: dict | None):
         on_refresh=AsyncMock(),
         write_setting=AsyncMock(),
         on_command_expired=Mock(),
-        battery_hold=HoldSupport.NATIVE,
+        traits=emulated_traits(const.DEFAULT_INVERTER_MODEL, battery_hold="native"),
     )
     if stored is not None:
         manager.load_state(stored)

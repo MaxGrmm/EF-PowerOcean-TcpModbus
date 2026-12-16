@@ -32,6 +32,7 @@ from custom_components.ef_powerocean_tcpmodbus.switch import (
     GRID_FEED_SWITCH,
     EcoFlowSwitch,
 )
+from tests.harness import emulated_traits
 
 HEARTBEAT_START = datetime(2026, 9, 2, 12, 0, tzinfo=UTC)
 
@@ -65,6 +66,7 @@ def control():
         on_refresh=AsyncMock(),
         write_setting=AsyncMock(),
         on_command_expired=Mock(),
+        traits=emulated_traits(const.DEFAULT_INVERTER_MODEL),
     )
     # A fresh manager assumes the device may still be following an earlier run; the
     # tests start from a settled state and say so where they mean otherwise.
@@ -1610,6 +1612,7 @@ def make_single_phase_control(
         on_refresh=AsyncMock(),
         write_setting=AsyncMock(),
         on_command_expired=Mock(),
+        traits=emulated_traits(inverter_model),
     )
     manager._control_stale = False
     return manager
@@ -1947,7 +1950,7 @@ def native_control(control):
     return control
 
 
-def test_only_the_three_phase_keeps_its_own_reserve_unless_overridden() -> None:
+def test_only_the_three_phase_keeps_its_own_reserve() -> None:
     native = [
         model
         for model in device_models.InverterModel
@@ -1955,38 +1958,14 @@ def test_only_the_three_phase_keeps_its_own_reserve_unless_overridden() -> None:
     ]
     assert native == [device_models.InverterModel.POWEROCEAN_THREE_PHASE]
 
-    plus = device_models.InverterModel.POWEROCEAN_PLUS
-    assert (
-        device_models.battery_reserve_for(plus, None)
-        is device_models.ReserveSupport.EMULATED
-    )
-    assert (
-        device_models.battery_reserve_for(plus, "native")
-        is device_models.ReserveSupport.NATIVE
-    )
 
-
-def test_the_battery_hold_is_the_models_unless_chosen() -> None:
+def test_only_the_ocean_2_three_phase_holds_the_battery_emulated() -> None:
     emulated = [
         model
         for model in device_models.InverterModel
         if model.traits.battery_hold is device_models.HoldSupport.EMULATED
     ]
     assert emulated == [device_models.InverterModel.OCEAN_2_THREE_PHASE]
-
-    plus = device_models.InverterModel.POWEROCEAN_PLUS
-    ocean = device_models.InverterModel.OCEAN_2_THREE_PHASE
-    assert (
-        device_models.battery_hold_for(plus, None) is device_models.HoldSupport.NATIVE
-    )
-    assert (
-        device_models.battery_hold_for(ocean, None)
-        is device_models.HoldSupport.EMULATED
-    )
-    assert (
-        device_models.battery_hold_for(ocean, "native")
-        is device_models.HoldSupport.NATIVE
-    )
 
 
 def test_a_native_reserve_is_written_to_the_inverter_without_control(
