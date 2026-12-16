@@ -289,8 +289,8 @@ Measured on a PowerOcean Plus (firmware 3.0.21.24):
   for a few seconds; through the default method first, to about 1.8 kW.
 - The 40534 read-back shows the bits; the System Status (40530) does not.
 
-With the **Battery Hold** option set to native, the default on all models but the
-Ocean 2 Three Phase, Hold battery, and a
+With the **Battery Hold** option set to native, the default on all PowerOcean
+models, Hold battery, and a
 guard that holds the battery, send 3 on the default method, in a word of its own
 with the setpoint released; after a change of method, a later poll sends it once the
 method has run 15 s; the emulated hold keeps the +1 W setpoint,

@@ -74,8 +74,8 @@ class HoldSupport(StrEnum):
     EMULATED = "emulated"
     # The battery power switch in the control word (BatterySwitch), which blocks the
     # battery outright. Confirmed on the PowerOcean Plus; the Ocean 2 Three Phase
-    # ignores it (issue #295). Where else an inverter does, a repair offers the
-    # emulated hold.
+    # ignores it (issue #295), so no Ocean 2 uses it by default. Where else an
+    # inverter does, a repair offers the emulated hold.
     NATIVE = "native"
 
 
@@ -279,6 +279,8 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         rejects_unimplemented=True,
         guard_tracks_setpoints=False,
+        # Like the three-phase Ocean 2, unconfirmed (issue #295).
+        battery_hold=HoldSupport.EMULATED,
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1789469573432/EcoFlow%20OCEAN%202%20Plus%20Single-Phase_Datasheet_EN.pdf
     InverterModel.OCEAN_2_PLUS_SINGLE_PHASE: ModelTraits(
@@ -295,6 +297,8 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         reports_effective_feed_cap=False,
         # Fixes energy counters stored in kW before this fix
         energy_state_revision=1,
+        # Like the three-phase Ocean 2, unconfirmed (issue #295).
+        battery_hold=HoldSupport.EMULATED,
     ),
 }
 
