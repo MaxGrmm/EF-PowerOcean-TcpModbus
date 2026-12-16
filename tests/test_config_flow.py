@@ -130,7 +130,7 @@ def _configured_entry(
     entry = MockConfigEntry(
         domain=const.DOMAIN,
         unique_id=unique_id,
-        minor_version=2,
+        minor_version=3,
         title="EcoFlow PowerOcean (192.168.1.10)",
         data={const.CONF_HOST: "192.168.1.10", const.CONF_PORT: port},
         options=options or {},

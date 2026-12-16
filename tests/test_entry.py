@@ -22,7 +22,12 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.ef_powerocean_tcpmodbus import const, definitions, logbook
+from custom_components.ef_powerocean_tcpmodbus import (
+    async_migrate_entry,
+    const,
+    definitions,
+    logbook,
+)
 from custom_components.ef_powerocean_tcpmodbus.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -62,7 +67,7 @@ async def set_up(hass: HomeAssistant, inverter: FakeInverter) -> AsyncIterator[S
         entry = MockConfigEntry(
             domain=const.DOMAIN,
             unique_id=SERIAL,
-            minor_version=2,
+            minor_version=3,
             data={const.CONF_HOST: HOST, const.CONF_PORT: inverter.port},
             options=options,
         )
@@ -666,12 +671,71 @@ async def test_an_older_entry_copies_its_settings_to_the_options(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert (entry.version, entry.minor_version) == (1, 2)
+    assert (entry.version, entry.minor_version) == (1, 3)
     assert entry.data == data
     assert entry.options == settings
     assert entry.runtime_data.inverter_model == "powerocean_plus"
     assert entry.runtime_data.scan_interval == 10
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    (
+        # Native was saved for everyone who kept the default, so the model decides.
+        (
+            {
+                const.CONF_INVERTER_MODEL: "ocean_2",
+                "battery_hold": "native",
+            },
+            {const.CONF_INVERTER_MODEL: "ocean_2"},
+        ),
+        (
+            {const.CONF_INVERTER_MODEL: "powerocean_plus", "battery_hold": "native"},
+            {const.CONF_INVERTER_MODEL: "powerocean_plus"},
+        ),
+        # Emulated was always chosen, if only through the repair.
+        (
+            {const.CONF_INVERTER_MODEL: "powerocean_plus", "battery_hold": "emulated"},
+            {const.CONF_INVERTER_MODEL: "powerocean_plus", "battery_hold": "emulated"},
+        ),
+        # A reserve that is the model's is dropped, one that differs is kept.
+        (
+            {
+                const.CONF_INVERTER_MODEL: "powerocean_plus",
+                "battery_reserve": "emulated",
+            },
+            {const.CONF_INVERTER_MODEL: "powerocean_plus"},
+        ),
+        (
+            {const.CONF_INVERTER_MODEL: "powerocean_plus", "battery_reserve": "native"},
+            {const.CONF_INVERTER_MODEL: "powerocean_plus", "battery_reserve": "native"},
+        ),
+    ),
+    ids=(
+        "native-hold-on-ocean-2",
+        "native-hold-on-plus",
+        "emulated-hold",
+        "default-reserve",
+        "chosen-reserve",
+    ),
+)
+async def test_an_entry_drops_the_models_defaults_from_its_options(
+    hass: HomeAssistant, before: dict[str, Any], after: dict[str, Any]
+) -> None:
+    entry = MockConfigEntry(
+        domain=const.DOMAIN,
+        unique_id=SERIAL,
+        minor_version=2,
+        data={const.CONF_HOST: HOST, const.CONF_PORT: 502},
+        options=before,
+    )
+    entry.add_to_hass(hass)
+
+    assert await async_migrate_entry(hass, entry)
+
+    assert entry.minor_version == 3
+    assert dict(entry.options) == after
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
