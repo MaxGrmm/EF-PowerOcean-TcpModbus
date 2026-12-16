@@ -41,6 +41,108 @@ def validate_totals(
     return processor.validate_totals(current, previous_data, previous_time)
 
 
+def _poll_flat(
+    processor: EnergyProcessor,
+    monkeypatch: pytest.MonkeyPatch,
+    totals: dict[str, float],
+    measured_per_poll: dict[str, float],
+    start: datetime,
+    polls: int,
+) -> datetime:
+    """Poll the same totals every 10 s while their power measures energy."""
+    now = start
+    for _ in range(polls):
+        previous, now = now, now + timedelta(seconds=10)
+        monkeypatch.setattr(dt_util, "now", lambda now=now: now)
+        processor.validate_totals(totals, totals, previous, measured_per_poll)
+    return now
+
+
+def test_accepts_catch_up_that_its_power_measured(
+    processor: EnergyProcessor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay: the device keeps the total flat for hours, then catches up.
+
+    Grid Power measured the energy in that time (3.2 kW for 3 h 17 min), so the
+    catch-up is accepted at once and not held until the maximum power allows it.
+    """
+    start = datetime(2026, 12, 16, 4, 56, tzinfo=UTC)
+    totals = {"grid_import_total": 2709.39}
+    processor.accepted_at = {"grid_import_total": start}
+    kwh_per_poll = 3.2 * 10 / 3600
+    now = _poll_flat(
+        processor,
+        monkeypatch,
+        totals,
+        {"grid_import_total": kwh_per_poll},
+        start,
+        1182,
+    )
+
+    caught_up = validate_totals(
+        processor,
+        {"grid_import_total": 2719.89},
+        totals,
+        now,
+        now + timedelta(seconds=10),
+        monkeypatch,
+    )
+
+    assert caught_up["grid_import_total"] == 2719.89
+    assert "grid_import_total" not in processor.held
+    assert "grid_import_total" not in processor.measured
+
+
+def test_holds_catch_up_larger_than_its_power_measured(
+    processor: EnergyProcessor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 16, 4, 56, tzinfo=UTC)
+    totals = {"grid_import_total": 2709.39}
+    processor.accepted_at = {"grid_import_total": start}
+    kwh_per_poll = 0.3 * 10 / 3600
+    now = _poll_flat(
+        processor,
+        monkeypatch,
+        totals,
+        {"grid_import_total": kwh_per_poll},
+        start,
+        1182,
+    )
+
+    result = validate_totals(
+        processor,
+        {"grid_import_total": 2719.89},
+        totals,
+        now,
+        now + timedelta(seconds=10),
+        monkeypatch,
+    )
+
+    assert result["grid_import_total"] == 2709.39
+    assert "grid_import_total" in processor.held
+
+
+def test_a_total_without_measured_energy_keeps_the_original_budget(
+    processor: EnergyProcessor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A one-poll spike after a night is held as before."""
+    start = datetime(2026, 12, 15, 16, 30, tzinfo=UTC)
+    totals = {"solar_total": 5469.65}
+    processor.accepted_at = {"solar_total": start}
+    now = _poll_flat(processor, monkeypatch, totals, {}, start, 5580)
+
+    spike = validate_totals(
+        processor,
+        {"solar_total": 5600.0},
+        totals,
+        now,
+        now + timedelta(seconds=10),
+        monkeypatch,
+    )
+
+    assert spike["solar_total"] == 5469.65
+
+
 def test_returns_current_data_for_first_observation(
     processor: EnergyProcessor, monkeypatch: pytest.MonkeyPatch
 ) -> None:
