@@ -10,6 +10,10 @@
 
 - Names for fault codes 75 (PV1 bus slow undervoltage), 145 (Grid relay overcurrent alarm) and 149 (BACKUP port overload warning, grid-connected operation), as the EcoFlow portal names them. They were collected by the cloud-based [niltrip/powerocean](https://github.com/niltrip/powerocean) integration, which reads the same codes.
 
+### Changed
+
+- **Battery Hold** is Emulated by default on Ocean 2 models (#295). A saved Native hold is reset to the model's default.
+
 ### Fixed
 
 - Battery control works with poll intervals above 10 s (#301).
@@ -20,8 +24,6 @@
 
 ### Changed
 
-- The **Battery Hold** default now depends on the model: Emulated on the Ocean 2 Three Phase, which ignores the battery power switch (#295), and Native on all other models. The update removes a saved Native hold, so the model's default applies. If you chose Native on an Ocean 2 Three Phase on purpose, choose it again under Configure.
-- A **Battery Hold** or **Battery Reserve** that is the same as the model's default is no longer saved. A default that changes in a later release then also applies to you.
 - The errors logged for a failed poll are translated, like the other errors of the integration.
 
 ### Fixed
