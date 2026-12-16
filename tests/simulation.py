@@ -32,6 +32,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import models as devic
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
+from tests.harness import emulated_traits
 
 POLL_S: Final = 5.0
 START: Final = datetime(2026, 9, 21, 9, 0, tzinfo=UTC)
@@ -320,7 +321,7 @@ class Simulation:
             write_setting=AsyncMock(),
             on_command_expired=self.command_expired,
             heartbeat=cast(Heartbeat, self.heartbeat),
-            battery_hold=self.battery_hold,
+            traits=emulated_traits(model, battery_hold=self.battery_hold.value),
         )
         asyncio.run(self._async_start(charge_limit, reserve))
 

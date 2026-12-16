@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import Field, dataclass, field, fields, replace
 from enum import IntEnum, IntFlag, StrEnum
 from functools import lru_cache
 from typing import Any, Final, NamedTuple
@@ -91,6 +91,13 @@ class ReserveSource(StrEnum):
     BATTERY_RESERVE = "battery_reserve"
 
 
+# Marks a trait the user may override, with the key it has in the entry's options.
+# The trait is then the model's default: with_options applies a valid choice, and
+# overrides keeps a choice out of the options while it is the model's anyway.
+# Such a trait is an enum, whose values are the choices.
+OPTION: Final = "option"
+
+
 @dataclass(frozen=True, slots=True)
 class ModelTraits:
     """What sets one model apart from the rest of the family.
@@ -125,12 +132,49 @@ class ModelTraits:
     guard_tracks_setpoints: bool = True
     # Whether the Battery Reserve is native. Only once --reserve-probe has shown the
     # inverter acting on a written reserve; the PowerOcean Plus does not (issue #144).
-    battery_reserve: ReserveSupport = ReserveSupport.EMULATED
-    # Whether the Battery Hold is native, unless the user chooses otherwise.
-    battery_hold: HoldSupport = HoldSupport.NATIVE
+    battery_reserve: ReserveSupport = field(
+        default=ReserveSupport.EMULATED, metadata={OPTION: "battery_reserve"}
+    )
+    # Whether the Battery Hold is native.
+    battery_hold: HoldSupport = field(
+        default=HoldSupport.NATIVE, metadata={OPTION: "battery_hold"}
+    )
     # Raised when a fix changes how energy counters are read, which resets using the
     # inverters own energy state.
     energy_state_revision: int = 0
+
+    @classmethod
+    def options(cls) -> tuple[Field[Any], ...]:
+        """Return the traits the user may override."""
+        return tuple(item for item in fields(cls) if OPTION in item.metadata)
+
+    def with_options(self, options: Mapping[str, Any]) -> ModelTraits:
+        """Return these traits with the user's choices in *options* applied.
+
+        A choice that is not one of the trait's values is ignored.
+        """
+        chosen: dict[str, Any] = {}
+        for item in self.options():
+            kind = type(getattr(self, item.name))
+            value = options.get(item.metadata[OPTION])
+            if value in tuple(kind):
+                chosen[item.name] = kind(value)
+        return replace(self, **chosen)
+
+    def overrides(self, options: Mapping[str, Any]) -> dict[str, Any]:
+        """Return *options* without the choices that are these traits anyway.
+
+        Kept out, the model's default applies, so it reaches the entry when a later
+        release changes it.
+        """
+        defaults = {
+            item.metadata[OPTION]: getattr(self, item.name) for item in self.options()
+        }
+        return {
+            key: value
+            for key, value in options.items()
+            if key not in defaults or value != defaults[key]
+        }
 
     def identifies(
         self, product_number: int | None, product_category: int | None
@@ -253,20 +297,6 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         energy_state_revision=1,
     ),
 }
-
-
-def battery_reserve_for(model: InverterModel, option: str | None) -> ReserveSupport:
-    """Return the Battery Reserve set in the options, else the model's."""
-    if option in tuple(ReserveSupport):
-        return ReserveSupport(option)
-    return model.traits.battery_reserve
-
-
-def battery_hold_for(model: InverterModel, option: str | None) -> HoldSupport:
-    """Return the Battery Hold set in the options, else the model's."""
-    if option in tuple(HoldSupport):
-        return HoldSupport(option)
-    return model.traits.battery_hold
 
 
 @dataclass(slots=True)
