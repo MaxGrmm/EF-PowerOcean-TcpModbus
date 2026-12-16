@@ -6,6 +6,10 @@
 
 - The errors logged for a failed poll are translated, like the other errors of the integration.
 
+### Fixed
+
+- An energy total that catches up after the inverter kept it flat for a long time is no longer held. The PowerOcean can keep a total at the same value for hours and then add several kWh at once. Such a rise is now accepted up to what the matching power reading measured since the total last rose, so it shows at once and not up to 20 minutes later. A rise that the power reading did not measure is held as before.
+
 ## [2.14.1] - 2026-12-13
 
 ### Added

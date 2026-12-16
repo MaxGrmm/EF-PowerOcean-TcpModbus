@@ -12,7 +12,12 @@ from typing import Any, Final, TypeIs
 from homeassistant.util import dt
 
 from .definitions import ENERGY_SENSOR_MAP, EcoflowEnergySensorEntityDescription
-from .powerocean.const import DEFAULT_MAX_POWER, ENERGY_RESOLUTION_KWH
+from .powerocean.const import (
+    DEFAULT_MAX_POWER,
+    ENERGY_RESOLUTION_KWH,
+    GRID_ENERGY_MAX_GAP_S,
+)
+from .powerocean.grid_energy import split_energy
 from .powerocean.util import parse_datetime
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,6 +55,23 @@ WITNESS_MIN_READS: Final = 3
 # counter fits.
 WITNESS_TOLERANCE_KWH: Final = 0.02
 WITNESS_TOLERANCE_SHARE: Final = 0.02
+
+# The power reading that measures the energy of each total. Grid Power is split
+# into import and export; for the others the size of the power counts, so their
+# sign does not matter.
+MEASURED_BY: Final = {
+    "grid_import_total": ("grid_power", "import"),
+    "grid_export_total": ("grid_power", "export"),
+    "solar_total": ("solar_power", "size"),
+    "bat_charged_total": ("battery_power", "size"),
+    "bat_discharged_total": ("battery_power", "size"),
+    "inverter_ac_in_total": ("inverter_output_power", "size"),
+    "inverter_ac_out_total": ("inverter_output_power", "size"),
+}
+# A total may rise this much more than its power measured: the counter and the
+# power reading can differ by a few percent, and a step adds its resolution.
+MEASURED_SHARE: Final = 1.25
+MEASURED_SLACK_KWH: Final = 0.1
 
 
 @dataclass(slots=True)
@@ -142,6 +164,10 @@ class EnergyProcessor:
         # Totals held on their latest read, with what the device reported. Not
         # saved: the next poll after a restart finds them again.
         self.held: dict[str, HeldTotal] = {}
+        # The energy each total's power reading measured since the total last
+        # rose. Not saved: after a restart the budget starts from the last poll.
+        self.measured: dict[str, float] = {}
+        self._last_power: dict[str, tuple[float, datetime]] = {}
 
     def dump_state(self) -> dict[str, Any]:
         """Return the processor state in a JSON-serializable form."""
@@ -210,6 +236,7 @@ class EnergyProcessor:
             self.held.pop(key, None)
             self.first_reads.pop(key, None)
             self.witness_runs.pop(key, None)
+            self.measured.pop(key, None)
             _LOGGER.info(
                 "Offset of %s changed from %s to %s kWh; it continues from %s kWh",
                 key,
@@ -225,12 +252,15 @@ class EnergyProcessor:
         raw_data: Mapping[str, Any],
         previous_data: Mapping[str, Any],
         previous_time: datetime | None,
+        distrusted: Collection[str] = (),
     ) -> dict[str, Any]:
         """Validate lifetime energy counters against physical plausibility.
 
         A lifetime counter never decreases, and it can rise at most as fast as
-        the configured maximum power allows. Implausible or missing readings
-        are replaced with the last validated value.
+        the configured maximum power allows, or as much as its power reading
+        measured since it last rose. Implausible or missing readings are replaced
+        with the last validated value. *distrusted* names readings, such as a
+        frozen power, that must not count.
         """
         result: dict[str, Any] = dict(raw_data)
 
@@ -243,6 +273,8 @@ class EnergyProcessor:
                     elapsed_seconds,
                 )
                 return dict(previous_data)
+
+        self._measure(raw_data, distrusted, now)
 
         for energy_sensor in ENERGY_SENSOR_MAP:
             if energy_sensor.is_calculated or energy_sensor.resets_daily:
@@ -303,6 +335,14 @@ class EnergyProcessor:
             max_believable_delta = self._max_believable_energy_delta(
                 energy_sensor, accepted_at, now
             )
+            # The PowerOcean can keep a total flat for hours and then catch up:
+            # what its power measured in that time is believable too.
+            measured = self.measured.get(key, 0.0)
+            if measured > 0:
+                max_believable_delta = max(
+                    max_believable_delta,
+                    measured * MEASURED_SHARE + MEASURED_SLACK_KWH,
+                )
 
             if energy_delta < 0 or energy_delta > max_believable_delta:
                 if (
@@ -323,6 +363,7 @@ class EnergyProcessor:
                     )
                     self.accepted_at[key] = now
                     self.held.pop(key, None)
+                    self.measured.pop(key, None)
                     self._restart_daily_from_device(key)
                     continue
                 result[key] = baseline
@@ -332,20 +373,58 @@ class EnergyProcessor:
                 _LOGGER.debug(
                     "Hold implausible %s! (raw energy: %s baseline: %s "
                     "delta energy: %s "
-                    "max delta: %s accepted at: %s)",
+                    "max delta: %s measured: %s accepted at: %s)",
                     key,
                     current_energy,
                     baseline,
                     round(energy_delta, 2),
                     round(max_believable_delta, 4),
+                    round(measured, 4),
                     accepted_at.time(),
                 )
             else:
                 self.accepted_at[key] = now
+                if energy_delta > 0:
+                    self.measured.pop(key, None)
                 self.held.pop(key, None)
                 self.witness_runs.pop(key, None)
 
         return result
+
+    def _measure(
+        self, raw_data: Mapping[str, Any], distrusted: Collection[str], now: datetime
+    ) -> None:
+        """Add the energy each power reading measured since the last poll.
+
+        A missing or distrusted reading, or one after a gap of more than a few
+        polls, adds nothing: that energy is unknown.
+        """
+        added: dict[str, tuple[float, float]] = {}
+        for power_key in {power_key for power_key, _ in MEASURED_BY.values()}:
+            power = raw_data.get(power_key)
+            last = self._last_power.pop(power_key, None)
+            if (
+                power_key in distrusted
+                or not isinstance(power, (int, float))
+                or isinstance(power, bool)
+                or not math.isfinite(power)
+            ):
+                continue
+            self._last_power[power_key] = (float(power), now)
+            if last is None:
+                continue
+            seconds = (now - last[1]).total_seconds()
+            if not 0 < seconds <= GRID_ENERGY_MAX_GAP_S:
+                continue
+            added[power_key] = split_energy(last[0], float(power), seconds / 3600)
+        for key, (power_key, part) in MEASURED_BY.items():
+            if power_key not in added:
+                continue
+            imported, exported = added[power_key]
+            kwh = {"import": imported, "export": exported}.get(
+                part, imported + exported
+            )
+            self.measured[key] = self.measured.get(key, 0.0) + kwh
 
     def _daily_confirms(
         self,
@@ -402,6 +481,7 @@ class EnergyProcessor:
                 continue
             self.accepted_at[key] = now
             self.witness_runs.pop(key, None)
+            self.measured.pop(key, None)
             self._restart_daily_from_device(key)
             taken[key] = held.device
         return taken

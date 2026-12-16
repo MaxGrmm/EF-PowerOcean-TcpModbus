@@ -1333,6 +1333,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._with_grid_energy(raw_data),
             self._last_checked_data,
             self._last_checked_time,
+            self.control.reading_checks.distrusted,
         )
         result.update(self._energy_processor.raw_daily_values(raw_data))
         result.update(self._energy_processor.raw_total_values(raw_data))

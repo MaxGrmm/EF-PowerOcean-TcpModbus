@@ -218,7 +218,7 @@ Daily energy values are calculated from the corresponding lifetime counters beca
 
 ### Energy - Lifetime (Diagnostic)
 
-The lifetime totals above are checked before they are published: a value that drops, or rises faster than the configured maximum power allows, is held. These diagnostic sensors show what the device itself reports, so a held total can be told apart from a device that reports the same. They have no state class, so they never feed the Energy dashboard or long-term statistics.
+The lifetime totals above are checked before they are published: a value that drops, or rises more than the configured maximum power allows, is held. A rise up to the energy that the matching power reading measured since the total last rose is also accepted. The inverter can keep a total at the same value for hours and then add the energy of that time at once. These diagnostic sensors show what the device itself reports, so a held total can be told apart from a device that reports the same. They have no state class, so they never feed the Energy dashboard or long-term statistics.
 
 | Sensor                            | Entity key                  | Unit |
 | --------------------------------- | --------------------------- | ---- |
