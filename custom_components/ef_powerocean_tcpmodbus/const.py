@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Final
 
 from .powerocean.models import (
-    HoldSupport,
     InverterModel,
 )
 
@@ -79,11 +78,11 @@ DEFAULT_INVERTER_MODEL: Final = InverterModel.POWEROCEAN_THREE_PHASE
 OPTIONAL_STALLS_TO_DROP: Final = 3
 # The number that wrote it before the Battery Reserve took over, removed on setup.
 RETIRED_MIN_SOC_NUMBER_KEY: Final = "min_soc_limit_control"
-# Options: native or emulated Battery Reserve, prefilled with the model's.
+# Options: native or emulated Battery Reserve and Battery Hold, the model's unless
+# chosen otherwise. Only a choice that differs from the model's is stored, so a
+# model's default that changes in a later release reaches everyone who kept it. A
+# switch the inverter ignores raises a repair that offers the emulated hold.
 CONF_BATTERY_RESERVE: Final = "battery_reserve"
-# Options: native or emulated Battery Hold, native unless chosen. A switch the
-# inverter ignores raises a repair that offers the emulated one.
 CONF_BATTERY_HOLD: Final = "battery_hold"
-DEFAULT_BATTERY_HOLD: Final = HoldSupport.NATIVE
 # How many failed reading checks keep a snapshot of the readings for diagnostics.
 READING_CHECK_SNAPSHOTS: Final = 5

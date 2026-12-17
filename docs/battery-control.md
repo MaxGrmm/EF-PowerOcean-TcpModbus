@@ -18,9 +18,12 @@ Control and choosing a Battery Mode are described in the
 
 ## Hold battery
 
-How the battery is held is the **Battery Hold** integration option:
+How the battery is held is the **Battery Hold** integration option. It defaults to
+the model's: Emulated on all Ocean 2 models, as the Ocean 2 Three Phase ignores the
+switch (#295), Native on all PowerOcean models. Only a choice that differs from the model's is saved, so a
+default changed in a later release reaches everyone who kept it.
 
-- **Native** (default): the inverter's **battery power switch** blocks the battery, so
+- **Native**: the inverter's **battery power switch** blocks the battery, so
   it stays at 0 W and load steps go to the grid. A guard that holds the battery uses it
   too. Confirmed on the PowerOcean Plus only. If the battery supplies most of the house
   demand during holds for about 5 minutes, the inverter ignores the switch: Settings →

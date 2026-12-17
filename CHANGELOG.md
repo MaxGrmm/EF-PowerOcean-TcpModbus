@@ -6,6 +6,8 @@
 
 ### Changed
 
+- The **Battery Hold** default now depends on the model: Emulated on all Ocean 2 models, as the Ocean 2 Three Phase ignores the battery power switch (#295), and Native on all PowerOcean models. The update removes a saved Native hold, so the model's default applies. If you chose Native on an Ocean 2 on purpose, choose it again under Configure.
+- A **Battery Hold** or **Battery Reserve** that is the same as the model's default is no longer saved. A default that changes in a later release then also applies to you.
 - The errors logged for a failed poll are translated, like the other errors of the integration.
 
 ### Fixed

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import Field, dataclass, field, fields, replace
 from enum import IntEnum, IntFlag, StrEnum
 from functools import lru_cache
 from typing import Any, Final, NamedTuple
@@ -73,8 +73,9 @@ class HoldSupport(StrEnum):
     # so each load step reaches the battery before it is corrected.
     EMULATED = "emulated"
     # The battery power switch in the control word (BatterySwitch), which blocks the
-    # battery outright. Confirmed on the PowerOcean Plus only; where the inverter
-    # ignores it, a repair offers the emulated hold.
+    # battery outright. Confirmed on the PowerOcean Plus; the Ocean 2 Three Phase
+    # ignores it (issue #295), so no Ocean 2 uses it by default. Where else an
+    # inverter does, a repair offers the emulated hold.
     NATIVE = "native"
 
 
@@ -88,6 +89,13 @@ class ReserveSource(StrEnum):
     # The integration's reserve guard, at the Battery Reserve. Under a manual
     # command it is the only one, since the command outranks the app's reserve.
     BATTERY_RESERVE = "battery_reserve"
+
+
+# Marks a trait the user may override, with the key it has in the entry's options.
+# The trait is then the model's default: with_options applies a valid choice, and
+# overrides keeps a choice out of the options while it is the model's anyway.
+# Such a trait is an enum, whose values are the choices.
+OPTION: Final = "option"
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,10 +132,49 @@ class ModelTraits:
     guard_tracks_setpoints: bool = True
     # Whether the Battery Reserve is native. Only once --reserve-probe has shown the
     # inverter acting on a written reserve; the PowerOcean Plus does not (issue #144).
-    battery_reserve: ReserveSupport = ReserveSupport.EMULATED
+    battery_reserve: ReserveSupport = field(
+        default=ReserveSupport.EMULATED, metadata={OPTION: "battery_reserve"}
+    )
+    # Whether the Battery Hold is native.
+    battery_hold: HoldSupport = field(
+        default=HoldSupport.NATIVE, metadata={OPTION: "battery_hold"}
+    )
     # Raised when a fix changes how energy counters are read, which resets using the
     # inverters own energy state.
     energy_state_revision: int = 0
+
+    @classmethod
+    def options(cls) -> tuple[Field[Any], ...]:
+        """Return the traits the user may override."""
+        return tuple(item for item in fields(cls) if OPTION in item.metadata)
+
+    def with_options(self, options: Mapping[str, Any]) -> ModelTraits:
+        """Return these traits with the user's choices in *options* applied.
+
+        A choice that is not one of the trait's values is ignored.
+        """
+        chosen: dict[str, Any] = {}
+        for item in self.options():
+            kind = type(getattr(self, item.name))
+            value = options.get(item.metadata[OPTION])
+            if value in tuple(kind):
+                chosen[item.name] = kind(value)
+        return replace(self, **chosen)
+
+    def overrides(self, options: Mapping[str, Any]) -> dict[str, Any]:
+        """Return *options* without the choices that are these traits anyway.
+
+        Kept out, the model's default applies, so it reaches the entry when a later
+        release changes it.
+        """
+        defaults = {
+            item.metadata[OPTION]: getattr(self, item.name) for item in self.options()
+        }
+        return {
+            key: value
+            for key, value in options.items()
+            if key not in defaults or value != defaults[key]
+        }
 
     def identifies(
         self, product_number: int | None, product_category: int | None
@@ -219,6 +266,8 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         energy_in_watt_hours=True,
         rejects_unimplemented=True,
+        # It ignores the battery power switch (issue #295).
+        battery_hold=HoldSupport.EMULATED,
     ),
     InverterModel.OCEAN_2_SINGLE_PHASE: ModelTraits(
         "Ocean 2 Single Phase",
@@ -230,6 +279,8 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         rejects_unimplemented=True,
         guard_tracks_setpoints=False,
+        # Like the three-phase Ocean 2, unconfirmed (issue #295).
+        battery_hold=HoldSupport.EMULATED,
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1789469573432/EcoFlow%20OCEAN%202%20Plus%20Single-Phase_Datasheet_EN.pdf
     InverterModel.OCEAN_2_PLUS_SINGLE_PHASE: ModelTraits(
@@ -246,15 +297,10 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         reports_effective_feed_cap=False,
         # Fixes energy counters stored in kW before this fix
         energy_state_revision=1,
+        # Like the three-phase Ocean 2, unconfirmed (issue #295).
+        battery_hold=HoldSupport.EMULATED,
     ),
 }
-
-
-def battery_reserve_for(model: InverterModel, option: str | None) -> ReserveSupport:
-    """Return the Battery Reserve set in the options, else the model's."""
-    if option in tuple(ReserveSupport):
-        return ReserveSupport(option)
-    return model.traits.battery_reserve
 
 
 @dataclass(slots=True)

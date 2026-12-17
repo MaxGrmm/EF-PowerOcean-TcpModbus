@@ -43,7 +43,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.grid_energy import (
     GridEnergyIntegrator,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.telemetry import TelemetryData
-from tests.harness import MockConfigEntry
+from tests.harness import MockConfigEntry, emulated_traits
 
 
 def _set_verified(coordinator: Any, verified: bool) -> None:
@@ -76,7 +76,7 @@ def coordinator():
     instance.port = 502
     instance.config_entry = cast(
         EcoflowConfigEntry,
-        SimpleNamespace(entry_id="entry", unique_id="R371ZD1AZH3X0450"),
+        SimpleNamespace(entry_id="entry", unique_id="R371ZD1AZH3X0450", options={}),
     )
     instance.identity_guard = IdentityGuard(
         instance.hass, instance.config_entry, instance._modbus_client, instance.host
@@ -120,6 +120,7 @@ def coordinator():
         on_refresh=AsyncMock(),
         write_setting=instance._async_write_register,
         on_command_expired=Mock(),
+        traits=emulated_traits(instance.inverter_model),
     )
     instance._energy_processor = EnergyProcessor(instance.limits)
     instance._energy_offsets = {}
@@ -167,7 +168,7 @@ async def test_modbus_control_enablement_comes_from_config_entry(
     )
     config_entry = MockConfigEntry(
         domain=const.DOMAIN,
-        minor_version=2,
+        minor_version=3,
         data={const.CONF_HOST: "192.0.2.10"},
         options=entry_options,
     )

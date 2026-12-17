@@ -20,9 +20,11 @@ from custom_components.ef_powerocean_tcpmodbus import config_flow, const
 from custom_components.ef_powerocean_tcpmodbus.health import watchdog
 from custom_components.ef_powerocean_tcpmodbus.health.outage import Cause
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
+from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
+from custom_components.ef_powerocean_tcpmodbus.powerocean.models import ModelTraits
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import RegisterType
 from tests.fake_inverter import HOST, FakeInverter
 from tests.harness import MockConfigEntry
@@ -130,7 +132,7 @@ def _configured_entry(
     entry = MockConfigEntry(
         domain=const.DOMAIN,
         unique_id=unique_id,
-        minor_version=2,
+        minor_version=3,
         title="EcoFlow PowerOcean (192.168.1.10)",
         data={const.CONF_HOST: "192.168.1.10", const.CONF_PORT: port},
         options=options or {},
@@ -161,16 +163,49 @@ async def test_options_leave_the_connection_alone(
     assert entry.data[const.CONF_HOST] == "192.168.1.10"
 
 
+def test_the_overridable_traits_are_stored_under_the_option_keys() -> None:
+    keys = {item.metadata[device_models.OPTION] for item in ModelTraits.options()}
+
+    assert keys == {const.CONF_BATTERY_RESERVE, const.CONF_BATTERY_HOLD}
+
+
 @pytest.mark.usefixtures("enable_custom_integrations", "device_settings")
-async def test_battery_hold_is_native_until_chosen(hass: HomeAssistant) -> None:
-    entry = _configured_entry(hass)
+@pytest.mark.parametrize(
+    ("model", "default"),
+    (("powerocean_plus", "native"), ("ocean_2", "emulated")),
+)
+async def test_battery_hold_is_the_models_and_saved_only_when_it_differs(
+    hass: HomeAssistant, model: str, default: str
+) -> None:
+    """The model's default is not saved, so a later release can change it."""
+    entry = _configured_entry(hass, {const.CONF_INVERTER_MODEL: model})
 
     form = await hass.config_entries.options.async_init(entry.entry_id)
     field = next(key for key in _fields(form) if key == const.CONF_BATTERY_HOLD)
     await hass.config_entries.options.async_configure(form["flow_id"], {})
 
-    assert field.default() == "native"
-    assert entry.options[const.CONF_BATTERY_HOLD] == "native"
+    assert field.default() == default
+    assert const.CONF_BATTERY_HOLD not in entry.options
+    assert const.CONF_BATTERY_RESERVE not in entry.options
+
+
+@pytest.mark.usefixtures("enable_custom_integrations", "device_settings")
+async def test_a_battery_hold_back_at_the_models_is_no_longer_saved(
+    hass: HomeAssistant,
+) -> None:
+    entry = _configured_entry(hass)
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {const.CONF_BATTERY_HOLD: "emulated"}
+    )
+    assert entry.options[const.CONF_BATTERY_HOLD] == "emulated"
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {const.CONF_BATTERY_HOLD: "native"}
+    )
+    assert const.CONF_BATTERY_HOLD not in entry.options
 
 
 @pytest.mark.usefixtures("enable_custom_integrations", "device_settings")

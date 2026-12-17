@@ -20,7 +20,14 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from .const import CONF_ALERT_VERBOSITY, CONF_HOST, CONF_PORT, DOMAIN
+from .config_flow import without_model_defaults
+from .const import (
+    CONF_ALERT_VERBOSITY,
+    CONF_BATTERY_HOLD,
+    CONF_HOST,
+    CONF_PORT,
+    DOMAIN,
+)
 from .control import ControlInputs
 from .coordinator import (
     EcoflowConfigEntry,
@@ -30,6 +37,7 @@ from .coordinator import (
 from .health import issues, outage, watchdog
 from .modbus import async_prepare
 from .models import AlertVerbosity
+from .powerocean.models import HoldSupport
 from .powerocean.reading_checks import KEYS as READING_CHECK_KEYS
 from .services import async_setup_services
 
@@ -134,10 +142,11 @@ def _async_make_device_physical(hass: HomeAssistant, entry: EcoflowConfigEntry) 
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Copy the settings of an older entry from its data to its options.
+    """Bring the options of an older entry up to date.
 
-    Copied, not moved: an earlier release still finds them in the data, and as
-    the version only goes up by a minor one, it still loads the entry.
+    The settings are copied from its data, not moved: an earlier release still finds
+    them there, and as the version only goes up by a minor one, it still loads the
+    entry.
     """
     if entry.version == 1 and entry.minor_version < 2:
         connection = {CONF_HOST, CONF_PORT}
@@ -150,6 +159,21 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             minor_version=2,
         )
         _LOGGER.debug("Copied the settings of %s to its options", entry.title)
+    if entry.version == 1 and entry.minor_version < 3:
+        # A Battery Reserve or Hold saved as the model's is dropped, so the model's
+        # applies. A native hold is dropped on every model: until the model chose,
+        # the options form saved native for anyone who kept the default, so it says
+        # nothing of a choice. One made on purpose is lost where a model's default
+        # is now emulated, which is where the switch is known to be ignored.
+        options = {
+            key: value
+            for key, value in entry.options.items()
+            if not (key == CONF_BATTERY_HOLD and value == HoldSupport.NATIVE)
+        }
+        hass.config_entries.async_update_entry(
+            entry, options=without_model_defaults(options), minor_version=3
+        )
+        _LOGGER.debug("Dropped the model's defaults from %s", entry.title)
     return True
 
 
