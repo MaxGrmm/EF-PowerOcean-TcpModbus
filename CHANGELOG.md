@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [2.14.2] - 2026-12-17
+
 ### Changed
 
 - The errors logged for a failed poll are translated, like the other errors of the integration.
