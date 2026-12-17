@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Names for fault codes 75 (PV1 bus slow undervoltage), 145 (Grid relay overcurrent alarm) and 149 (BACKUP port overload warning, grid-connected operation), as the EcoFlow portal names them. They were collected by the cloud-based [niltrip/powerocean](https://github.com/niltrip/powerocean) integration, which reads the same codes.
+
 ## [2.14.2] - 2026-12-17
 
 ### Changed
