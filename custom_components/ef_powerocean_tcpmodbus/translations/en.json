@@ -230,6 +230,7 @@
     },
     "fault_code": {
       "options": {
+        "75": "PV1 bus slow undervoltage",
         "80": "PV3 hardware overcurrent",
         "100": "Power outage",
         "101": "Grid undervoltage",
@@ -238,6 +239,8 @@
         "128": "Bus fast overvoltage",
         "139": "Voltage flicker alarm",
         "140": "Sudden grid voltage phase change alarm",
+        "145": "Grid relay overcurrent alarm",
+        "149": "BACKUP port overload warning (grid-connected operation)",
         "156": "Grid reconnection waiting",
         "163": "12V auxiliary power fault",
         "179": "Inverter module power-on notification",
