@@ -26,9 +26,9 @@ checked and corrected. For setup and battery control, see the
 | Sensor        | Unit | Description                                                       |
 | ------------- | ---- | ----------------------------------------------------------------- |
 | House Power   | W    | Current house consumption                                         |
-| Grid Power    | W    | Grid exchange (negative = export)                                 |
+| Grid Power    | W    | Grid exchange (positive = import, negative = export)              |
 | Solar Power   | W    | Total PV generation (sum of active strings)                       |
-| Battery Power | W    | Battery charge/discharge power                                    |
+| Battery Power | W    | Battery power (positive = charge, negative = discharge)           |
 | Solar Surplus | W    | Solar Power minus House Power; negative when the house draws more |
 
 ## Battery
@@ -218,7 +218,7 @@ Daily energy values are calculated from the corresponding lifetime counters beca
 
 ### Energy - Lifetime (Diagnostic)
 
-The lifetime totals above are checked before they are published: a value that drops, or rises faster than the configured maximum power allows, is held. These diagnostic sensors show what the device itself reports, so a held total can be told apart from a device that reports the same. They have no state class, so they never feed the Energy dashboard or long-term statistics.
+The lifetime totals above are checked before they are published: a value that drops, or rises faster than the configured maximum power allows, is held. Grid Import Total and Grid Export Total may also rise by up to the energy that Grid Power measured since they last rose. The inverter can keep a total at the same value for hours and then add the energy of that time at once. Grid Power is measured on each poll, so this works best with a short scan interval. Energy during a gap of more than 2 minutes between polls, such as a restart, is not measured. These diagnostic sensors show what the device itself reports, so a held total can be told apart from a device that reports the same. They have no state class, so they never feed the Energy dashboard or long-term statistics.
 
 | Sensor                            | Entity key                  | Unit |
 | --------------------------------- | --------------------------- | ---- |

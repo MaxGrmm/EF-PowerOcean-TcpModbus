@@ -6,6 +6,11 @@
 
 - The errors logged for a failed poll are translated, like the other errors of the integration.
 
+### Fixed
+
+- A grid energy total that catches up after the inverter kept it flat for a long time is no longer held. The PowerOcean can keep a total at the same value for hours and then add several kWh at once. Such a rise is now accepted up to what Grid Power measured since the total last rose, so it shows at once and not up to 20 minutes later. A rise that Grid Power did not measure is held as before.
+- The "Entities unavailable after a good poll" alert no longer counts entities that the integration no longer creates for the model, such as Feed-in Power Max Effective and Feed-in Power Max Percent on the PowerOcean Plus. They stay in the entity registry as unavailable and can be removed there.
+
 ## [2.14.1] - 2026-12-13
 
 ### Added

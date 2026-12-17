@@ -284,8 +284,10 @@ DEVICE_INFO_EXTRA: Final = (PROTOCOL_VERSION, DEVICE_ADDRESS)
 MODBUS_REGISTERS: Final[tuple[RegisterDef, ...]] = (
     RegisterDef("grid_connection_code", 40513, RegisterType.UINT16, optional=True),
     RegisterDef("house_power", 40519, signal=Signal.MEASURE),
+    # Importing positive, exporting negative.
     RegisterDef("grid_power", 40521, signal=Signal.MEASURE),
     RegisterDef("solar_power", 40523, signal=Signal.MEASURE),
+    # Charging positive, discharging negative.
     RegisterDef("battery_power", 40525, signal=Signal.MEASURE),
     RegisterDef("battery_soc", 40527, RegisterType.UINT16, signal=Signal.LEVEL),
     RegisterDef("inverter_rated_power", 40528, RegisterType.UINT32),

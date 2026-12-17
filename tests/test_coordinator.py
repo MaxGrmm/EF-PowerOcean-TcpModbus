@@ -2157,6 +2157,55 @@ def test_calculated_grid_energy_continues_from_the_totals_shown(
     assert result["grid_import_total_raw"] == 0.0
 
 
+def test_a_grid_catch_up_that_grid_power_measured_shows_at_once(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay: the inverter keeps grid import flat for an hour, then catches up."""
+    start = datetime(2026, 12, 16, 7, tzinfo=UTC)
+    flat = _grid_frame(3200.0, grid_import_total=2709.39, grid_export_total=2.39)
+    coordinator._last_checked_data = {
+        "grid_import_total": 2709.39,
+        "grid_export_total": 2.39,
+    }
+    coordinator._last_checked_time = start - timedelta(seconds=5)
+    coordinator._energy_processor.accepted_at = dict.fromkeys(
+        ("grid_import_total", "grid_export_total"), start - timedelta(seconds=5)
+    )
+    now = start
+    for poll in range(720):
+        now = start + poll * timedelta(seconds=5)
+        run_update(coordinator, flat, now, monkeypatch)
+
+    result = run_update(
+        coordinator,
+        {**flat, "grid_import_total": 2712.59},
+        now + timedelta(seconds=5),
+        monkeypatch,
+    )
+
+    assert result["grid_import_total"] == 2712.59
+    assert "grid_import_total" not in coordinator._energy_processor.held
+
+
+def test_calculated_grid_energy_is_not_checked_against_grid_power(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 16, 7, tzinfo=UTC)
+    coordinator._ena_calc_grid_energy = True
+    coordinator._last_checked_data = {"grid_import_total": 12.0}
+    coordinator._last_checked_time = start - timedelta(seconds=5)
+
+    for poll in range(13):
+        run_update(
+            coordinator,
+            _grid_frame(3600.0),
+            start + poll * timedelta(seconds=5),
+            monkeypatch,
+        )
+
+    assert coordinator._energy_processor.measured == {}
+
+
 def test_a_distrusted_grid_power_counts_no_grid_energy(
     coordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:

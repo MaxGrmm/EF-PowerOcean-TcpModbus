@@ -27,7 +27,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar, Final, cast
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry
 from homeassistant.helpers import issue_registry as ir
@@ -653,7 +653,11 @@ _READING_DOMAINS: Final = frozenset({"sensor", "binary_sensor"})
 def unavailable_keys(
     hass: HomeAssistant, entry: ConfigEntry, entries: Iterable[Any] | None = None
 ) -> frozenset[str]:
-    """Return the keys of this entry's enabled readings that show unavailable."""
+    """Return the keys of this entry's enabled readings that show unavailable.
+
+    A registry entry that no entity claims, such as a sensor the model no longer
+    has, shows unavailable with `restored` set; it is not a reading.
+    """
     prefix = f"{entry.entry_id}_"
     if entries is None:
         entries = entity_registry.async_entries_for_config_entry(
@@ -666,6 +670,7 @@ def unavailable_keys(
         and not registry_entry.disabled_by
         and (state := hass.states.get(registry_entry.entity_id)) is not None
         and state.state == STATE_UNAVAILABLE
+        and not state.attributes.get(ATTR_RESTORED)
     )
 
 

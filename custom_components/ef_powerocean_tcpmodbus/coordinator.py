@@ -1329,10 +1329,12 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raw_data["battery_capacity"]
             )
         self._size_battery_limits(raw_data.get("battery_capacity"))
+        with_grid_energy, measured = self._with_grid_energy(raw_data)
         result = self._energy_processor.validate_totals(
-            self._with_grid_energy(raw_data),
+            with_grid_energy,
             self._last_checked_data,
             self._last_checked_time,
+            measured,
         )
         result.update(self._energy_processor.raw_daily_values(raw_data))
         result.update(self._energy_processor.raw_total_values(raw_data))
@@ -1351,12 +1353,16 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             result, self._last_checked_data, is_daily_reset=is_daily_reset
         )
 
-    def _with_grid_energy(self, raw_data: Mapping[str, Any]) -> dict[str, Any]:
-        """Return the device's readings, offset, with the grid totals to validate.
+    def _with_grid_energy(
+        self, raw_data: Mapping[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, float]]:
+        """Return the device's readings, offset, with the grid totals to validate,
+        and the grid energy Grid Power measured since the last poll.
 
         With grid energy calculated, the grid totals are integrated from Grid Power
         instead. They already continue from the totals published, so no offset is
-        added to them. The (Device) sensors still show what the inverter reports.
+        added to them, and Grid Power cannot check them. The (Device) sensors still
+        show what the inverter reports.
         """
         integrator = self._grid_energy
         if not self._ena_calc_grid_energy:
@@ -1376,12 +1382,16 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if "grid_power" in self.control.reading_checks.distrusted
             else raw_data.get("grid_power")
         )
-        kwh = sum(integrator.add(power, now))
-        integrator.observe_registers(raw_data, kwh, now)
+        imported, exported = integrator.add(power, now)
+        integrator.observe_registers(raw_data, imported + exported, now)
         result = self._energy_processor.apply_offsets(raw_data)
         if integrator.active:
             result.update(integrator.totals())
-        return result
+            return result, {}
+        return result, {
+            "grid_import_total": imported,
+            "grid_export_total": exported,
+        }
 
     def _hold_battery_capacity(self, capacity_wh: float | None) -> float | None:
         """Return a plausible capacity, else the last one read.
