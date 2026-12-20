@@ -1589,6 +1589,29 @@ def _optional_block_coordinator(coordinator):
     return coordinator
 
 
+@pytest.mark.parametrize(
+    ("key", "word", "expected"),
+    (
+        ("battery_count", 0, 0.0),
+        ("battery_count", 12, 12.0),
+        ("battery_count", 13, None),
+        ("soc_battery_1", 0, 0.0),
+        ("soc_battery_12", 100, 100.0),
+        ("soc_battery_1", 101, None),
+        ("soc_battery_12", 0xFFFF, None),
+    ),
+)
+def test_battery_module_readings_use_documented_ranges(
+    coordinator, key, word, expected
+) -> None:
+    register = register_map.REGISTERS_BY_KEY[key]
+    coordinator._register_blocks = (register_map.RegisterBlock((register,)),)
+    coordinator._modbus_client.async_read.return_value = [word]
+
+    assert asyncio.run(coordinator.async_get_raw_data()) == {key: expected}
+    assert coordinator._raw_blocks[register.address] == [word]
+
+
 def test_a_refused_optional_block_is_probed_register_by_register(coordinator) -> None:
     """One register the firmware lacks must not blank the rest of the poll."""
     _optional_block_coordinator(coordinator)
