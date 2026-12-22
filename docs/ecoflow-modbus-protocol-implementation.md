@@ -157,9 +157,6 @@ the default entities:
 counter rose by 189 while the solar power register averaged 517 W, which
 integrates to 190 Wh.
 
-The poll discards a battery module count (42081) above 12 and per-module
-SOC values (42082–42093) above 100%. The raw words remain in diagnostics.
-
 ## Not yet mapped
 
 The specification documents a few registers the integration does not read, as

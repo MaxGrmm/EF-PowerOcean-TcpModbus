@@ -183,6 +183,10 @@
       "title": "Der Wechselrichter unter {host} aktualisiert seine Messwerte nicht mehr",
       "description": "Der Wechselrichter antwortet noch, aber die meisten seiner Messwerte haben sich mindestens seit {since} nicht geändert. Stillstehende Messwerte werden als nicht verfügbar angezeigt, und die Modbus-Steuerung überlässt den Wechselrichter, falls aktiv, seiner eigenen Logik. Starten Sie den Wechselrichter gemäß der Bedienungsanleitung neu. Dieses Problem verschwindet, sobald sich die Messwerte wieder ändern. Wenn es immer wieder auftritt, melden Sie es mit den Diagnosedaten der Integration und der Firmware-Version des Wechselrichters."
     },
+    "soc_out_of_range": {
+      "title": "Der Wechselrichter unter {host} meldet einen ungültigen Batterieladezustand",
+      "description": "Seit {since} liegt mindestens ein gemeldeter Batterieladezustand außerhalb von 0 bis 100 %. Betroffene Sensoren sind bei ungültigen Messwerten nicht verfügbar. Vergleichen Sie die Ladezustände mit der EcoFlow-App. Falls das Problem wiederholt auftritt, melden Sie es mit den Diagnosedaten der Integration und der Firmware-Version des Wechselrichters. Sobald die Prüfung wieder erfolgreich ist, verschwindet die Meldung."
+    },
     "alert": {
       "title": "Hinweis: {title}",
       "fix_flow": {

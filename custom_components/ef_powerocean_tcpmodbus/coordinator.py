@@ -1244,11 +1244,11 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if register.key in POWER_SETPOINT_KEYS:
             return decode_power_setpoint(words, traits.high_word_first)
         value = decode_register(words, register.data_type, traits.high_word_first)
-        if value is None:
-            return None
-        if register.max_value is not None and value > register.max_value:
-            return None
-        if traits.energy_in_watt_hours and register.key in DEVICE_ENERGY_KEYS:
+        if (
+            value is not None
+            and traits.energy_in_watt_hours
+            and register.key in DEVICE_ENERGY_KEYS
+        ):
             value = round(value / 1000, 3)
         return value
 

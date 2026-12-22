@@ -14,7 +14,6 @@ from .const import (
     FEED_IN_POWER_MAX_SETTING_KEY,
     HEARTBEAT_REGISTER,
     INVERTER_CAPACITY_KEY,
-    MAX_BATTERY_COUNT,
     RECTIFIER_CAPACITY_KEY,
 )
 from .models import (
@@ -111,7 +110,6 @@ class RegisterDef:
     # Not confirmed on every model. If reading it fails, it stops being polled,
     # where a required register would fail the poll.
     optional: bool = False
-    max_value: float | None = None
 
     def for_model(self, inverter_model: InverterModel) -> RegisterDef:
         """Return a concrete register definition for an inverter model."""
@@ -364,16 +362,10 @@ MODBUS_REGISTERS: Final[tuple[RegisterDef, ...]] = (
         )
         for fault_number, key in enumerate(FAULT_KEYS, start=1)
     ),
-    RegisterDef(
-        "battery_count", 42081, RegisterType.UINT16, max_value=MAX_BATTERY_COUNT
-    ),
+    RegisterDef("battery_count", 42081, RegisterType.UINT16),
     *(
         RegisterDef(
-            key,
-            42081 + battery_number,
-            RegisterType.UINT16,
-            signal=Signal.LEVEL,
-            max_value=100,
+            key, 42081 + battery_number, RegisterType.UINT16, signal=Signal.LEVEL
         )
         for battery_number, key in enumerate(BATTERY_SOC_KEYS, start=1)
     ),
