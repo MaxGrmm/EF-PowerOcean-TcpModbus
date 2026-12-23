@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The Repairs issue for an ignored battery power switch mentions AI mode (#301).
 - **Battery Hold** is Emulated by default again, as only the PowerOcean Plus is shown to follow Native for now (#295, #301). A saved Native is reset on all other models.
 
 ### Fixed

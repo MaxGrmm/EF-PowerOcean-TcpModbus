@@ -29,7 +29,8 @@ other models.
   demand during holds for about 5 minutes, the inverter ignores the switch: Settings →
   Repairs then offers to switch to Emulated with one click. A battery that only moves
   at a load step, or lets a few tens of watts through, stays on Native. Any movement
-  shows in the Control Status as **Limited by inverter**.
+  shows in the Control Status as **Limited by inverter**. Turn off AI mode in the EcoFlow
+  app: the inverter ignores the switch while it is on.
 - **Emulated**: a +1 W battery setpoint. The inverter corrects towards it in its own
   loop, so the battery swings a few hundred watts with each load step.
 

@@ -289,6 +289,8 @@ Measured on a PowerOcean Plus (firmware 3.0.21.24):
   but not discharge.
 - Lifted by that word alone under a battery setpoint, the battery overshot to 4.5-5 kW
   for a few seconds; through the default method first, to about 1.8 kW.
+- With AI mode on in the app, the battery kept discharging under 3. A setpoint was
+  followed.
 - The 40534 read-back shows the bits; the System Status (40530) does not.
 
 Only the PowerOcean Plus is shown to follow the switch for now. An Ocean 2 Three Phase
