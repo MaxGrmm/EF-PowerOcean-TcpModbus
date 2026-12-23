@@ -23,6 +23,7 @@ _OPERATING_MODE_SHIFT = 4
 _OPERATING_MODE_MASK = 0b111
 _SELF_USE_MODE = 1
 _INTELLIGENT_MODE = 2
+_FOLLOWING_SETPOINT_MODE = 7
 
 SYSTEM_ALERTS_NONE = "none"
 # Home Assistant shows a longer state as unknown; all 23 codes run to 463.
@@ -251,8 +252,9 @@ _OPERATING_MODES = {
     0: OperatingMode.STANDBY,
     1: OperatingMode.SELF_CONSUMPTION,
     2: OperatingMode.AI,
-    # 7 is not in the protocol. It is not battery heating: it shows while the battery
-    # follows a setpoint, from the EcoFlow app or over Modbus (#301).
+    # Not in the protocol. Seen under a Modbus setpoint and while the inverter charges
+    # the battery to the app's reserve; it is not battery heating (#301).
+    _FOLLOWING_SETPOINT_MODE: OperatingMode.FOLLOWING_SETPOINT,
 }
 
 
@@ -384,16 +386,20 @@ def calculate_derived_values(
         calculated["operating_mode"] = _OPERATING_MODES.get(
             operating_mode, OperatingMode.UNKNOWN
         )
-        # What the device says it follows, as opposed to what was commanded.
-        active_mode = ControlMode.from_status(
-            (system_modes >> _CONTROL_MODE_SHIFT) & _CONTROL_MODE_MASK
+        modbus_control = _is_bit_set(system_modes, _MODBUS_CONTROL_BIT)
+        # What the device says it follows, as opposed to what was commanded. It keeps
+        # the last method after handing back, so that only counts while it follows one.
+        active_mode = (
+            ControlMode.from_status(
+                (system_modes >> _CONTROL_MODE_SHIFT) & _CONTROL_MODE_MASK
+            )
+            if modbus_control or operating_mode == _FOLLOWING_SETPOINT_MODE
+            else ControlMode.DEFAULT
         )
         calculated["active_control_mode"] = (
             str(active_mode) if active_mode is not None else UNKNOWN_STATE
         )
-        calculated["device_modbus_control"] = _is_bit_set(
-            system_modes, _MODBUS_CONTROL_BIT
-        )
+        calculated["device_modbus_control"] = modbus_control
         calculated["bms_connected"] = _is_bit_set(system_modes, _BMS_CONNECTED_BIT)
         calculated["system_modes_hex"] = f"0x{system_modes:08X}"
 

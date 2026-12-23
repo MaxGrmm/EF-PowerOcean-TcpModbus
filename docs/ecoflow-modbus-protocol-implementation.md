@@ -189,7 +189,8 @@ places. Each of these is measured, and the code follows the hardware:
 | System Control Command (40534) and Heartbeat (40608) are write-only                             | Reading 40534 is answered on the PowerOcean Plus. 40608 is kept out of the reads                                                       |
 | Backup Power Ratio (40536) is read-write                                                        | The PowerOcean Plus stores a written value but keeps acting on the app's (`battery_reserve` trait)                                     |
 | Limitation Percentage of Feed to Grid (40573) and Maximum Grid Feed Power Current (40609) exist | Not on the PowerOcean Plus, see `unsupported_models` and the model traits                                                              |
-| System Status (40530) bits 4–6: 0 standby, 1 self-consumption, 2 AI                             | Also 7, while the battery follows a setpoint from the app or over Modbus. It is not battery heating                                    |
+| System Status (40530) bits 4–6: 0 standby, 1 self-consumption, 2 AI                             | Also 7, while the battery follows a Modbus setpoint or charges to the app's reserve. It is not battery heating                         |
+| System Status (40530) bits 7–10: the control method                                             | Keeps the last method after control is handed back, when bit 11 clears                                                                 |
 
 ### What the Local API page corrects
 
@@ -288,6 +289,8 @@ Measured on a PowerOcean Plus (firmware 3.0.21.24):
   but not discharge.
 - Lifted by that word alone under a battery setpoint, the battery overshot to 4.5-5 kW
   for a few seconds; through the default method first, to about 1.8 kW.
+- With AI mode on in the app, the battery kept discharging under 3. A setpoint was
+  followed.
 - The 40534 read-back shows the bits; the System Status (40530) does not.
 
 Only the PowerOcean Plus is shown to follow the switch for now. An Ocean 2 Three Phase

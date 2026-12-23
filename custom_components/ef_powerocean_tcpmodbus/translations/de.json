@@ -171,7 +171,7 @@
         "step": {
           "confirm": {
             "title": "Batterie mit einem Sollwert von +1 W halten",
-            "description": "Beim Halten der Batterie lud oder entlud sie weiter, obwohl die Integration sie mit dem Batterieschalter des Wechselrichters gesperrt hatte. Dieser Wechselrichter scheint den Schalter zu ignorieren.\n\nBestätigen Sie, um stattdessen das emulierte Batterie halten zu verwenden: ein Batterie-Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt. Die Integration wird einmal neu geladen.\n\nSie können das in den [Einstellungen]({settings_page}) der Integration wieder ändern: Wählen Sie Konfigurieren und stellen Sie Batterie halten ein. Bitte melden Sie in einem [neuen Issue]({report_url}), welches Wechselrichtermodell und welche Firmware den Schalter ignoriert, damit der Standard dafür angepasst werden kann."
+            "description": "Beim Halten der Batterie lud oder entlud sie weiter, obwohl die Integration sie mit dem Batterieschalter des Wechselrichters gesperrt hatte. Dieser Wechselrichter scheint den Schalter zu ignorieren.\n\nWenn der KI-Modus in der EcoFlow-App aktiv ist, schalten Sie ihn zuerst aus: Solange er aktiv ist, ignoriert der Wechselrichter den Schalter.\n\nBestätigen Sie, um stattdessen das emulierte Batterie halten zu verwenden: ein Batterie-Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt. Die Integration wird einmal neu geladen.\n\nSie können das in den [Einstellungen]({settings_page}) der Integration wieder ändern: Wählen Sie Konfigurieren und stellen Sie Batterie halten ein. Bitte melden Sie in einem [neuen Issue]({report_url}), welches Wechselrichtermodell und welche Firmware den Schalter ignoriert, damit der Standard dafür angepasst werden kann."
           }
         },
         "abort": {
@@ -592,6 +592,7 @@
           "standby": "Standby",
           "self_consumption": "Eigenverbrauch",
           "ai": "KI",
+          "following_setpoint": "Folgt Sollwert",
           "unknown": "Unbekannt"
         }
       },

@@ -100,24 +100,24 @@ so the integration disables them, and enables them again once a meter reports.
 
 ## Status
 
-| Sensor               | Values                                          | Description                                                 |
-| -------------------- | ----------------------------------------------- | ----------------------------------------------------------- |
-| Grid Mode            | Grid-connected / Islanded                       | On-grid or off-grid operation                               |
-| Operating Mode       | Standby / Self-consumption / AI / Unknown       | Working mode reported by the inverter                       |
-| Self-powered Mode    | Active / Inactive                               | Self-consumption mode                                       |
-| Intelligent Mode     | Active / Inactive                               | AI mode                                                     |
-| System Fault         |                                                 | Device reports an abnormal system state                     |
-| System Alerts        | None / alert codes                              | Alerts the device reports, comma-separated                  |
-| System Powered On    |                                                 | Device is powered on (diagnostic)                           |
-| Modbus Control       |                                                 | The device is accepting our commands                        |
-| Control Status       |                                                 | What the selected battery mode is achieving                 |
-| Battery Power Switch | Both ways / No charging / No discharging / Held | The switch last sent, with native Battery Hold (diagnostic) |
-| Control Test         | Idle / Running / Done / Aborted                 | The last run of the control test (diagnostic)               |
-| Reading Check        | Problem / OK                                    | A check shows readings wrong (diagnostic)                   |
+| Sensor               | Values                                                         | Description                                                 |
+| -------------------- | -------------------------------------------------------------- | ----------------------------------------------------------- |
+| Grid Mode            | Grid-connected / Islanded                                      | On-grid or off-grid operation                               |
+| Operating Mode       | Standby / Self-consumption / AI / Following setpoint / Unknown | Working mode reported by the inverter                       |
+| Self-powered Mode    | Active / Inactive                                              | Self-consumption mode                                       |
+| Intelligent Mode     | Active / Inactive                                              | AI mode                                                     |
+| System Fault         |                                                                | Device reports an abnormal system state                     |
+| System Alerts        | None / alert codes                                             | Alerts the device reports, comma-separated                  |
+| System Powered On    |                                                                | Device is powered on (diagnostic)                           |
+| Modbus Control       |                                                                | The device is accepting our commands                        |
+| Control Status       |                                                                | What the selected battery mode is achieving                 |
+| Battery Power Switch | Both ways / No charging / No discharging / Held                | The switch last sent, with native Battery Hold (diagnostic) |
+| Control Test         | Idle / Running / Done / Aborted                                | The last run of the control test (diagnostic)               |
+| Reading Check        | Problem / OK                                                   | A check shows readings wrong (diagnostic)                   |
 
-_Operating Mode_ shows Unknown for a mode that is not in EcoFlow's protocol. Mode 7 is
-one: the inverter reports it while the battery follows a setpoint, from the EcoFlow app
-or from Modbus Control.
+_Operating Mode_ shows the mode set in the EcoFlow app, also while Modbus Control is on.
+It shows Following setpoint instead while a battery mode sets a power, or while the
+inverter charges the battery to the app's reserve.
 
 No known register shows whether the inverter is heating the batteries. In the cold, the
 inverter can list fault 256, Battery temperature too low, for each pack.

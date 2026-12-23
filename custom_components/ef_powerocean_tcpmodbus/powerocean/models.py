@@ -314,6 +314,8 @@ class OperatingMode(StrEnum):
     STANDBY = "standby"
     SELF_CONSUMPTION = "self_consumption"
     AI = "ai"
+    # The battery follows a power setpoint, from Modbus or the inverter itself.
+    FOLLOWING_SETPOINT = "following_setpoint"
     UNKNOWN = "unknown"
 
 
