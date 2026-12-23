@@ -15,10 +15,9 @@ from homeassistant.components.number import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, RETIRED_MIN_SOC_NUMBER_KEY, UNIT_OF_RATIO
+from .const import RETIRED_MIN_SOC_NUMBER_KEY, UNIT_OF_RATIO
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
 from .definitions import (
     BATTERY_RESERVE_SOC_NUMBER,
@@ -27,7 +26,7 @@ from .definitions import (
     ControlNumberEntityDescription,
     EcoflowNumberEntityDescription,
 )
-from .entity import EcoFlowBaseEntity
+from .entity import EcoFlowBaseEntity, async_remove_entity
 from .powerocean.const import CONTROL_FEATURES
 from .powerocean.models import ControlFeature, requires_modbus_control
 
@@ -77,11 +76,7 @@ async def async_setup_entry(
         )
     )
     # The Battery Reserve took over the number that wrote the reserve register.
-    registry = er.async_get(hass)
-    if retired := registry.async_get_entity_id(
-        "number", DOMAIN, f"{entry.entry_id}_{RETIRED_MIN_SOC_NUMBER_KEY}"
-    ):
-        registry.async_remove(retired)
+    async_remove_entity(hass, entry, "number", RETIRED_MIN_SOC_NUMBER_KEY)
     entities.extend(
         EcoFlowGenericNumber(coordinator, entry, number_def)
         for number_def in WRITABLE_NUMBERS_MAP

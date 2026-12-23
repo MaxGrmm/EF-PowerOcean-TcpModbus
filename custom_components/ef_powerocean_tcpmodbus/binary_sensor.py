@@ -12,13 +12,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import RETIRED_BATTERY_HEATING_KEY
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
 from .definitions import (
     BINARY_SENSOR_MAP,
     MODBUS_CONTROL_BINARY_SENSOR,
     READING_CHECK_BINARY_SENSOR,
 )
-from .entity import EcoFlowBaseEntity
+from .entity import EcoFlowBaseEntity, async_remove_entity
 from .powerocean.models import ControlStatus
 from .powerocean.reading_checks import Finding
 
@@ -27,11 +28,12 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,  # noqa: ARG001 - required by the platform API
+    hass: HomeAssistant,
     entry: EcoflowConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up EcoFlow binary sensors from a config entry."""
+    async_remove_entity(hass, entry, "binary_sensor", RETIRED_BATTERY_HEATING_KEY)
     coordinator = entry.runtime_data
     async_add_entities(
         [
