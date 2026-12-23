@@ -25,8 +25,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from pymodbus.client import AsyncModbusTcpClient
-from pymodbus.exceptions import ConnectionException, ModbusException, ModbusIOException
-from pymodbus.pdu import ModbusPDU
+from pymodbus.exceptions import (
+    ConnectionException,
+    ModbusException,
+    ModbusIOException,
+)
 
 from .const import (
     DEFAULT_SLAVE,
@@ -40,6 +43,10 @@ _LOGGER = logging.getLogger(__name__)
 
 # The .dev0 makes betas of 2026.9 count.
 SHARED_MIN_VERSION: Final = AwesomeVersion("2026.9.0.dev0")
+
+
+class ModbusError(Exception):
+    """A failed Modbus request, whichever library made it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +63,7 @@ _unshared_reason = "Home Assistant older than 2026.9"
 # Short, so the inverter is read again soon after it is back: each attempt is one
 # connect to a device on the local network.
 RECONNECT_DELAYS_S: Final = (0, 5, 10, 20)
-TRANSPORT_ERRORS: Final = (ModbusException, ConnectionError, asyncio.TimeoutError)
+TRANSPORT_ERRORS: Final = (ModbusError, ConnectionError, asyncio.TimeoutError)
 # What pymodbus raises when the connection fails a request: not connected, no
 # answer, as after the inverter closed the connection, or a socket error or timeout.
 _PYMODBUS_CONNECTION_ERRORS: Final = (ConnectionException, ModbusIOException, OSError)
@@ -131,10 +138,10 @@ class ModbusRejected(HomeAssistantError):
         return self.exception_code not in self.PERMANENT_CODES
 
 
-class ModbusReadRejected(ModbusException):
+class ModbusReadRejected(ModbusError):
     """The device answered a read with a Modbus exception response.
 
-    A ModbusException like any other read failure, so existing handling treats it
+    A ModbusError like any other read failure, so existing handling treats it
     the same, but it can be told apart from a lost connection: the device is there
     and refused this particular request, typically for an address it lacks.
     """
@@ -152,7 +159,7 @@ class ModbusReadRejected(ModbusException):
         return self.exception_code in ModbusRejected.PERMANENT_CODES
 
 
-class ConnectionLost(ModbusException):
+class ConnectionLost(ModbusError):
     """A link's report that the connection failed a request the device never saw.
 
     Not connected, lost before the answer, a socket error or a timeout: asking
@@ -214,14 +221,15 @@ class PymodbusLink:
         return self._pymodbus.connected
 
     async def connect(self) -> bool:
-        await self._pymodbus.connect()
+        with _pymodbus_errors_translated():
+            await self._pymodbus.connect()
         return self._pymodbus.connected
 
     async def reopen(self) -> bool:
         self.close()
         try:
             return await self.connect()
-        except _PYMODBUS_CONNECTION_ERRORS as err:
+        except ConnectionLost as err:
             _LOGGER.debug("Could not open a new connection: %s", err)
             return False
 
@@ -229,21 +237,21 @@ class PymodbusLink:
         self._pymodbus.close()
 
     async def read_holding_registers(self, address: int, count: int) -> list[int]:
-        with _connection_errors_told_apart(), _cancellation_kept():
+        with _pymodbus_errors_translated(), _cancellation_kept():
             response = await self._pymodbus.read_holding_registers(
                 address=address, count=count, device_id=self._device_id
             )
         return list(_answered(response).registers)
 
     async def write_register(self, address: int, value: int) -> None:
-        with _connection_errors_told_apart(), _cancellation_kept():
+        with _pymodbus_errors_translated(), _cancellation_kept():
             response = await self._pymodbus.write_register(
                 address=address, value=value, device_id=self._device_id
             )
         _answered(response)
 
     async def write_registers(self, address: int, values: list[int]) -> None:
-        with _connection_errors_told_apart(), _cancellation_kept():
+        with _pymodbus_errors_translated(), _cancellation_kept():
             response = await self._pymodbus.write_registers(
                 address=address, values=values, device_id=self._device_id
             )
@@ -251,14 +259,14 @@ class PymodbusLink:
 
 
 @contextmanager
-def _connection_errors_told_apart() -> Iterator[None]:
-    """Raise what pymodbus raises for a failed connection as ConnectionLost."""
+def _pymodbus_errors_translated() -> Iterator[None]:
+    """Raise the pymodbus errors as the ones every link raises."""
     try:
         yield
-    except ConnectionLost:
-        raise
     except _PYMODBUS_CONNECTION_ERRORS as err:
         raise ConnectionLost(str(err) or type(err).__name__) from err
+    except ModbusException as err:
+        raise ModbusError(str(err)) from err
 
 
 @contextmanager
@@ -279,7 +287,13 @@ def _cancellation_kept() -> Iterator[None]:
         raise
 
 
-def _answered(response: ModbusPDU) -> ModbusPDU:
+class _Response(Protocol):
+    """The part of a pymodbus response read here; its class changes name."""
+
+    def isError(self) -> bool: ...
+
+
+def _answered[ResponseT: _Response](response: ResponseT) -> ResponseT:
     """Return a pymodbus response, raising DeviceRefused for an exception response."""
     if response.isError():
         raise DeviceRefused(getattr(response, "exception_code", None), response)
@@ -296,7 +310,7 @@ def _translated_errors(mc: ModuleType) -> Iterator[None]:
     except (mc.ModbusConnectionError, _timeout_error(mc)) as err:
         raise ConnectionLost(str(err)) from err
     except mc.ModbusError as err:
-        raise ModbusException(str(err)) from err
+        raise ModbusError(str(err)) from err
 
 
 def _timeout_error(mc: ModuleType) -> type[Exception]:

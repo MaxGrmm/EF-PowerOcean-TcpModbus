@@ -19,7 +19,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
-from pymodbus.exceptions import ModbusException
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, models
 from custom_components.ef_powerocean_tcpmodbus import coordinator as coordinator_module
@@ -32,6 +31,7 @@ from custom_components.ef_powerocean_tcpmodbus.health.announcer import Announcer
 from custom_components.ef_powerocean_tcpmodbus.identity import IdentityGuard
 from custom_components.ef_powerocean_tcpmodbus.modbus import (
     ModbusClient,
+    ModbusError,
     ModbusReadRejected,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
@@ -1397,9 +1397,7 @@ def test_a_failed_device_info_read_leaves_the_connection_to_the_poll(
     coordinator,
 ) -> None:
     """It runs on every reconnect, so closing here would fail the poll after it."""
-    coordinator._modbus_client.async_read = AsyncMock(
-        side_effect=ModbusException("boom")
-    )
+    coordinator._modbus_client.async_read = AsyncMock(side_effect=ModbusError("boom"))
 
     asyncio.run(coordinator.async_read_device_info())
 
@@ -1411,7 +1409,7 @@ def test_a_failed_device_info_read_keeps_what_was_known(coordinator) -> None:
     coordinator.identity.serial_number = "R371ZD1AZH3X0450"
     coordinator.identity.firmware_version = "3.0.19.19"
     coordinator._modbus_client.async_read = AsyncMock(
-        side_effect=ModbusException("timeout")
+        side_effect=ModbusError("timeout")
     )
 
     asyncio.run(coordinator.async_read_device_info())
@@ -1426,7 +1424,7 @@ def test_a_refused_protocol_version_leaves_the_rest_of_the_device_info(
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=[
             _device_info_registers(),
-            ModbusException("illegal address"),
+            ModbusError("illegal address"),
             [1],
         ]
     )
@@ -1757,7 +1755,7 @@ def test_the_right_device_coming_back_clears_the_mismatch(coordinator, issues) -
 @pytest.mark.usefixtures("issues")
 def test_an_unreadable_serial_keeps_a_known_device_unverified(coordinator) -> None:
     coordinator._modbus_client.async_read = AsyncMock(
-        side_effect=ModbusException("timeout")
+        side_effect=ModbusError("timeout")
     )
 
     asyncio.run(coordinator.async_read_device_info())
@@ -1784,7 +1782,7 @@ def test_an_entry_without_a_known_serial_stays_usable_when_none_is_readable(
 ) -> None:
     coordinator.config_entry.unique_id = "192.0.2.10:502"
     coordinator._modbus_client.async_read = AsyncMock(
-        side_effect=ModbusException("timeout")
+        side_effect=ModbusError("timeout")
     )
 
     asyncio.run(coordinator.async_read_device_info())
@@ -1795,7 +1793,7 @@ def test_an_entry_without_a_known_serial_stays_usable_when_none_is_readable(
 @pytest.mark.usefixtures("issues")
 def test_a_failed_poll_asks_for_the_serial_again(coordinator) -> None:
     coordinator._modbus_client.async_read = AsyncMock(
-        side_effect=ModbusException("timeout")
+        side_effect=ModbusError("timeout")
     )
 
     with pytest.raises(UpdateFailed):

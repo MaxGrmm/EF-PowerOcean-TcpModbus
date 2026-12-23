@@ -20,7 +20,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt
 from pymodbus import __version__ as pyModbusVersion
-from pymodbus.exceptions import ModbusException
 
 from .const import (
     ATTR_FROM,
@@ -67,7 +66,13 @@ from .energy_processor import (
 from .health import issues, outage
 from .health.announcer import Announcer
 from .identity import IdentityGuard
-from .modbus import ModbusClient, ModbusReadRejected, create_client, retries_until
+from .modbus import (
+    ModbusClient,
+    ModbusError,
+    ModbusReadRejected,
+    create_client,
+    retries_until,
+)
 from .models import CoordinatorStatus
 from .powerocean.const import (
     BATTERY_CHARGE_W_PER_WH,
@@ -468,7 +473,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raw = await self._modbus_client.async_read(
                 DEVICE_INFO_BLOCK.start, DEVICE_INFO_BLOCK.count
             )
-        except ModbusException as err:
+        except ModbusError as err:
             _LOGGER.warning("Can not read device information: %s", err)
             self.identity_guard.accept_unreadable()
             return
@@ -545,7 +550,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raw = await self._modbus_client.async_read(
                     register.address, register.size
                 )
-            except ModbusException as err:
+            except ModbusError as err:
                 _LOGGER.debug("Could not read %s: %s", register.key, err)
                 values[register.key] = None
                 continue
@@ -619,7 +624,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             self._read_failed()
             return None
-        except (ModbusException, ConnectionError) as err:
+        except (ModbusError, ConnectionError) as err:
             _LOGGER.debug("%s. Connection closing...", err)
             self._read_failed()
             return None
@@ -1186,7 +1191,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (
             TimeoutError,
             ConnectionError,
-            ModbusException,
+            ModbusError,
             asyncio.CancelledError,
         ):
             if register_block.optional:
@@ -1463,7 +1468,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             readback_words = await self._modbus_client.async_read(
                 register_address, len(words)
             )
-        except ModbusException as err:
+        except ModbusError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="write_not_verified",

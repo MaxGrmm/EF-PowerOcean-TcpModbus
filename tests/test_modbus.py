@@ -99,8 +99,8 @@ def test_reads_register_block(client, pymodbus, is_error: bool) -> None:
     if is_error:
         with pytest.raises(modbus_module.ModbusReadRejected) as raised:
             asyncio.run(client.async_read(100, 2))
-        # Still a ModbusException, so existing read handling is unchanged.
-        assert isinstance(raised.value, ModbusException)
+        # Still a ModbusError, so existing read handling is unchanged.
+        assert isinstance(raised.value, modbus_module.ModbusError)
         assert raised.value.exception_code == 2
     else:
         assert asyncio.run(client.async_read(100, 2)) == [11, 22]
@@ -119,7 +119,7 @@ def test_a_read_that_gets_no_reply_is_no_answer(client, pymodbus) -> None:
         side_effect=ModbusException("No response received")
     )
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         asyncio.run(client.async_read(100, 2))
 
     assert client.answers == 0
@@ -185,7 +185,7 @@ async def test_a_shared_link_tells_a_refused_read_from_a_lost_link(
 
     unit.fail_requests(ModbusConnectionError("link down"))
 
-    with pytest.raises(ModbusException) as lost:
+    with pytest.raises(modbus_module.ModbusError) as lost:
         await shared_client.async_read(100, 2)
     assert not isinstance(lost.value, modbus_module.ModbusReadRejected)
 
@@ -318,7 +318,7 @@ def test_an_own_link_sends_a_request_once_more_at_most(client, pymodbus) -> None
     _reconnecting(pymodbus)
     pymodbus.read_holding_registers = AsyncMock(side_effect=ModbusIOException("none"))
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         asyncio.run(client.async_read(100, 2))
 
     assert pymodbus.read_holding_registers.await_count == 2
@@ -331,7 +331,7 @@ def test_an_own_link_does_not_resend_when_no_new_connection_opens(
     _reconnecting(pymodbus, works=False)
     pymodbus.read_holding_registers = AsyncMock(side_effect=ConnectionResetError())
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         asyncio.run(client.async_read(100, 2))
 
     assert pymodbus.read_holding_registers.await_count == 1
@@ -342,7 +342,7 @@ def test_an_own_link_does_not_resend_when_opening_one_fails(client, pymodbus) ->
     pymodbus.connect = AsyncMock(side_effect=OSError("unreachable"))
     pymodbus.read_holding_registers = AsyncMock(side_effect=ConnectionResetError())
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         asyncio.run(client.async_read(100, 2))
 
     assert pymodbus.read_holding_registers.await_count == 1
@@ -375,7 +375,7 @@ def test_a_retry_starts_only_with_time_left_for_it(
         with modbus_module.retries_until(deadline):
             await client.async_read(100, 2)
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         asyncio.run(read())
 
     assert pymodbus.read_holding_registers.await_count == sends
@@ -397,7 +397,7 @@ def test_a_reconnect_that_uses_up_the_budget_leaves_no_resend(client, pymodbus) 
         with modbus_module.retries_until(asyncio.get_running_loop().time() + left):
             await client.async_read(100, 2)
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         asyncio.run(read())
 
     pymodbus.connect.assert_awaited_once()
@@ -409,7 +409,7 @@ def test_a_closed_client_does_not_resend(client, pymodbus) -> None:
     pymodbus.read_holding_registers = AsyncMock(side_effect=ConnectionResetError())
     asyncio.run(client.async_close())
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         asyncio.run(client.async_read(100, 2))
 
     pymodbus.read_holding_registers.assert_awaited_once()
@@ -479,7 +479,7 @@ async def test_a_shared_link_sends_a_request_once_more_at_most(
     unit.disconnect = AsyncMock()
     unit.fail_requests(error())
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         await shared_client.async_read(100, 2)
 
     assert len(unit.read_events) == 2
@@ -497,7 +497,7 @@ async def test_a_shared_link_drops_a_connection_it_has_no_time_to_resend_on(
     deadline = asyncio.get_running_loop().time() + 1
     with (
         modbus_module.retries_until(deadline),
-        pytest.raises(ModbusException),
+        pytest.raises(modbus_module.ModbusError),
     ):
         await shared_client.async_read(100, 2)
 
@@ -513,7 +513,7 @@ async def test_a_closed_shared_client_drops_the_connection_without_resending(
     unit.fail_requests(ModbusConnectionError("link down"))
     await shared_client.async_close()
 
-    with pytest.raises(ModbusException):
+    with pytest.raises(modbus_module.ModbusError):
         await shared_client.async_read(100, 2)
 
     assert len(unit.read_events) == 1
@@ -792,5 +792,5 @@ async def test_a_failed_request_that_was_not_cancelled_still_fails() -> None:
         write_register=AsyncMock(side_effect=ModbusException("no answer"))
     )
 
-    with pytest.raises(ModbusException, match="no answer"):
+    with pytest.raises(modbus_module.ModbusError, match="no answer"):
         await link.write_register(40608, 1)
