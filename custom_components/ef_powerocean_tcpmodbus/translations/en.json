@@ -183,6 +183,10 @@
       "title": "The inverter at {host} stopped updating its readings",
       "description": "The inverter still answers, but most of its readings haven't changed since at least {since}. Readings that stand still show as unavailable, and Modbus Control, if on, leaves the inverter to its own logic. Restart the inverter according to its manual. This issue goes away once the readings move again. If it keeps coming back, report it with the integration's diagnostics and the inverter's firmware version."
     },
+    "soc_out_of_range": {
+      "title": "The inverter at {host} reported an invalid battery charge level",
+      "description": "At least one battery charge level has been outside 0–100% since {since}. Affected sensors are unavailable while their readings are invalid. Compare the battery levels with the EcoFlow app. If this keeps happening, report it with the integration diagnostics and the inverter firmware version. This issue clears once the check passes again."
+    },
     "alert": {
       "title": "Alert: {title}",
       "fix_flow": {

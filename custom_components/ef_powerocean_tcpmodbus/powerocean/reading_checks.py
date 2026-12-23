@@ -260,6 +260,33 @@ class BatteryDisconnected(Check):
         self._bms_seen = bool(stored.get("bms_seen"))
 
 
+def _valid_soc(value: float) -> bool:
+    return 0 <= value <= 100
+
+
+class SocOutOfRange(Check):
+    """The inverter reports a state of charge outside the percentage range."""
+
+    name = "soc_out_of_range"
+    status = ControlStatus.INCONSISTENT_READINGS
+    keys = frozenset({"battery_soc", *BATTERY_SOC_KEYS})
+    remedy = "soc_out_of_range"
+
+    def __init__(self) -> None:
+        self._invalid: frozenset[str] = frozenset()
+
+    def check(self, data: Mapping[str, Any], _now: datetime, /) -> bool:
+        self._invalid = frozenset(
+            key
+            for key in self.keys
+            if (value := data.get(key)) is not None and not _valid_soc(float(value))
+        )
+        return bool(self._invalid)
+
+    def distrusted(self) -> frozenset[str]:
+        return self._invalid
+
+
 class SystemSocMismatch(Check):
     """The system state of charge drops to 0 from a level no battery empties from.
 
@@ -278,7 +305,7 @@ class SystemSocMismatch(Check):
 
     def check(self, data: Mapping[str, Any], _now: datetime, /) -> bool:
         soc = data.get("battery_soc")
-        if soc is None:
+        if soc is None or not _valid_soc(float(soc)):
             return False
         count = int(data.get("battery_count") or 0)
         packs = [
@@ -287,7 +314,9 @@ class SystemSocMismatch(Check):
             if (pack := data.get(key)) is not None
         ]
         if self._last_believed is None:
-            implausible = any(pack > SOC_PACK_MARGIN for pack in packs)
+            implausible = any(
+                pack > SOC_PACK_MARGIN for pack in packs if _valid_soc(pack)
+            )
         else:
             implausible = self._last_believed > 2 * SOC_PACK_MARGIN
         fails = float(soc) <= 0 and implausible
@@ -460,6 +489,7 @@ CHECKS: Final[tuple[type[Check], ...]] = (
     GridVoltageLost,
     BatteryDisconnected,
     TelemetryStalled,
+    SocOutOfRange,
     SystemSocMismatch,
     FrozenReadings,
     CounterStalled,

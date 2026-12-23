@@ -156,6 +156,7 @@ itself:
 | `bms`               | The inverter reports its battery disconnected, after it reported one                      | Battery disconnected  |
 | `telemetry_stalled` | `frozen` and `counter_stalled` fail; without counters, most readings still for 30 minutes | Readings inconsistent |
 | `battery_soc`       | The system Battery SOC drops to 0 % from a level no battery empties from                  | Readings inconsistent |
+| `soc_out_of_range`  | The system or a battery module reports a charge level outside 0–100%                      | Readings inconsistent |
 | `frozen`            | Most voltages and the frequency, an AC voltage among them, haven't changed for 5 minutes  | Readings inconsistent |
 | `counter_stalled`   | No solar, grid import or battery discharge counter moved for 20 minutes                   | None on its own       |
 
@@ -167,9 +168,11 @@ Reserve, so one bad read can't set them off.
 The checks run whether or not Modbus Control is on, since a bad reading also misleads
 the sensors. A reading a check shows to be wrong, and anything calculated from it,
 shows unavailable until it makes sense again: the system Battery SOC for `battery_soc`,
+each invalid charge level for `soc_out_of_range`,
 each voltage or frequency that stopped changing for `frozen`, and every measured reading
 that stopped changing for `telemetry_stalled`. Energy counters stay shown as the
-inverter counts them. `counter_stalled` only counts as evidence for
+inverter counts them. A sustained `soc_out_of_range` finding raises a Repairs warning.
+`counter_stalled` only counts as evidence for
 `telemetry_stalled`, since some models may update a counter late. A house draws about
 100 W or more at any hour, from the sun, the grid or the battery, and the counters step
 in 0.01 kWh, so one of them moves every few minutes; 20 minutes is about three missed

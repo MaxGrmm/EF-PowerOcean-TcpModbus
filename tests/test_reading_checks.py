@@ -56,6 +56,7 @@ def _socs(system: float | None, *packs: float, count: int = 2) -> dict[str, Any]
         (_socs(0, 0, 99), True),
         # Really empty.
         (_socs(0, 0, 1), False),
+        (_socs(0, 101, 0), False),
         # Nothing to compare with.
         ({"battery_soc": 0}, False),
         # A slot beyond the battery count is not a pack in use.
@@ -68,6 +69,24 @@ def test_a_zero_system_soc_fails_only_where_a_pack_contradicts_it(
     data: dict[str, Any], fails: bool
 ) -> None:
     assert reading_checks.SystemSocMismatch().check(data, T0) is fails
+
+
+def test_invalid_system_soc_does_not_replace_the_last_plausible_level() -> None:
+    check = reading_checks.SystemSocMismatch()
+    assert not check.check(_socs(2), T0)
+    assert not check.check(_socs(101), T0)
+    assert not check.check(_socs(0), T0)
+
+
+@pytest.mark.parametrize("key", ("battery_soc", *device_const.BATTERY_SOC_KEYS))
+def test_soc_range_includes_every_battery_soc_sensor(key: str) -> None:
+    check = reading_checks.SocOutOfRange()
+    for value in (None, 0, 100):
+        assert not check.check({key: value}, T0)
+        assert not check.distrusted()
+    for value in (-1, 101, 65535):
+        assert check.check({key: value}, T0)
+        assert check.distrusted() == {key}
 
 
 # Polls 5 s apart, from the first to the one five minutes later.
@@ -879,6 +898,32 @@ def test_a_stall_that_started_before_a_restart_is_raised_at_once(tracked) -> Non
     tracked.poll(_stall(since=T0 - timedelta(days=7)), 0)
 
     tracked.issues.created.assert_called_once()
+
+
+def test_invalid_soc_raises_and_clears_a_repair(tracked) -> None:
+    checks = reading_checks.ReadingChecks()
+    data = _socs(101, 80, 65535, count=20)
+    for minute in range(device_const.CONTROL_STATUS_DAMPING_POLLS):
+        checks.run(data, T0 + timedelta(minutes=minute))
+        tracked.poll(checks.findings, minute)
+        if minute == 0:
+            assert checks.distrusted == {
+                "battery_soc",
+                "bat_remaining",
+                "soc_battery_2",
+            }
+            tracked.issues.created.assert_not_called()
+
+    tracked.issues.created.assert_called_once()
+    assert (
+        tracked.issues.created.call_args.kwargs["translation_key"] == "soc_out_of_range"
+    )
+
+    minute = device_const.CONTROL_STATUS_DAMPING_POLLS
+    checks.run(_socs(100, 80, 100, count=20), T0 + timedelta(minutes=minute))
+    tracked.poll(checks.findings, minute)
+    assert not checks.distrusted
+    tracked.issues.deleted.assert_called_once()
 
 
 def test_frozen_readings_alone_are_not_raised_in_repairs(tracked) -> None:

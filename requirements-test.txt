@@ -1,4 +1,6 @@
 pytest-homeassistant==2026.12.2
+# This pytest plugin still patches habluetooth.util.recover_adapter, removed in 10.x.
+habluetooth==9.0.0
 pytest-cov==7.1.0
 pymodbus>=3.16.3,<4
 modbus-connection[tmodbus]==4.12.8
