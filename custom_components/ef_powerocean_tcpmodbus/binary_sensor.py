@@ -10,8 +10,10 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import DOMAIN, RETIRED_BATTERY_HEATING_KEY
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
 from .definitions import (
     BINARY_SENSOR_MAP,
@@ -27,11 +29,17 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,  # noqa: ARG001 - required by the platform API
+    hass: HomeAssistant,
     entry: EcoflowConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up EcoFlow binary sensors from a config entry."""
+    # The mode it was read from is not battery heating (#301).
+    registry = er.async_get(hass)
+    if retired := registry.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{entry.entry_id}_{RETIRED_BATTERY_HEATING_KEY}"
+    ):
+        registry.async_remove(retired)
     coordinator = entry.runtime_data
     async_add_entities(
         [

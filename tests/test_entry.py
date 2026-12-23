@@ -674,6 +674,25 @@ async def test_an_older_entry_copies_its_settings_to_the_options(
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_retired_battery_heating_sensor_is_removed(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    entry = await set_up()
+    registry = er.async_get(hass)
+    unique_id = f"{entry.entry_id}_{const.RETIRED_BATTERY_HEATING_KEY}"
+    registry.async_get_or_create(
+        "binary_sensor", const.DOMAIN, unique_id, config_entry=entry
+    )
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (
+        registry.async_get_entity_id("binary_sensor", const.DOMAIN, unique_id) is None
+    )
+
+
 # ── An idle connection the inverter closed ────────────────────────────────────
 
 
