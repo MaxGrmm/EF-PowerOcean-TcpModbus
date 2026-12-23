@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, RETIRED_BATTERY_HEATING_KEY
+from .const import DOMAIN
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
 from .definitions import (
     BINARY_SENSOR_MAP,
@@ -28,18 +28,32 @@ from .powerocean.reading_checks import Finding
 PARALLEL_UPDATES = 0
 
 
+@callback
+def _async_remove_retired_sensors(
+    hass: HomeAssistant, entry: EcoflowConfigEntry, keys: list[str]
+) -> None:
+    """Remove the binary sensors with these keys, which earlier versions created."""
+    registry = er.async_get(hass)
+    for key in keys:
+        if entity_id := registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{entry.entry_id}_{key}"
+        ):
+            registry.async_remove(entity_id)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: EcoflowConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up EcoFlow binary sensors from a config entry."""
-    # The mode it was read from is not battery heating (#301).
-    registry = er.async_get(hass)
-    if retired := registry.async_get_entity_id(
-        "binary_sensor", DOMAIN, f"{entry.entry_id}_{RETIRED_BATTERY_HEATING_KEY}"
-    ):
-        registry.async_remove(retired)
+    _async_remove_retired_sensors(
+        hass,
+        entry,
+        [
+            "battery_heating",  # The mode it was read from is not heating (#301).
+        ],
+    )
     coordinator = entry.runtime_data
     async_add_entities(
         [
