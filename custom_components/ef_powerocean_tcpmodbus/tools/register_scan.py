@@ -107,7 +107,7 @@ class RegisterScan:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="register_scan_control_test"
             )
-        if not self._coordinator.connected or not self._coordinator.data:
+        if not self._coordinator.last_update_success or not self._coordinator.data:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="register_scan_no_data"
             )

@@ -212,7 +212,7 @@ Or install it from within HACS:
 | Battery module count       | 0                              | The number of battery modules (0–12), of any size. The integration uses it for the battery power limits until the inverter reports its total capacity.                                                                                                                                                       |
 | Maximum solar power [W]    | 12000                          | The installed solar power (1000–60000 W).                                                                                                                                                                                                                                                                    |
 | Maximum grid power [W]     | 15000                          | The limit of your grid connection, set by your main fuse. This is not the inverter rating. The integration uses it to find incorrect readings and to limit Import from grid.                                                                                                                                 |
-| Poll interval [s]          | 5                              | The time between two reads (2–30 s). If reads fail or time out, increase it.                                                                                                                                                                                                                                 |
+| Poll interval [s]          | 5                              | The time between two reads (2–30 s). 5 s is best for battery control. The inverter closes a connection that is idle for about 10 s, so a longer interval reconnects at every poll.                                                                                                                           |
 | Calculation of solar power | Off                            | Turn on if Solar Power shows 0 W while the strings supply power. The integration then adds the power of the strings.                                                                                                                                                                                         |
 | Calculation of grid energy | Off                            | Turn on if the grid import and export energy stay at 0 while Grid Power is correct. The integration then calculates them from Grid Power. See [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power). |
 
@@ -498,7 +498,8 @@ reached when Home Assistant starts, the setup is retried automatically in the
 background.
 
 With Modbus Control on, a heartbeat is written to the inverter independently of the
-polls, to keep control from passing back to the EcoFlow app.
+polls, to keep control from passing back to the EcoFlow app. The entities stay
+available while an idle connection is closed: the next write or heartbeat reopens it.
 
 ### Protocol
 

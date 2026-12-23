@@ -63,6 +63,7 @@ def coordinator():
         ModbusClient,
         SimpleNamespace(
             connected=True,
+            reachable=True,
             answers=0,
             async_read=AsyncMock(),
             async_write=AsyncMock(),

@@ -28,6 +28,8 @@ class FakeInverter:
         # Requests to come that are met by closing the connection, unanswered, as
         # an inverter closing an idle connection just as a request goes out.
         self.hang_ups = 0
+        # Seconds without a request after which it closes the connection.
+        self.idle_timeout: float | None = None
 
     def serve_serial(self, serial: str, address: int) -> None:
         """Put a serial number at *address*, two characters a word."""
@@ -72,7 +74,9 @@ class FakeInverter:
         try:
             while True:
                 transaction, _, length, unit = MBAP.unpack(
-                    await reader.readexactly(MBAP.size)
+                    await asyncio.wait_for(
+                        reader.readexactly(MBAP.size), self.idle_timeout
+                    )
                 )
                 request = await reader.readexactly(length - 1)
                 if self.hang_ups:
@@ -81,7 +85,7 @@ class FakeInverter:
                 pdu = self.answer(request)
                 writer.write(MBAP.pack(transaction, 0, len(pdu) + 1, unit) + pdu)
                 await writer.drain()
-        except (asyncio.IncompleteReadError, ConnectionError):
+        except (asyncio.IncompleteReadError, ConnectionError, TimeoutError):
             pass
         finally:
             writer.close()

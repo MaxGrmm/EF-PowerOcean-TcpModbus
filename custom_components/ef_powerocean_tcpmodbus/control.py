@@ -1980,7 +1980,7 @@ class ControlManager:
         default method, which a switch hold runs. A word the inverter already has
         is not sent again, unless control went stale.
         """
-        if not self._modbus_client.connected:
+        if not self._modbus_client.reachable:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="not_connected"
             )
@@ -2061,7 +2061,7 @@ class ControlManager:
             return
         word = self._default_word()
         failure: object = "not connected"
-        if self._modbus_client.connected:
+        if self._modbus_client.reachable:
             failure = "the heartbeat was refused"
             try:
                 if not self._enabled or await self._heartbeat.async_ensure_fresh():
@@ -2087,7 +2087,7 @@ class ControlManager:
     async def _async_apply_control_command(self) -> None:
         """Write the control word once and refresh so the read-back shows it."""
         value = self._compose_control_command()
-        if not self._modbus_client.connected:
+        if not self._modbus_client.reachable:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="not_connected"
             )

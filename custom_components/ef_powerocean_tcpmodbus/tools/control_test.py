@@ -230,7 +230,7 @@ class ControlTest:
                 translation_domain=DOMAIN, translation_key="control_test_running"
             )
         data = coordinator.data or {}
-        if not coordinator.connected or not data:
+        if not coordinator.last_update_success or not data:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="control_test_no_data"
             )

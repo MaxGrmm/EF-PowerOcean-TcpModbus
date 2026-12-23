@@ -968,8 +968,8 @@ def test_the_reading_check_sensor_shows_wrong_readings_with_control_off() -> Non
         "distrusted": ["voltage_l1"],
     }
 
-    # Without a connection it shows nothing at all, as the readings do.
-    fake.connected = False
+    # After a failed poll it shows nothing at all, as the readings do.
+    fake.last_update_success = False
     assert not entity.available
 
 

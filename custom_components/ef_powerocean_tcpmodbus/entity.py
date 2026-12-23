@@ -80,7 +80,8 @@ class EcoFlowBaseEntity(CoordinatorEntity[EcoflowCoordinator]):
 
     @property
     def available(self) -> bool:
-        if not super().available or not self.coordinator.connected:
+        # An idle link the inverter closed is no reason: a request reopens it.
+        if not super().available:
             return False
         # A reading the checks show to be wrong, such as a system level of 0 while
         # the batteries are full (#200) or one that stopped updating (#227), is not
