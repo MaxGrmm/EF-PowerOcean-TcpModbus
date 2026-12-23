@@ -90,10 +90,6 @@ class EcoFlowReadingCheckBinarySensor(EcoFlowBaseEntity, BinarySensorEntity):
     ) -> None:
         super().__init__(coordinator, entry, description)
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._async_write_if_changed(self.is_on, self.extra_state_attributes)
-
     def _findings(self) -> list[Finding]:
         return [
             finding
@@ -129,7 +125,7 @@ class EcoFlowBinarySensor(EcoFlowBaseEntity, BinarySensorEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         self._last_written_value = self.is_on
-        self._async_write_if_changed(self._last_written_value)
+        self._async_write_reading(self.entity_description.key, self._last_written_value)
 
     @property
     def is_on(self) -> bool | None:

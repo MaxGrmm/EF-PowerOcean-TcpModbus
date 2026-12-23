@@ -212,7 +212,9 @@ class EcoFlowGenericNumber(EcoFlowBaseEntity, NumberEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         self._last_written_value = self.native_value
-        self._async_write_if_changed(self._last_written_value)
+        self._async_write_reading(
+            self.entity_description.read_key, self._last_written_value
+        )
 
     @property
     def native_value(self) -> float | None:

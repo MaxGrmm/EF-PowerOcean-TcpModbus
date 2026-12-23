@@ -1,12 +1,9 @@
-"""Entities write their state when what they show changes, availability included.
+"""Entities write their state at every poll that brings their value.
 
-Binary sensors and writable numbers skip the write when nothing they show has
-changed. Whether they are available is part of that (#219): otherwise a steady
-value, such as a full battery's level, stays unavailable after a failed read until
-it next changes, and stays shown as current while reads fail.
-
-A sensor also writes at every poll that brings its value, so that Home Assistant
-knows when it was last reported (#301).
+Home Assistant then knows when a steady value was last reported (#301). Without a
+new value they write only when what they show changes. Whether they are available is
+part of that (#219): otherwise a steady value, such as a full battery's level, stays
+shown as current while reads fail.
 """
 
 from __future__ import annotations
@@ -102,9 +99,9 @@ Scenario = tuple[tuple[str, ...], list[tuple[bool, str]]]
 # Each step is "update", the coordinator telling its entities, or a change to the
 # coordinator before one. The coordinator keeps its data when a read fails.
 SCENARIOS: dict[str, Scenario] = {
-    "first update writes, a repeat does not": (
+    "steady value": (
         ("update", "update"),
-        [SHOWN],
+        [SHOWN, SHOWN],
     ),
     "failed read, steady value": (
         ("update", "fail", "update", "update"),
@@ -112,7 +109,7 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "next read succeeds, steady value": (
         ("update", "fail", "update", "recover", "update", "update"),
-        [SHOWN, UNAVAILABLE, SHOWN],
+        [SHOWN, UNAVAILABLE, SHOWN, SHOWN],
     ),
     "added after a failed read, holding its value (#219)": (
         ("fail", "hold", "update", "recover", "update"),
@@ -124,11 +121,11 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "idle connection closed between polls, steady value (#301)": (
         ("update", "disconnect", "update", "reconnect", "update"),
-        [SHOWN],
+        [SHOWN, SHOWN, SHOWN],
     ),
     "value changes": (
         ("update", "change", "update", "update"),
-        [SHOWN, SHOWN_CHANGED],
+        [SHOWN, SHOWN_CHANGED, SHOWN_CHANGED],
     ),
     "value changes while reads fail": (
         ("update", "fail", "update", "change", "update", "recover", "update"),
@@ -146,17 +143,6 @@ SCENARIOS: dict[str, Scenario] = {
         ("update", "drop", "update", "fail", "update", "recover", "update"),
         [SHOWN, UNAVAILABLE, SHOWN],
     ),
-}
-# Where a sensor writes more than the others: a poll repeats its value.
-SENSOR_REPEATS: dict[str, list[tuple[bool, str]]] = {
-    "first update writes, a repeat does not": [SHOWN, SHOWN],
-    "next read succeeds, steady value": [SHOWN, UNAVAILABLE, SHOWN, SHOWN],
-    "idle connection closed between polls, steady value (#301)": [
-        SHOWN,
-        SHOWN,
-        SHOWN,
-    ],
-    "value changes": [SHOWN, SHOWN_CHANGED, SHOWN_CHANGED],
 }
 SENSOR_SCENARIOS: dict[str, Scenario] = {
     "reading distrusted and trusted again, steady value (#200)": (
@@ -178,14 +164,7 @@ ATTRIBUTE_SCENARIOS: dict[str, Scenario] = {
 
 def _cases() -> list[Any]:
     groups: list[tuple[tuple[str, ...], dict[str, Scenario]]] = [
-        (tuple(kind for kind in KINDS if kind not in SENSORS), SCENARIOS),
-        (
-            SENSORS,
-            {
-                name: (steps, SENSOR_REPEATS.get(name, expected))
-                for name, (steps, expected) in SCENARIOS.items()
-            },
-        ),
+        (tuple(KINDS), SCENARIOS),
         (SENSORS, SENSOR_SCENARIOS),
         (("sensor_with_attributes",), ATTRIBUTE_SCENARIOS),
     ]
