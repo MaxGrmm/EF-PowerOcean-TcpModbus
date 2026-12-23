@@ -85,15 +85,16 @@ jobs:
         run: |
           uv pip install --system -r ${{ matrix.requirements }}
           uv pip check --system
+      # "logical" uses every CPU of the runner; "auto" counts only physical cores.
       - name: Run unit tests
         if: matrix.ha != 'tested'
-        run: python -m pytest
+        run: python -m pytest -n logical
       # Measured on the pinned version only: which Modbus code paths run depends
       # on the Home Assistant version, so the others would count different lines.
       - name: Run unit tests with coverage
         if: matrix.ha == 'tested'
         run: |
-          python -m pytest --cov=custom_components/ef_powerocean_tcpmodbus \
+          python -m pytest -n logical --cov=custom_components/ef_powerocean_tcpmodbus \
             --cov-report=term-missing --cov-report=json
           python .github/scripts/check_coverage.py coverage.json
 
