@@ -71,6 +71,7 @@ from .powerocean.models import (
     GridFeedMode,
     HoldSupport,
     InverterModel,
+    ModelTraits,
     ReserveSource,
     ReserveSupport,
     battery_coverage,
@@ -300,23 +301,24 @@ class ControlManager:
         on_command_expired: CommandExpired,
         heartbeat: Heartbeat | None = None,
         start_task: StartTask | None = None,
-        battery_reserve: ReserveSupport = ReserveSupport.EMULATED,
-        battery_hold: HoldSupport = HoldSupport.EMULATED,
+        traits: ModelTraits,
     ) -> None:
         self._modbus_client = modbus_client
         self._registers_by_key = registers_by_key
         self._limits = limits
         self._inverter_model = inverter_model
+        # The model's traits with the user's choices, such as the Battery Hold.
+        self._traits = traits
         self._on_update = on_update
         self._on_refresh = on_refresh
         self._write_setting = write_setting
         self._on_command_expired = on_command_expired
         # Where the reserve is native, the inverter keeps it and _battery_reserve_soc
         # mirrors its register; otherwise the reserve guard keeps it.
-        self._reserve_native = battery_reserve is ReserveSupport.NATIVE
+        self._reserve_native = traits.battery_reserve is ReserveSupport.NATIVE
         # Whether holding the battery is the battery power switch's job (bits 8-9
         # of 40534) rather than a +1 W battery setpoint's.
-        self._battery_switch = battery_hold is HoldSupport.NATIVE
+        self._battery_switch = traits.battery_hold is HoldSupport.NATIVE
 
         self._enabled = enabled
         # One beating on another clock can be passed in, as for a simulation.
@@ -751,10 +753,10 @@ class ControlManager:
         # Lifting takes control for a moment, so it is left out when the integration
         # stopped with no switch set. A store from before this was saved goes by
         # Modbus Control, the only way a switch gets set.
-        if self._battery_switch:
-            self._release_pending = bool(
-                stored.get("switch_may_be_set", stored.get("modbus_control", False))
-            )
+        # Also with an emulated hold, as the hold may have been native before.
+        self._release_pending = bool(
+            stored.get("switch_may_be_set", stored.get("modbus_control", False))
+        )
         self._grid_feed_restore = stored.get("grid_feed_restore") or None
         self._grid_feed_stopped = bool(stored.get("grid_feed_stopped"))
         # Inside a guard's band the next frame cannot tell whether it was on, so it
@@ -1229,7 +1231,7 @@ class ControlManager:
             self._handback.take_back(dt.now())
             return self._hold(inputs, blocked)
 
-        tracks = self._inverter_model.traits.guard_tracks_setpoints
+        tracks = self._traits.guard_tracks_setpoints
         if not tracks:
             # The two sides of the balance agree in a frame that balances, which the
             # device does not always publish. Where they disagree, believe the smaller
@@ -1331,7 +1333,7 @@ class ControlManager:
         allowed = -1.0 if CHARGE in forbidden else 1.0
         wanted = natural * allowed
 
-        if not self._inverter_model.traits.guard_tracks_setpoints:
+        if not self._traits.guard_tracks_setpoints:
             if handback.phase is HandbackPhase.HANDED_BACK:
                 if (
                     handback.elapsed_s(now) >= GUARD_SETTLE_S

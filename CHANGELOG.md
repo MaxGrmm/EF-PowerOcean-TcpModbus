@@ -10,6 +10,10 @@
 
 - Names for fault codes 75 (PV1 bus slow undervoltage), 145 (Grid relay overcurrent alarm) and 149 (BACKUP port overload warning, grid-connected operation), as the EcoFlow portal names them. They were collected by the cloud-based [niltrip/powerocean](https://github.com/niltrip/powerocean) integration, which reads the same codes.
 
+### Changed
+
+- **Battery Hold** is Emulated by default again, as only the PowerOcean Plus is shown to follow Native for now (#295, #301). A saved Native is reset on all other models.
+
 ### Fixed
 
 - Battery control works with poll intervals above 10 s (#301).

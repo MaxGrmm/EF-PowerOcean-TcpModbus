@@ -22,7 +22,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import models as devic
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
-from custom_components.ef_powerocean_tcpmodbus.powerocean.models import HoldSupport
+from tests.harness import emulated_traits
 from tests.simulation import SwitchSimulation, select
 from tests.test_control import (
     Feature,
@@ -388,6 +388,20 @@ def test_a_restart_lifts_only_a_switch_that_may_be_left(
     assert switched._release_pending is pending
 
 
+def test_a_switch_left_by_a_native_hold_is_lifted_once_the_hold_is_emulated(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else the battery stays at 0 W, even under the app."""
+    write = allow_writes(switched, monkeypatch)
+    switched._battery_switch = False
+    switched.load_state({"modbus_control": False, "switch_may_be_set": True})
+
+    poll(switched, {"battery_soc": 50.0})
+    poll(switched, {"battery_soc": 50.0})
+
+    assert control_words(write) == [0x0000]
+
+
 def test_the_state_says_whether_a_switch_may_be_set(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -563,7 +577,7 @@ def _never_controlled(stored: dict | None):
         on_refresh=AsyncMock(),
         write_setting=AsyncMock(),
         on_command_expired=Mock(),
-        battery_hold=HoldSupport.NATIVE,
+        traits=emulated_traits(const.DEFAULT_INVERTER_MODEL, battery_hold="native"),
     )
     if stored is not None:
         manager.load_state(stored)
