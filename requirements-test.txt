@@ -1,2 +1,0 @@
-pytest-homeassistant==2026.12.3
-pytest-cov==7.1.0

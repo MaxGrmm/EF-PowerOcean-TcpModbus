@@ -1,0 +1,5 @@
+# The newest Home Assistant release, and the tools to check against it.
+pytest-homeassistant>=2026.11
+pytest-cov
+pre-commit
+mypy

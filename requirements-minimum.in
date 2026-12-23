@@ -1,0 +1,4 @@
+# The harness for the oldest Home Assistant hacs.json allows. Home Assistant publishes
+# its own from 2026.11 on, so older releases use the community one.
+pytest-homeassistant-custom-component==0.13.298
+pycares<5
