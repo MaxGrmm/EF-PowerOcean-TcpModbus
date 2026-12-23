@@ -77,10 +77,14 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install test dependencies
         run: python -m pip install ${{ matrix.requirement }}
+      # The harness only pins Home Assistant itself, so its other dependencies
+      # resolve to whatever is newest, which a real install never runs with.
+      # Reinstalling under Home Assistant's constraints pins them as it does.
       - name: Install our requirements the way Home Assistant does
         run: |
           python .github/scripts/ha_requirements.py
-          python -m pip install $(python .github/scripts/ha_requirements.py) \
+          python -m pip install ${{ matrix.requirement }} \
+            $(python .github/scripts/ha_requirements.py) \
             --constraint "$(python .github/scripts/ha_requirements.py --constraints)"
           python -m pip check
       - name: Run unit tests

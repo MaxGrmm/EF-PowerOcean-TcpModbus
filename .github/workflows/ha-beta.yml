@@ -27,10 +27,13 @@ jobs:
           VERSION=$(python .github/scripts/ha_newest_version.py)
           echo "Home Assistant $VERSION"
           python -m pip install "pytest-homeassistant==$VERSION"
+      # Reinstalling the harness under the constraints pins its dependencies to
+      # the versions Home Assistant ships, not the newest ones.
       - name: Install our requirements the way Home Assistant does
         run: |
           python .github/scripts/ha_requirements.py
-          python -m pip install $(python .github/scripts/ha_requirements.py) \
+          python -m pip install pytest-homeassistant \
+            $(python .github/scripts/ha_requirements.py) \
             --constraint "$(python .github/scripts/ha_requirements.py --constraints)"
           python -m pip check
       - name: Run unit tests
