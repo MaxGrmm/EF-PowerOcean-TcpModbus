@@ -255,8 +255,10 @@ class EcoflowSensor(EcoFlowBaseEntity, RestoreSensor):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         self._last_written_value = self.native_value
-        self._async_write_if_changed(
-            self._last_written_value, self.extra_state_attributes
+        self._async_write_reading(
+            self.entity_description.key,
+            self._last_written_value,
+            self.extra_state_attributes,
         )
 
     async def async_added_to_hass(self) -> None:

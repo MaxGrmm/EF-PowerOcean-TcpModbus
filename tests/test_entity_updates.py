@@ -1,9 +1,9 @@
-"""Entities write their state when what they show changes, availability included.
+"""Entities write their state at every poll that brings their value.
 
-Sensors, binary sensors and writable numbers skip the write when nothing they
-show has changed. Whether they are available is part of that (#219): otherwise a
-steady value, such as a full battery's level, stays unavailable after a failed
-read until it next changes, and stays shown as current while reads fail.
+Home Assistant then knows when a steady value was last reported (#301). Without a
+new value they write only when what they show changes. Whether they are available is
+part of that (#219): otherwise a steady value, such as a full battery's level, stays
+shown as current while reads fail.
 """
 
 from __future__ import annotations
@@ -99,9 +99,9 @@ Scenario = tuple[tuple[str, ...], list[tuple[bool, str]]]
 # Each step is "update", the coordinator telling its entities, or a change to the
 # coordinator before one. The coordinator keeps its data when a read fails.
 SCENARIOS: dict[str, Scenario] = {
-    "first update writes, a repeat does not": (
+    "steady value": (
         ("update", "update"),
-        [SHOWN],
+        [SHOWN, SHOWN],
     ),
     "failed read, steady value": (
         ("update", "fail", "update", "update"),
@@ -109,7 +109,7 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "next read succeeds, steady value": (
         ("update", "fail", "update", "recover", "update", "update"),
-        [SHOWN, UNAVAILABLE, SHOWN],
+        [SHOWN, UNAVAILABLE, SHOWN, SHOWN],
     ),
     "added after a failed read, holding its value (#219)": (
         ("fail", "hold", "update", "recover", "update"),
@@ -121,11 +121,11 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "idle connection closed between polls, steady value (#301)": (
         ("update", "disconnect", "update", "reconnect", "update"),
-        [SHOWN],
+        [SHOWN, SHOWN, SHOWN],
     ),
     "value changes": (
         ("update", "change", "update", "update"),
-        [SHOWN, SHOWN_CHANGED],
+        [SHOWN, SHOWN_CHANGED, SHOWN_CHANGED],
     ),
     "value changes while reads fail": (
         ("update", "fail", "update", "change", "update", "recover", "update"),
@@ -153,7 +153,7 @@ SENSOR_SCENARIOS: dict[str, Scenario] = {
 ATTRIBUTE_SCENARIOS: dict[str, Scenario] = {
     "attribute changes, value steady": (
         ("update", "change_attribute", "update", "update"),
-        [SHOWN, SHOWN],
+        [SHOWN, SHOWN, SHOWN],
     ),
     "attribute changes while reads fail": (
         ("update", "fail", "update", "change_attribute", "update", "recover", "update"),
@@ -222,7 +222,7 @@ def _step(step: str, kind: Kind, coordinator: SimpleNamespace, entity: Any) -> N
 
 
 @pytest.mark.parametrize(("kind_name", "steps", "expected"), _cases())
-async def test_writes_exactly_when_what_is_shown_changes(
+async def test_writes_exactly_when_expected(
     hass,  # noqa: ARG001 - sets up the Home Assistant test harness
     kind_name: str,
     steps: tuple[str, ...],

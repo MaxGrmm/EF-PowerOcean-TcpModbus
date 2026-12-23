@@ -21,7 +21,7 @@ class EcoFlowBaseEntity(CoordinatorEntity[EcoflowCoordinator]):
     """An entity of the inverter's device, made from one description."""
 
     _attr_has_entity_name = True
-    # What the last write through _async_write_if_changed showed. None until then,
+    # What the last write through _async_write_reading showed. None until then,
     # so the first update always writes over what was shown as the entity was added.
     _last_shown: tuple[object, ...] | None = None
 
@@ -65,15 +65,21 @@ class EcoFlowBaseEntity(CoordinatorEntity[EcoflowCoordinator]):
         )
 
     @callback
-    def _async_write_if_changed(self, *shown: object) -> None:
-        """Write the state, unless nothing it shows changed since the last write.
+    def _async_write_reading(self, key: str, *shown: object) -> None:
+        """Write the state if the poll brought *key* or what it shows changed.
+
+        A steady reading is written again, as Home Assistant's statistics and
+        integral helpers go by when it was last reported (#301). One the poll left
+        out is not, since the value shown is then an old one.
 
         Whether the entity is available is part of what it shows: a value that
         holds steady must still be written as it becomes unavailable on a failed
         read, and as it becomes available again on the next good one (#219).
         """
-        snapshot = (self.available, *shown)
-        if snapshot == self._last_shown:
+        available = self.available
+        snapshot = (available, *shown)
+        reported = available and (self.coordinator.data or {}).get(key) is not None
+        if not reported and snapshot == self._last_shown:
             return
         self._last_shown = snapshot
         self.async_write_ha_state()
