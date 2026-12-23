@@ -30,7 +30,7 @@
           "battery_count": "Count of your battery modules.",
           "solar_power_max": "Maximum solar power",
           "grid_power_max": "Most your grid connection can import or export, set by your main fuse. Not the inverter rating: the house alone can draw more than that.",
-          "scan_interval": "How often values are polled (2-30 seconds). Below 10 seconds is best for Modbus Control: with an emulated Battery Reserve or Battery Hold, the integration actively controls the power balance at each poll.",
+          "scan_interval": "How often values are polled (2-30 seconds). Below 10 seconds is best for Modbus Control, as the integration balances the battery power at each poll in emulated mode.",
           "calc_solar_power": "In some inverters, the modbus register delivers 0W of solar power. This switch allows the solar power to be calculated from the individual powers of the string.",
           "calc_grid_energy": "In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch calculates grid import and export from Grid Power instead. An estimate: it can differ from your meter by a few percent."
         }
@@ -80,7 +80,7 @@
           "battery_count": "Count of your battery modules.",
           "solar_power_max": "Maximum solar power",
           "grid_power_max": "Most your grid connection can import or export, set by your main fuse. Not the inverter rating: the house alone can draw more than that.",
-          "scan_interval": "How often values are polled (2-30 seconds). Below 10 seconds is best for Modbus Control: with an emulated Battery Reserve or Battery Hold, the integration actively controls the power balance at each poll.",
+          "scan_interval": "How often values are polled (2-30 seconds). Below 10 seconds is best for Modbus Control, as the integration balances the battery power at each poll in emulated mode.",
           "calc_solar_power": "In some inverters, the modbus register delivers 0W of solar power. This switch allows the solar power to be calculated from the individual powers of the string.",
           "calc_grid_energy": "In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch calculates grid import and export from Grid Power instead. An estimate: it can differ from your meter by a few percent.",
           "alert_verbosity": "How much the integration raises in Settings \u2192 Repairs. Essential: only what you must act on, such as an inverter that stopped updating. Readings: also readings that cannot be trusted. Detailed: also the connection's health, such as frequent reconnects or late polls. Debug: also every warning and error the integration logs. Each alert can be ignored. Setting it back to Essential forgets the ignored alerts.",
