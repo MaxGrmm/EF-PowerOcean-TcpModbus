@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- Modbus Control, Battery Mode and the other controls now work with a long poll interval. The inverter closes a connection that is idle for about 10 s, and until the next poll the controls ignored every action and the heartbeat paused (#301). A write or a heartbeat now reopens the connection.
+- Battery control works with poll intervals above 10 s (#301).
 - Flag battery charge levels outside 0–100% and raise a Repairs warning after three consecutive failed polls.
 
 ## [2.14.2] - 2026-12-17
