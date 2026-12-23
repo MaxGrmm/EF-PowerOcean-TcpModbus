@@ -1,4 +1,6 @@
-# The harness for the oldest Home Assistant hacs.json allows. Home Assistant publishes
-# its own from 2026.11 on, so older releases use the community one.
+# The oldest Home Assistant hacs.json allows, with the versions it pins. Home Assistant
+# publishes its own harness from 2026.11 on, so older releases use the community one.
+-c https://raw.githubusercontent.com/home-assistant/core/2025.12.0/homeassistant/package_constraints.txt
 pytest-homeassistant-custom-component==0.13.298
 pycares<5
+pymodbus

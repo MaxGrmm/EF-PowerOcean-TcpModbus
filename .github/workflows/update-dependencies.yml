@@ -21,15 +21,25 @@ jobs:
         with:
           ref: main
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Move to the newest Home Assistant release
+        run: |
+          VERSION=$(curl -fsS https://pypi.org/pypi/pytest-homeassistant/json | jq -er .info.version)
+          echo "Home Assistant $VERSION"
+          sed -i -E "s#(/core/|^pytest-homeassistant==)[0-9.]+#\1$VERSION#" requirements-development.in
+      # Without the old locks, everything resolves to the newest version allowed.
+      # The first run fails because it writes the files; the second has to pass.
       - name: Update the locks
-        run: uv run --no-project .github/scripts/lock_requirements.py --upgrade
+        run: |
+          PRE_COMMIT=$(grep '^pre-commit==' requirements-development.txt)
+          rm requirements-*.txt
+          uvx "$PRE_COMMIT" run pip-compile --all-files || uvx "$PRE_COMMIT" run pip-compile --all-files
       - name: Create pull request
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           branch: update/python-dependencies
           delete-branch: true
-          add-paths: requirements-*.txt
+          add-paths: requirements-*
           commit-message: "Update locked Python packages"
           title: "Update locked Python packages"
           body: |
-            Updates `requirements-development.txt` and `requirements-minimum.txt` to the newest versions that Home Assistant allows.
+            Updates the lock files to the newest Home Assistant release and the newest versions it allows.

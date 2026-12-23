@@ -57,17 +57,6 @@ jobs:
       - name: Run mypy
         run: mypy
 
-  locks:
-    name: Locked dependencies
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Check that the locks match what they are made from
-        run: |
-          uv run --no-project .github/scripts/lock_requirements.py
-          git diff --exit-code -- 'requirements-*.txt'
-
   unit-tests:
     name: Unit tests (Home Assistant ${{ matrix.ha }})
     runs-on: ubuntu-latest

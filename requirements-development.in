@@ -1,5 +1,10 @@
-# The newest Home Assistant release, and the tools to check against it.
-pytest-homeassistant>=2026.11
+# The newest Home Assistant release, with the versions it pins, and our own tools.
+-c https://raw.githubusercontent.com/home-assistant/core/2026.12.3/homeassistant/package_constraints.txt
+-c https://raw.githubusercontent.com/home-assistant/core/2026.12.3/requirements_all.txt
+pytest-homeassistant==2026.12.3
 pytest-cov
 pre-commit
 mypy
+# What Home Assistant's modbus integration installs.
+pymodbus
+modbus-connection[tmodbus]
