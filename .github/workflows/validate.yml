@@ -27,8 +27,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - name: Install test dependencies
-        run: python -m pip install -r requirements-development.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The hooks bring their own environments, so pre-commit is all this needs.
+      - name: Install pre-commit
+        run: uv tool install "$(grep '^pre-commit==' requirements-development.txt)"
       - name: Apply pre-commit fixes
         run: pre-commit run --all-files --show-diff-on-failure
         continue-on-error: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -49,8 +51,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install dependencies
-        run: python -m pip install -r requirements-development.txt
+        run: uv pip install --system -r requirements-development.txt
       - name: Run mypy
         run: mypy
 
@@ -63,30 +66,21 @@ jobs:
         include:
           - ha: tested
             python: "3.14"
-            requirement: "-r requirements-test.txt"
+            requirements: requirements-development.txt
           # The oldest release hacs.json allows; below this, our tests fail.
-          # Home Assistant publishes pytest-homeassistant from 2026.11 on, so
-          # older releases use the community harness, which stopped at 2026.10.
           - ha: "2025.12.0"
             python: "3.13"
-            requirement: "pytest-homeassistant-custom-component==0.13.298 'pycares<5'"
+            requirements: requirements-minimum.txt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Install test dependencies
-        run: python -m pip install ${{ matrix.requirement }}
-      # The harness only pins Home Assistant itself, so its other dependencies
-      # resolve to whatever is newest, which a real install never runs with.
-      # Reinstalling under Home Assistant's constraints pins them as it does.
-      - name: Install our requirements the way Home Assistant does
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the versions Home Assistant does
         run: |
-          python .github/scripts/ha_requirements.py
-          python -m pip install ${{ matrix.requirement }} \
-            $(python .github/scripts/ha_requirements.py) \
-            --constraint "$(python .github/scripts/ha_requirements.py --constraints)"
-          python -m pip check
+          uv pip install --system -r ${{ matrix.requirements }}
+          uv pip check --system
       - name: Run unit tests
         if: matrix.ha != 'tested'
         run: python -m pytest

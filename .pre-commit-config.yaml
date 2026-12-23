@@ -19,6 +19,34 @@ repos:
         args: [--fix]
       - id: ruff-format
 
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.14.0
+    hooks:
+      - id: pip-compile
+        name: Lock requirements-development.txt
+        args:
+          [
+            requirements-development.in,
+            --output-file=requirements-development.txt,
+            --python-version=3.14.2,
+            --universal,
+            --no-annotate,
+            --quiet,
+          ]
+        files: ^requirements-development\.(in|txt)$
+      - id: pip-compile
+        name: Lock requirements-minimum.txt
+        args:
+          [
+            requirements-minimum.in,
+            --output-file=requirements-minimum.txt,
+            --python-version=3.13.2,
+            --universal,
+            --no-annotate,
+            --quiet,
+          ]
+        files: ^requirements-minimum\.(in|txt)$
+
   - repo: local
     hooks:
       - id: markdown-contents
