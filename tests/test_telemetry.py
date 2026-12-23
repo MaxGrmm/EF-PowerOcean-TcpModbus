@@ -383,6 +383,37 @@ def test_decodes_the_active_control_method_from_the_system_status(
     assert calculated["system_power_on"] is True
 
 
+@pytest.mark.parametrize(
+    ("word", "mode", "method"),
+    (
+        # Under Modbus control.
+        (0x581C, "self_consumption", "default"),
+        (0x582C, "ai", "default"),
+        (0x587C, "following_setpoint", "default"),
+        (0x58FC, "following_setpoint", "system_feed"),
+        (0x59FC, "following_setpoint", "battery_limits"),
+        # Handed back to the app, which leaves the last method in the word.
+        (0x519C, "self_consumption", "default"),
+        # The app charging the battery to its reserve.
+        (0x507C, "following_setpoint", "default"),
+        # An inverter that does not set the Modbus control bit.
+        (0x51FC, "following_setpoint", "battery_limits"),
+    ),
+)
+def test_reads_the_mode_and_method_from_whole_status_words(
+    word: int, mode: str, method: str
+) -> None:
+    """All but the last were read from an inverter (#301)."""
+    calculated = calculate_derived_values(
+        TelemetryData(system_modes=float(word)),
+        calculate_solar_power=False,
+        startup_voltage=0,
+    )
+
+    assert calculated["operating_mode"] == mode
+    assert calculated["active_control_mode"] == method
+
+
 def test_system_state_2_is_published_raw_and_only_when_read() -> None:
     flags = (1 << 1) | (1 << 3)
     read = calculate_derived_values(
@@ -440,7 +471,7 @@ def test_system_alerts_fit_in_a_state_and_count_the_rest() -> None:
         (2, "ai", False, True),
         (3, "unknown", False, False),
         # Not in the protocol, and not battery heating (#301).
-        (7, "unknown", False, False),
+        (7, "following_setpoint", False, False),
     ),
 )
 def test_the_operating_status_is_one_enumeration_not_three_flags(
@@ -466,7 +497,7 @@ def test_a_battery_following_a_setpoint_is_not_shown_as_heating(word: int) -> No
         startup_voltage=0,
     )
 
-    assert calculated["operating_mode"] == "unknown"
+    assert calculated["operating_mode"] == "following_setpoint"
     assert "battery_heating" not in calculated
     assert calculated["bms_connected"] is True
     assert calculated["system_power_on"] is True

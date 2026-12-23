@@ -595,6 +595,7 @@
           "standby": "Standby",
           "self_consumption": "Self-consumption",
           "ai": "AI",
+          "following_setpoint": "Following setpoint",
           "unknown": "Unknown"
         }
       },

@@ -189,7 +189,8 @@ places. Each of these is measured, and the code follows the hardware:
 | System Control Command (40534) and Heartbeat (40608) are write-only                             | Reading 40534 is answered on the PowerOcean Plus. 40608 is kept out of the reads                                                       |
 | Backup Power Ratio (40536) is read-write                                                        | The PowerOcean Plus stores a written value but keeps acting on the app's (`battery_reserve` trait)                                     |
 | Limitation Percentage of Feed to Grid (40573) and Maximum Grid Feed Power Current (40609) exist | Not on the PowerOcean Plus, see `unsupported_models` and the model traits                                                              |
-| System Status (40530) bits 4–6: 0 standby, 1 self-consumption, 2 AI                             | Also 7, while the battery follows a setpoint from the app or over Modbus. It is not battery heating                                    |
+| System Status (40530) bits 4–6: 0 standby, 1 self-consumption, 2 AI                             | Also 7, while the battery follows a Modbus setpoint or charges to the app's reserve. It is not battery heating                         |
+| System Status (40530) bits 7–10: the control method                                             | Keeps the last method after control is handed back, when bit 11 clears                                                                 |
 
 ### What the Local API page corrects
 
