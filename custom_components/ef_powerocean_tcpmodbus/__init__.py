@@ -160,11 +160,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         _LOGGER.debug("Copied the settings of %s to its options", entry.title)
     if entry.version == 1 and entry.minor_version < 3:
-        # A Battery Reserve or Hold saved as the model's is dropped, so the model's
-        # applies. A native hold is dropped on every model: until the model chose,
-        # the options form saved native for anyone who kept the default, so it says
-        # nothing of a choice. One made on purpose is lost where a model's default
-        # is now emulated, which is where the switch is known to be ignored.
+        # The options form saved native for everyone who kept the old default, so a
+        # saved native hold is no sign of a choice and is dropped.
         options = {
             key: value
             for key, value in entry.options.items()

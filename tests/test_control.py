@@ -1959,17 +1959,14 @@ def test_only_the_three_phase_keeps_its_own_reserve() -> None:
     assert native == [device_models.InverterModel.POWEROCEAN_THREE_PHASE]
 
 
-def test_only_the_ocean_2_models_hold_the_battery_emulated() -> None:
-    emulated = [
+def test_only_the_plus_holds_the_battery_natively() -> None:
+    """The one model shown to follow the battery power switch (#295, #301)."""
+    native = [
         model
         for model in device_models.InverterModel
-        if model.traits.battery_hold is device_models.HoldSupport.EMULATED
+        if model.traits.battery_hold is device_models.HoldSupport.NATIVE
     ]
-    assert emulated == [
-        device_models.InverterModel.OCEAN_2_THREE_PHASE,
-        device_models.InverterModel.OCEAN_2_SINGLE_PHASE,
-        device_models.InverterModel.OCEAN_2_PLUS_SINGLE_PHASE,
-    ]
+    assert native == [device_models.InverterModel.POWEROCEAN_PLUS]
 
 
 def test_a_native_reserve_is_written_to_the_inverter_without_control(

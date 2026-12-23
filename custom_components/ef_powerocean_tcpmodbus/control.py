@@ -753,10 +753,10 @@ class ControlManager:
         # Lifting takes control for a moment, so it is left out when the integration
         # stopped with no switch set. A store from before this was saved goes by
         # Modbus Control, the only way a switch gets set.
-        if self._battery_switch:
-            self._release_pending = bool(
-                stored.get("switch_may_be_set", stored.get("modbus_control", False))
-            )
+        # Also with an emulated hold, as the hold may have been native before.
+        self._release_pending = bool(
+            stored.get("switch_may_be_set", stored.get("modbus_control", False))
+        )
         self._grid_feed_restore = stored.get("grid_feed_restore") or None
         self._grid_feed_stopped = bool(stored.get("grid_feed_stopped"))
         # Inside a guard's band the next frame cannot tell whether it was on, so it

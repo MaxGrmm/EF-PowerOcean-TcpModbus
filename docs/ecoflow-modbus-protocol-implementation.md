@@ -290,10 +290,12 @@ Measured on a PowerOcean Plus (firmware 3.0.21.24):
   for a few seconds; through the default method first, to about 1.8 kW.
 - The 40534 read-back shows the bits; the System Status (40530) does not.
 
-With the **Battery Hold** option set to native, the default on all PowerOcean
-models, Hold battery, and a
-guard that holds the battery, send 3 on the default method, in a word of its own
-with the setpoint released; after a change of method, a later poll sends it once the
+Only the PowerOcean Plus is shown to follow the switch for now. An Ocean 2 Three Phase
+(#295) and a PowerOcean on firmware 5.2.38.81 (#301) ignore it, so native Battery Hold
+is the default on the Plus only.
+
+With the **Battery Hold** option set to native, Hold battery, and a guard that holds the
+battery, send 3 on the default method, in a word of its own with the setpoint released; after a change of method, a later poll sends it once the
 method has run 15 s; the emulated hold keeps the +1 W setpoint,
 which the inverter regulates in its own loop, so each load step reaches the battery
 first. If the battery supplies at least 80 % of the net demand under a settled hold,
@@ -301,11 +303,9 @@ as self-consumption would, for 5 minutes more than the time it supplies less, th
 inverter ignores the switch, and Repairs offers the emulated hold. Time below counts
 four times, and the time adds up across holds. Only polls with at least 300 W of net
 demand and a battery that is not full or at the inverter's reserve in that direction
-count. A PowerOcean Single Phase lets a load step through for a minute or two and
-70-90 W for longer (#275), but the grid supplies the rest, so it stays on Native. The
-switch is lifted on the default method before control is given up or a command
-follows, a release that fails is retried at every poll, and with native hold the
-first poll after a start lifts a switch that may be left set, keeping battery saver.
+count. An inverter that lets a load step through for a minute or two and 70-90 W for
+longer (#275) still follows the switch, as the grid supplies the rest. The switch is lifted on the default method before control is given up or a command
+follows, a release that fails is retried at every poll, and the first poll after a start lifts a switch that may be left set, keeping battery saver.
 With Modbus Control on, a release goes out under a heartbeat; control is never taken
 only to release. On a PowerOcean Plus a release without one
 let the battery charge again but not discharge, and a default word under a heartbeat

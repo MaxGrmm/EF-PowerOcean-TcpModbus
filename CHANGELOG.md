@@ -12,7 +12,7 @@
 
 ### Changed
 
-- **Battery Hold** is Emulated by default on Ocean 2 models (#295). A saved Native hold is reset to the model's default.
+- **Battery Hold** is Emulated by default again, as only the PowerOcean Plus is shown to follow Native for now (#295, #301). A saved Native is reset on all other models.
 
 ### Fixed
 

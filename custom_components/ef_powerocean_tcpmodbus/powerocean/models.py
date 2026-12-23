@@ -73,9 +73,7 @@ class HoldSupport(StrEnum):
     # so each load step reaches the battery before it is corrected.
     EMULATED = "emulated"
     # The battery power switch in the control word (BatterySwitch), which blocks the
-    # battery outright. Confirmed on the PowerOcean Plus; the Ocean 2 Three Phase
-    # ignores it (issue #295), so no Ocean 2 uses it by default. Where else an
-    # inverter does, a repair offers the emulated hold.
+    # battery outright. Only the PowerOcean Plus is shown to follow it so far.
     NATIVE = "native"
 
 
@@ -135,9 +133,10 @@ class ModelTraits:
     battery_reserve: ReserveSupport = field(
         default=ReserveSupport.EMULATED, metadata={OPTION: "battery_reserve"}
     )
-    # Whether the Battery Hold is native.
+    # Native only once an inverter is shown to follow the battery power switch. An
+    # Ocean 2 Three Phase (#295) and a PowerOcean (#301) ignore it.
     battery_hold: HoldSupport = field(
-        default=HoldSupport.NATIVE, metadata={OPTION: "battery_hold"}
+        default=HoldSupport.EMULATED, metadata={OPTION: "battery_hold"}
     )
     # Raised when a fix changes how energy counters are read, which resets using the
     # inverters own energy state.
@@ -155,7 +154,8 @@ class ModelTraits:
         """
         chosen: dict[str, Any] = {}
         for item in self.options():
-            kind = type(getattr(self, item.name))
+            default: StrEnum = getattr(self, item.name)
+            kind = type(default)
             value = options.get(item.metadata[OPTION])
             if value in tuple(kind):
                 chosen[item.name] = kind(value)
@@ -249,6 +249,7 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         product_ids=(ProductId(3),),
         # It reads 0 at 40609 whatever the cap (issue #44).
         reports_effective_feed_cap=False,
+        battery_hold=HoldSupport.NATIVE,
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1735192805714/EcoFlow%20PowerOcean%20DC%20Fit_Datasheet_EN_20241225.pdf
     InverterModel.POWEROCEAN_DC_FIT: ModelTraits(
@@ -266,8 +267,6 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         energy_in_watt_hours=True,
         rejects_unimplemented=True,
-        # It ignores the battery power switch (issue #295).
-        battery_hold=HoldSupport.EMULATED,
     ),
     InverterModel.OCEAN_2_SINGLE_PHASE: ModelTraits(
         "Ocean 2 Single Phase",
@@ -279,8 +278,6 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         rejects_unimplemented=True,
         guard_tracks_setpoints=False,
-        # Like the three-phase Ocean 2, unconfirmed (issue #295).
-        battery_hold=HoldSupport.EMULATED,
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1789469573432/EcoFlow%20OCEAN%202%20Plus%20Single-Phase_Datasheet_EN.pdf
     InverterModel.OCEAN_2_PLUS_SINGLE_PHASE: ModelTraits(
@@ -297,8 +294,6 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         reports_effective_feed_cap=False,
         # Fixes energy counters stored in kW before this fix
         energy_state_revision=1,
-        # Like the three-phase Ocean 2, unconfirmed (issue #295).
-        battery_hold=HoldSupport.EMULATED,
     ),
 }
 

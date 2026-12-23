@@ -172,7 +172,11 @@ def test_the_overridable_traits_are_stored_under_the_option_keys() -> None:
 @pytest.mark.usefixtures("enable_custom_integrations", "device_settings")
 @pytest.mark.parametrize(
     ("model", "default"),
-    (("powerocean_plus", "native"), ("ocean_2", "emulated")),
+    (
+        ("powerocean_plus", "native"),
+        ("powerocean_three_phase", "emulated"),
+        ("ocean_2", "emulated"),
+    ),
 )
 async def test_battery_hold_is_the_models_and_saved_only_when_it_differs(
     hass: HomeAssistant, model: str, default: str
@@ -193,7 +197,7 @@ async def test_battery_hold_is_the_models_and_saved_only_when_it_differs(
 async def test_a_battery_hold_back_at_the_models_is_no_longer_saved(
     hass: HomeAssistant,
 ) -> None:
-    entry = _configured_entry(hass)
+    entry = _configured_entry(hass, {const.CONF_INVERTER_MODEL: "powerocean_plus"})
 
     form = await hass.config_entries.options.async_init(entry.entry_id)
     await hass.config_entries.options.async_configure(

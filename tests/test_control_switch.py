@@ -388,6 +388,20 @@ def test_a_restart_lifts_only_a_switch_that_may_be_left(
     assert switched._release_pending is pending
 
 
+def test_a_switch_left_by_a_native_hold_is_lifted_once_the_hold_is_emulated(
+    switched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else the battery stays at 0 W, even under the app."""
+    write = allow_writes(switched, monkeypatch)
+    switched._battery_switch = False
+    switched.load_state({"modbus_control": False, "switch_may_be_set": True})
+
+    poll(switched, {"battery_soc": 50.0})
+    poll(switched, {"battery_soc": 50.0})
+
+    assert control_words(write) == [0x0000]
+
+
 def test_the_state_says_whether_a_switch_may_be_set(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -257,9 +257,10 @@ async def test_a_command_that_runs_out_returns_to_automatic_and_says_why(
 @pytest.mark.parametrize(
     ("hold", "expected"),
     (
-        # Native by default: the battery power switch on the default method.
-        (None, (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0300])),
-        ("emulated", (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0030])),
+        # Emulated by default: a setpoint under the battery method.
+        (None, (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0030])),
+        # The battery power switch on the default method.
+        ("native", (device_const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0300])),
     ),
 )
 async def test_hold_battery_follows_the_battery_hold_option(
@@ -691,6 +692,13 @@ async def test_an_older_entry_copies_its_settings_to_the_options(
             {const.CONF_INVERTER_MODEL: "ocean_2"},
         ),
         (
+            {
+                const.CONF_INVERTER_MODEL: "powerocean_three_phase",
+                "battery_hold": "native",
+            },
+            {const.CONF_INVERTER_MODEL: "powerocean_three_phase"},
+        ),
+        (
             {const.CONF_INVERTER_MODEL: "powerocean_plus", "battery_hold": "native"},
             {const.CONF_INVERTER_MODEL: "powerocean_plus"},
         ),
@@ -714,6 +722,7 @@ async def test_an_older_entry_copies_its_settings_to_the_options(
     ),
     ids=(
         "native-hold-on-ocean-2",
+        "native-hold-on-three-phase",
         "native-hold-on-plus",
         "emulated-hold",
         "default-reserve",
