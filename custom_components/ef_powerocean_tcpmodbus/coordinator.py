@@ -430,8 +430,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.port,
             self.identity.serial_number,
         )
-        # From here on the heartbeat skips beats while the connection is down and
-        # beats again the moment a reconnect succeeds.
+        # From here on the heartbeat skips beats after a failed poll and beats again
+        # once a reconnect confirms the serial.
         self.control.start()
 
     async def async_shutdown(self) -> None:
@@ -571,6 +571,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         or the first connect may have failed before it could be read at all.
         """
         if not await self._modbus_client.async_reconnect():
+            # What answers next may be another device, so no write goes out first.
+            self.identity_guard.mark_unverified()
             return False
         self.control.mark_stale()
         await self.async_read_device_info()
@@ -1437,7 +1439,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Settings apply without Modbus control authority, unlike the control word and
         its setpoints, so this never takes control away from the EcoFlow app.
         """
-        if not self.connected:
+        if not self._modbus_client.reachable:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="not_connected"
             )

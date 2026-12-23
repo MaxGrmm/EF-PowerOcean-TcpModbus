@@ -546,7 +546,10 @@ def _never_controlled(stored: dict | None):
         cast(
             ModbusClient,
             SimpleNamespace(
-                connected=True, writes_allowed=True, async_write=AsyncMock()
+                connected=True,
+                reachable=True,
+                writes_allowed=True,
+                async_write=AsyncMock(),
             ),
         ),
         registers_by_key={

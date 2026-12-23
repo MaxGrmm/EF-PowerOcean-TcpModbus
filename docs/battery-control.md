@@ -10,6 +10,7 @@ Control and choosing a Battery Mode are described in the
 
 - [Hold battery](#hold-battery)
 - [Guards](#guards)
+- [Poll interval](#poll-interval)
 - [Control Status](#control-status)
 - [Commanding the battery from automations](#commanding-the-battery-from-automations)
 - [Testing the controls after a firmware update](#testing-the-controls-after-a-firmware-update)
@@ -107,6 +108,16 @@ as clouds pass. See
 [Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
 
 </details>
+
+## Poll interval
+
+A **Poll interval** below 10 s is best for Modbus Control; the default is 5 s.
+
+- With an emulated Battery Reserve, or while the Charge Limit stops the battery, the
+  integration balances the battery power itself. It corrects the setpoint only at a
+  poll, so with a longer interval the battery follows the house and the sun later.
+- The inverter closes a connection that is idle for about 10 s. The integration opens it
+  again for the next poll, heartbeat or command, so control keeps working.
 
 ## Control Status
 

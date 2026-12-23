@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Battery control works with poll intervals above 10 s (#301).
 - Flag battery charge levels outside 0–100% and raise a Repairs warning after three consecutive failed polls.
 
 ## [2.14.2] - 2026-12-17

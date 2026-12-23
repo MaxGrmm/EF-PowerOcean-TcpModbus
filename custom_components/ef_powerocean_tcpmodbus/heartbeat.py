@@ -170,10 +170,7 @@ class Heartbeat:
                 if delay:
                     await asyncio.sleep(delay)
                 # Unverified: a beat could take control of the wrong inverter.
-                if (
-                    not self._modbus_client.connected
-                    or not self._modbus_client.writes_allowed
-                ):
+                if not self._modbus_client.writes_allowed:
                     return False
 
                 # Timed from before the write, so a slow round trip is counted

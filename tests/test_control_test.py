@@ -188,7 +188,7 @@ class FakeCoordinator:
         self.scan_interval = 5
         self.identity = SimpleNamespace(firmware_version="V1.2.3", protocol_version=1)
         self.is_modbus_disabled = False
-        self.connected = True
+        self.last_update_success = True
         self.limits: dict[str, float] = {}
         self.control = SimpleNamespace(
             enabled=False,
@@ -507,7 +507,10 @@ def control_manager() -> control_module.ControlManager:
         cast(
             ModbusClient,
             SimpleNamespace(
-                connected=True, writes_allowed=True, async_write=AsyncMock()
+                connected=True,
+                reachable=True,
+                writes_allowed=True,
+                async_write=AsyncMock(),
             ),
         ),
         registers_by_key={
@@ -664,7 +667,7 @@ def test_the_logbook_says_why_a_run_stopped(hass: HomeAssistant) -> None:
 async def test_it_does_not_start_without_a_connection(
     coordinator: FakeCoordinator,
 ) -> None:
-    coordinator.connected = False
+    coordinator.last_update_success = False
 
     with pytest.raises(ServiceValidationError) as raised:
         runner(coordinator).async_start(1500)

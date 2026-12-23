@@ -416,6 +416,15 @@ class ModbusClient:
     def writes_allowed(self) -> bool:
         return self._write_block is None
 
+    @property
+    def reachable(self) -> bool:
+        """Return whether a request is worth sending, which reopens a closed link.
+
+        The inverter closes a link that is idle for about 10 s, so a closed one says
+        nothing. After a failed poll writes are blocked until the serial is confirmed.
+        """
+        return self.connected or self.writes_allowed
+
     def block_writes(
         self, translation_key: str, placeholders: dict[str, str] | None = None
     ) -> None:

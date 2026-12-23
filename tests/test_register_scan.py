@@ -74,7 +74,7 @@ def coordinator(hass: HomeAssistant, client: FakeClient) -> SimpleNamespace:
         modbus_client=client,
         inverter_model=InverterModel.POWEROCEAN_PLUS,
         identity=SimpleNamespace(firmware_version="3.0.20.54", protocol_version=1),
-        connected=True,
+        last_update_success=True,
         data={"battery_soc": 50.0},
         control_test=SimpleNamespace(running=False),
     )
@@ -220,7 +220,7 @@ async def test_a_finished_scan_says_where_the_report_is(
 @pytest.mark.parametrize(
     ("change", "key"),
     (
-        ({"connected": False}, "register_scan_no_data"),
+        ({"last_update_success": False}, "register_scan_no_data"),
         ({"data": None}, "register_scan_no_data"),
         ({"control_test": SimpleNamespace(running=True)}, "register_scan_control_test"),
     ),

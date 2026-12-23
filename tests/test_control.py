@@ -43,7 +43,10 @@ def control():
         cast(
             ModbusClient,
             SimpleNamespace(
-                connected=True, writes_allowed=True, async_write=AsyncMock()
+                connected=True,
+                reachable=True,
+                writes_allowed=True,
+                async_write=AsyncMock(),
             ),
         ),
         registers_by_key={
@@ -1585,7 +1588,10 @@ def make_single_phase_control(
         cast(
             ModbusClient,
             SimpleNamespace(
-                connected=True, writes_allowed=True, async_write=AsyncMock()
+                connected=True,
+                reachable=True,
+                writes_allowed=True,
+                async_write=AsyncMock(),
             ),
         ),
         registers_by_key={

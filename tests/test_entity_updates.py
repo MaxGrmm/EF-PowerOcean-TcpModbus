@@ -119,22 +119,9 @@ SCENARIOS: dict[str, Scenario] = {
         ("fail", "hold", "recover", "update"),
         [SHOWN],
     ),
-    "connection lost and back, steady value": (
+    "idle connection closed between polls, steady value (#301)": (
         ("update", "disconnect", "update", "reconnect", "update"),
-        [SHOWN, UNAVAILABLE, SHOWN],
-    ),
-    "unavailable for two reasons, available once both clear": (
-        (
-            "update",
-            "fail",
-            "disconnect",
-            "update",
-            "recover",
-            "update",
-            "reconnect",
-            "update",
-        ),
-        [SHOWN, UNAVAILABLE, SHOWN],
+        [SHOWN],
     ),
     "value changes": (
         ("update", "change", "update", "update"),

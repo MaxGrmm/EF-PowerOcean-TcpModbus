@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import struct
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.repairs import repairs_flow_manager
@@ -24,6 +26,7 @@ from custom_components.ef_powerocean_tcpmodbus import const, definitions, logboo
 from custom_components.ef_powerocean_tcpmodbus.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.ef_powerocean_tcpmodbus.modbus import ModbusClient
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
@@ -669,3 +672,95 @@ async def test_an_older_entry_copies_its_settings_to_the_options(
     assert entry.runtime_data.inverter_model == "powerocean_plus"
     assert entry.runtime_data.scan_interval == 10
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+# ── An idle connection the inverter closed ────────────────────────────────────
+
+
+async def _until(condition: Callable[[], bool]) -> None:
+    async with asyncio.timeout(5):
+        while not condition():  # noqa: ASYNC110 - the link has no event for it
+            await asyncio.sleep(0.01)
+
+
+async def _link_closed(entry: MockConfigEntry) -> None:
+    await _until(lambda: not entry.runtime_data.connected)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_control_works_while_the_idle_connection_is_closed(
+    hass: HomeAssistant, set_up: SetUp, inverter: FakeInverter
+) -> None:
+    """The inverter closes it between polls when the interval is long (#301)."""
+    entry = await set_up(**{const.CONF_SCAN_INTERVAL: 30})
+    control = entry.runtime_data.control
+    inverter.idle_timeout = 0.5
+    await entry.runtime_data.async_refresh()
+    await _link_closed(entry)
+
+    await hass.services.async_call(
+        "switch",
+        "turn_on",
+        {"entity_id": _entity_id(hass, entry, "switch", "modbus_control")},
+        blocking=True,
+    )
+    await _until(lambda: control.in_control)
+    assert inverter.writes == [(device_const.HEARTBEAT_REGISTER, [1])]
+
+    await _link_closed(entry)
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {
+            "entity_id": _entity_id(hass, entry, "select", "battery_mode"),
+            "option": "charge_battery",
+        },
+        blocking=True,
+    )
+
+    # Method 3, battery charge and discharge.
+    assert (device_const.CONTROL_COMMAND_REGISTER, [0, 0x30]) in inverter.writes
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_setting_is_written_while_the_idle_connection_is_closed(
+    hass: HomeAssistant, set_up: SetUp, inverter: FakeInverter
+) -> None:
+    entry = await set_up(**{const.CONF_SCAN_INTERVAL: 30})
+    inverter.idle_timeout = 0.5
+    await entry.runtime_data.async_refresh()
+    await _link_closed(entry)
+
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {
+            "entity_id": _entity_id(
+                hass, entry, "number", "device_led_brightness_control"
+            ),
+            "value": 50,
+        },
+        blocking=True,
+    )
+
+    assert [words for _, words in inverter.writes] == [[50]]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_nothing_is_written_after_a_failed_reconnect(
+    set_up: SetUp, inverter: FakeInverter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever answers at the address next must show its serial number first."""
+    entry = await set_up()
+    coordinator = entry.runtime_data
+    client = coordinator.modbus_client
+    monkeypatch.setattr(ModbusClient, "connected", False)
+    monkeypatch.setattr(client, "async_reconnect", AsyncMock(return_value=False))
+
+    await coordinator.async_refresh()
+
+    assert not client.reachable
+    with pytest.raises(HomeAssistantError) as raised:
+        await coordinator.control.async_set_battery_saver(True)
+    assert raised.value.translation_key == "not_connected"
+    assert inverter.writes == []
