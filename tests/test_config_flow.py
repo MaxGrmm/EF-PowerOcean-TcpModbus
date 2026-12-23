@@ -14,11 +14,11 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pymodbus.exceptions import ModbusException
 
 from custom_components.ef_powerocean_tcpmodbus import config_flow, const
 from custom_components.ef_powerocean_tcpmodbus.health import watchdog
 from custom_components.ef_powerocean_tcpmodbus.health.outage import Cause
+from custom_components.ef_powerocean_tcpmodbus.modbus import ModbusError
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
 from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
@@ -504,7 +504,7 @@ class _Client:
 
     async def async_read(self, address: int, count: int) -> list[int]:
         if address in self._refused:
-            raise ModbusException("refused")
+            raise ModbusError("refused")
         return [self._words.get(address + i, 0) for i in range(count)]
 
 
