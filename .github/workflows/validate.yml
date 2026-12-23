@@ -27,7 +27,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      # Shares its cache key with the jobs below and could save its near-empty
+      # cache first, which would leave them without one.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
       # The hooks bring their own environments, so pre-commit is all this needs.
       - name: Install pre-commit
         run: uv tool install "$(grep '^pre-commit==' requirements-development.txt)"
