@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -15,6 +16,18 @@ from .definitions import (
     ControlSelectEntityDescription,
     shown_keys,
 )
+
+
+@callback
+def async_remove_entity(
+    hass: HomeAssistant, entry: ConfigEntry, platform: str, key: str
+) -> None:
+    """Remove an entity that is no longer created, if the registry still has it."""
+    registry = er.async_get(hass)
+    if entity_id := registry.async_get_entity_id(
+        platform, DOMAIN, f"{entry.entry_id}_{key}"
+    ):
+        registry.async_remove(entity_id)
 
 
 class EcoFlowBaseEntity(CoordinatorEntity[EcoflowCoordinator]):

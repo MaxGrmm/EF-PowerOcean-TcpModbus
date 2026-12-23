@@ -79,6 +79,8 @@ DEFAULT_INVERTER_MODEL: Final = InverterModel.POWEROCEAN_THREE_PHASE
 OPTIONAL_STALLS_TO_DROP: Final = 3
 # The number that wrote it before the Battery Reserve took over, removed on setup.
 RETIRED_MIN_SOC_NUMBER_KEY: Final = "min_soc_limit_control"
+# The binary sensor that took an undocumented mode for heating, removed on setup.
+RETIRED_BATTERY_HEATING_KEY: Final = "battery_heating"
 # Options: native or emulated Battery Reserve, prefilled with the model's.
 CONF_BATTERY_RESERVE: Final = "battery_reserve"
 # Options: native or emulated Battery Hold, native unless chosen. A switch the

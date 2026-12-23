@@ -7,14 +7,12 @@ from typing import Any, Final
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
 from .control import ControlManager
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
 from .definitions import EcoflowSwitchEntityDescription
-from .entity import EcoFlowBaseEntity
+from .entity import EcoFlowBaseEntity, async_remove_entity
 from .powerocean.models import requires_modbus_control
 
 # One write to the inverter at a time.
@@ -103,13 +101,8 @@ async def async_setup_entry(
         if not (definition is RESERVE_CHARGE_SWITCH and native)
     )
     # One left from when the reserve was emulated would stay as unavailable.
-    registry = er.async_get(hass)
-    if native and (
-        stale := registry.async_get_entity_id(
-            "switch", DOMAIN, f"{entry.entry_id}_{RESERVE_CHARGE_SWITCH.key}"
-        )
-    ):
-        registry.async_remove(stale)
+    if native:
+        async_remove_entity(hass, entry, "switch", RESERVE_CHARGE_SWITCH.key)
 
 
 class EcoFlowSwitch(EcoFlowBaseEntity, SwitchEntity):

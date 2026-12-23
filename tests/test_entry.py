@@ -680,7 +680,7 @@ async def test_the_retired_battery_heating_sensor_is_removed(
 ) -> None:
     entry = await set_up()
     registry = er.async_get(hass)
-    unique_id = f"{entry.entry_id}_battery_heating"
+    unique_id = f"{entry.entry_id}_{const.RETIRED_BATTERY_HEATING_KEY}"
     registry.async_get_or_create(
         "binary_sensor", const.DOMAIN, unique_id, config_entry=entry
     )
