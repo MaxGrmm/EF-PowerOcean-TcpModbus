@@ -255,6 +255,11 @@ class EcoflowSensor(EcoFlowBaseEntity, RestoreSensor):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         self._last_written_value = self.native_value
+        # A reading is reported again even when it holds steady: Home Assistant's
+        # statistics and integral helpers go by when it was last reported (#301).
+        data = self.coordinator.data or {}
+        if self.available and data.get(self.entity_description.key) is not None:
+            self._last_shown = None
         self._async_write_if_changed(
             self._last_written_value, self.extra_state_attributes
         )

@@ -1,9 +1,12 @@
 """Entities write their state when what they show changes, availability included.
 
-Sensors, binary sensors and writable numbers skip the write when nothing they
-show has changed. Whether they are available is part of that (#219): otherwise a
-steady value, such as a full battery's level, stays unavailable after a failed
-read until it next changes, and stays shown as current while reads fail.
+Binary sensors and writable numbers skip the write when nothing they show has
+changed. Whether they are available is part of that (#219): otherwise a steady
+value, such as a full battery's level, stays unavailable after a failed read until
+it next changes, and stays shown as current while reads fail.
+
+A sensor also writes at every poll that brings its value, so that Home Assistant
+knows when it was last reported (#301).
 """
 
 from __future__ import annotations
@@ -144,6 +147,17 @@ SCENARIOS: dict[str, Scenario] = {
         [SHOWN, UNAVAILABLE, SHOWN],
     ),
 }
+# Where a sensor writes more than the others: a poll repeats its value.
+SENSOR_REPEATS: dict[str, list[tuple[bool, str]]] = {
+    "first update writes, a repeat does not": [SHOWN, SHOWN],
+    "next read succeeds, steady value": [SHOWN, UNAVAILABLE, SHOWN, SHOWN],
+    "idle connection closed between polls, steady value (#301)": [
+        SHOWN,
+        SHOWN,
+        SHOWN,
+    ],
+    "value changes": [SHOWN, SHOWN_CHANGED, SHOWN_CHANGED],
+}
 SENSOR_SCENARIOS: dict[str, Scenario] = {
     "reading distrusted and trusted again, steady value (#200)": (
         ("update", "distrust", "update", "trust", "update"),
@@ -153,7 +167,7 @@ SENSOR_SCENARIOS: dict[str, Scenario] = {
 ATTRIBUTE_SCENARIOS: dict[str, Scenario] = {
     "attribute changes, value steady": (
         ("update", "change_attribute", "update", "update"),
-        [SHOWN, SHOWN],
+        [SHOWN, SHOWN, SHOWN],
     ),
     "attribute changes while reads fail": (
         ("update", "fail", "update", "change_attribute", "update", "recover", "update"),
@@ -164,7 +178,14 @@ ATTRIBUTE_SCENARIOS: dict[str, Scenario] = {
 
 def _cases() -> list[Any]:
     groups: list[tuple[tuple[str, ...], dict[str, Scenario]]] = [
-        (tuple(KINDS), SCENARIOS),
+        (tuple(kind for kind in KINDS if kind not in SENSORS), SCENARIOS),
+        (
+            SENSORS,
+            {
+                name: (steps, SENSOR_REPEATS.get(name, expected))
+                for name, (steps, expected) in SCENARIOS.items()
+            },
+        ),
         (SENSORS, SENSOR_SCENARIOS),
         (("sensor_with_attributes",), ATTRIBUTE_SCENARIOS),
     ]
@@ -222,7 +243,7 @@ def _step(step: str, kind: Kind, coordinator: SimpleNamespace, entity: Any) -> N
 
 
 @pytest.mark.parametrize(("kind_name", "steps", "expected"), _cases())
-async def test_writes_exactly_when_what_is_shown_changes(
+async def test_writes_exactly_when_expected(
     hass,  # noqa: ARG001 - sets up the Home Assistant test harness
     kind_name: str,
     steps: tuple[str, ...],
