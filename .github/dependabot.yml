@@ -1,9 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: pip
-    directory: "/"
-    schedule:
-      interval: weekly
+  # The "Update dependencies" workflow updates the Python packages: Dependabot
+  # does not know which versions Home Assistant pins.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

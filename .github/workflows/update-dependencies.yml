@@ -1,0 +1,35 @@
+name: Update dependencies
+
+on:
+  schedule:
+    - cron: "23 5 * * 1" # Weekly, after the Home Assistant beta run
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # One pull request with the newest Home Assistant release and our own tools,
+  # and the versions that Home Assistant pins for everything else.
+  update:
+    name: Update the locked Python packages
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'MaxGrmm/EF-PowerOcean-TcpModbus'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Update the locks
+        run: uv run --no-project .github/scripts/lock_requirements.py --upgrade
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          branch: update/python-dependencies
+          delete-branch: true
+          add-paths: requirements-*.txt
+          commit-message: "Update locked Python packages"
+          title: "Update locked Python packages"
+          body: |
+            Updates `requirements-development.txt` and `requirements-minimum.txt` to the newest versions that Home Assistant allows.
