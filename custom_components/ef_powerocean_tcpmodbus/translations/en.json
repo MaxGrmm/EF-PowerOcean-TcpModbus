@@ -665,11 +665,11 @@
           "unreachable_battery_empty": "Battery empty, target unreachable",
           "unreachable_export_limit": "Export limit reached, target unreachable",
           "not_accepted": "Not accepted by inverter",
-          "off_grid": "Off-grid",
-          "battery_disconnected": "Battery disconnected",
+          "off_grid": "Control paused, off-grid",
+          "battery_disconnected": "Control paused, battery disconnected",
           "inverter_fault": "Inverter fault",
           "control_test": "Control test",
-          "inconsistent_readings": "Readings inconsistent"
+          "inconsistent_readings": "Control paused, readings inconsistent"
         }
       },
       "control_test": {
