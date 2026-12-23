@@ -124,27 +124,27 @@ A **Poll interval** below 10 s is best for Modbus Control; the default is 5 s.
 
 ## Control Status
 
-| Control Status              | Meaning                                                          |
-| --------------------------- | ---------------------------------------------------------------- |
-| No Modbus control           | Modbus Control is off, or control was lost                       |
-| Handing back to the app     | Modbus Control was turned off; the app takes over                |
-| Automatic                   | The inverter runs normal self-consumption                        |
-| Active                      | The selected mode is working                                     |
-| Ramping                     | The inverter hasn't reached the target yet                       |
-| Limited by inverter         | The inverter goes the other way or past the target               |
-| Charge limit reached        | The Charge Limit is stopping the battery                         |
-| Reserve reached             | The Battery Reserve is stopping the battery                      |
-| Charging to battery reserve | Charge to Battery Reserve is charging up to it                   |
-| Below solar export limit    | Export solar first is exporting the whole surplus                |
-| Unreachable: battery full   | The target needs the battery to charge, but it's full            |
-| Unreachable: battery empty  | The target needs the battery to discharge, but it's empty        |
-| Unreachable: export limit   | The target needs more export than the export limit lets out      |
-| Not accepted by inverter    | The inverter doesn't report the command, even after resending it |
-| Off-grid                    | Grid outage; control steps aside until the grid is back          |
-| Battery disconnected        | The battery dropped off; control steps aside until it's back     |
-| Readings inconsistent       | The readings contradict each other; control steps aside          |
-| Inverter fault              | The inverter reports a fault or a stop                           |
-| Control test                | The control test has the inverter; the mode resumes after it     |
+| Control Status                        | Meaning                                                          |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| No Modbus control                     | Modbus Control is off, or control was lost                       |
+| Handing back to the app               | Modbus Control was turned off; the app takes over                |
+| Automatic                             | The inverter runs normal self-consumption                        |
+| Active                                | The selected mode is working                                     |
+| Ramping                               | The inverter hasn't reached the target yet                       |
+| Limited by inverter                   | The inverter goes the other way or past the target               |
+| Charge limit reached                  | The Charge Limit is stopping the battery                         |
+| Reserve reached                       | The Battery Reserve is stopping the battery                      |
+| Charging to battery reserve           | Charge to Battery Reserve is charging up to it                   |
+| Below solar export limit              | Export solar first is exporting the whole surplus                |
+| Unreachable: battery full             | The target needs the battery to charge, but it's full            |
+| Unreachable: battery empty            | The target needs the battery to discharge, but it's empty        |
+| Unreachable: export limit             | The target needs more export than the export limit lets out      |
+| Not accepted by inverter              | The inverter doesn't report the command, even after resending it |
+| Control paused, off-grid              | Grid outage; control steps aside until the grid is back          |
+| Control paused, battery disconnected  | The battery dropped off; control steps aside until it's back     |
+| Control paused, readings inconsistent | The readings contradict each other; control steps aside          |
+| Inverter fault                        | The inverter reports a fault or a stop                           |
+| Control test                          | The control test has the inverter; the mode resumes after it     |
 
 If the inverter misses a guard's target, the status shows Ramping or Unreachable; the
 guard is still in the `guard` attribute.
@@ -163,16 +163,16 @@ before.
 Every poll is also checked for conditions in which the inverter is best left to
 itself:
 
-| Check               | Fails when                                                                                | Control Status        |
-| ------------------- | ----------------------------------------------------------------------------------------- | --------------------- |
-| `off_grid`          | The inverter reports running off-grid                                                     | Off-grid              |
-| `grid_voltage`      | The grid-side voltage is gone while the inverter still reports on-grid                    | Off-grid              |
-| `bms`               | The inverter reports its battery disconnected, after it reported one                      | Battery disconnected  |
-| `telemetry_stalled` | `frozen` and `counter_stalled` fail; without counters, most readings still for 30 minutes | Readings inconsistent |
-| `battery_soc`       | The system Battery SOC drops to 0 % from a level no battery empties from                  | Readings inconsistent |
-| `soc_out_of_range`  | The system or a battery module reports a charge level outside 0–100%                      | Readings inconsistent |
-| `frozen`            | Most voltages and the frequency, an AC voltage among them, haven't changed for 5 minutes  | Readings inconsistent |
-| `counter_stalled`   | No solar, grid import or battery discharge counter moved for 20 minutes                   | None on its own       |
+| Check               | Fails when                                                                                | Control Status                        |
+| ------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------- |
+| `off_grid`          | The inverter reports running off-grid                                                     | Control paused, off-grid              |
+| `grid_voltage`      | The grid-side voltage is gone while the inverter still reports on-grid                    | Control paused, off-grid              |
+| `bms`               | The inverter reports its battery disconnected, after it reported one                      | Control paused, battery disconnected  |
+| `telemetry_stalled` | `frozen` and `counter_stalled` fail; without counters, most readings still for 30 minutes | Control paused, readings inconsistent |
+| `battery_soc`       | The system Battery SOC drops to 0 % from a level no battery empties from                  | Control paused, readings inconsistent |
+| `soc_out_of_range`  | The system or a battery module reports a charge level outside 0–100%                      | Control paused, readings inconsistent |
+| `frozen`            | Most voltages and the frequency, an AC voltage among them, haven't changed for 5 minutes  | Control paused, readings inconsistent |
+| `counter_stalled`   | No solar, grid import or battery discharge counter moved for 20 minutes                   | None on its own                       |
 
 A check counts once it fails three polls in a row. While one does, control hands the
 inverter its own self-consumption and resumes the selected mode once it passes again.
