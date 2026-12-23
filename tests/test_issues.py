@@ -22,6 +22,7 @@ def test_every_issue_an_entry_raises_has_an_id_that_names_it() -> None:
         "grid_energy_not_counted_entry",
         "identity_mismatch_entry",
         "modbus_disabled_entry",
+        "soc_out_of_range_entry",
         "telemetry_stalled_entry",
     ]
 
