@@ -54,7 +54,7 @@ def sender(write) -> CommandSender:
         is_enabled=lambda: True,
         require_authority=AsyncMock(),
     )
-    sender.stale = False
+    sender._stale = False
     return sender
 
 

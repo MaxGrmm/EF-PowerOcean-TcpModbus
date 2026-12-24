@@ -411,7 +411,7 @@ class ControlManager:
         """
         self._test_running = False
         if self._enabled:
-            self._sender.stale = True
+            self._sender.mark_stale()
             self._monitor.reset_deviation()
             self._heartbeat.start()
         self._on_update()
@@ -684,7 +684,10 @@ class ControlManager:
         """Restore what each mode would command, but never which one was selected."""
         if (enabled := stored.get("modbus_control")) is not None:
             self._enabled = bool(enabled)
-            self._sender.stale = self._enabled
+            if self._enabled:
+                self._sender.mark_stale()
+            else:
+                self._sender.reset()
         for feature in self._feature_power:
             if (
                 power := (stored.get("feature_power") or {}).get(str(feature))
@@ -744,7 +747,7 @@ class ControlManager:
         self._enabled = enabled
         if enabled:
             # We cannot know what the inverter follows now, so the next poll re-sends.
-            self._sender.stale = True
+            self._sender.mark_stale()
             self._heartbeat.start()
         else:
             await self._sender.async_release_switch()
@@ -769,7 +772,7 @@ class ControlManager:
         Control off there is nothing to re-send: the inverter was never ours.
         """
         if self._enabled and not self._heartbeat.in_control:
-            self._sender.stale = True
+            self._sender.mark_stale()
         self._heartbeat.note_reconnect()
 
     def _require_modbus_control(self) -> None:
@@ -1651,7 +1654,7 @@ class ControlManager:
         if self.in_control and self._monitor.check_followed(
             self.method, just_written=just_written
         ):
-            self._sender.stale = True
+            self._sender.mark_stale()
         if (
             self._sender.commanded.switch is BatterySwitch.HOLD
             and not self._sender.switch_unsent
@@ -1706,7 +1709,7 @@ class ControlManager:
         # A lapsed window hands the inverter back to its app settings, so the command
         # is sent again rather than assumed to have survived.
         if self._enabled and not self.in_control:
-            self._sender.stale = True
+            self._sender.mark_stale()
 
         self._one_way_ran = False
         decision = self._desired_command(inputs)

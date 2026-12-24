@@ -70,7 +70,7 @@ def control():
     )
     # A fresh manager assumes the device may still be following an earlier run; the
     # tests start from a settled state and say so where they mean otherwise.
-    manager._sender.stale = False
+    manager._sender._stale = False
     return manager
 
 
@@ -1228,7 +1228,7 @@ def test_a_command_is_re_sent_only_once_authority_has_lapsed(
     asyncio.run(control.async_apply())
     write.assert_not_awaited()
 
-    control._sender.stale = True
+    control._sender.mark_stale()
     asyncio.run(control.async_apply())
 
     assert [address for address, _ in commands(write)] == [
@@ -1614,7 +1614,7 @@ def make_single_phase_control(
         on_command_expired=Mock(),
         traits=emulated_traits(inverter_model),
     )
-    manager._sender.stale = False
+    manager._sender._stale = False
     return manager
 
 
