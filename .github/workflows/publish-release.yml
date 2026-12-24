@@ -19,6 +19,7 @@ on:
 
 permissions:
   actions: read
+  checks: read
   contents: write
   pull-requests: write
 
@@ -79,7 +80,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
-        run: bash .github/scripts/wait_for_validate.sh "$SHA"
+        run: |
+          run=$(gh run list --workflow validate.yml --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run watch "$run" --exit-status
 
       - name: Prepare pre-release
         id: notes
@@ -128,7 +131,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash .github/scripts/wait_for_validate.sh "$SHA"
+        run: |
+          run=$(gh run list --workflow validate.yml --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run watch "$run" --exit-status
 
       # The PR head, only as files to package. Nothing in it is run, and it gets no
       # credentials. checkout refuses a fork's code here unless told this is safe:
