@@ -248,8 +248,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> 
     issues.async_delete_all(hass, entry)
     # An outage outlives a reload, so its issue stays; async_setup drops it when
     # the entry is disabled.
-    # The coordinator's async_shutdown, registered with the entry, hands control
-    # back and closes the connection after this returns.
+    # Home Assistant also calls this once the entry is unloaded, but closes the
+    # connection it shares before that, too late to hand control back.
+    await entry.runtime_data.async_shutdown()
     return True
 
 
