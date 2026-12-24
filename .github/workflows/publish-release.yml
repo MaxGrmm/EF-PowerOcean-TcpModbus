@@ -30,6 +30,10 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    # Validate runs can finish together; the second must see the first one's tag.
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
     steps:
       # The validated commit; main may have moved on since.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
