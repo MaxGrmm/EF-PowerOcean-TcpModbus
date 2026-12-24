@@ -1,11 +1,11 @@
 name: Publish Release
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - custom_components/ef_powerocean_tcpmodbus/manifest.json
+  # Every validated push to main; the release script skips versions already tagged.
+  workflow_run:
+    workflows: [Validate]
+    types: [completed]
+    branches: [main]
   # Runs from main with this repository's token, so a label also makes a beta of a
   # pull request from a fork. Nothing from the pull request is ever run: see beta.
   pull_request_target:
@@ -24,11 +24,17 @@ permissions:
 jobs:
   publish:
     name: Create GitHub release
-    if: github.event_name == 'push'
+    # The branch filter also matches pull requests from a fork's main, hence the push check.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      # The validated commit; main may have moved on since.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
       - name: Extract release notes
@@ -45,6 +51,7 @@ jobs:
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ steps.notes.outputs.tag }}
+          target_commitish: ${{ github.event.workflow_run.head_sha }}
           name: ${{ steps.notes.outputs.tag }}
           body_path: RELEASE_NOTES.md
           files: ${{ runner.temp }}/ef_powerocean_tcpmodbus.zip

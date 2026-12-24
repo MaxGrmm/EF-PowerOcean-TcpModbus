@@ -33,4 +33,4 @@ jobs:
           body: |
             Prepares release `v${{ inputs.version }}` from the current Unreleased changelog.
 
-            Merging this pull request creates the GitHub release and tag automatically.
+            Merging this pull request creates the GitHub release and tag once Validate passes on main.
