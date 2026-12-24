@@ -84,7 +84,7 @@ class CommandSender:
         # A restart within the inverter's control window leaves it still following the
         # method it was last told, so the first poll re-asserts rather than assuming
         # control lapsed. Nothing is written at all while Modbus Control is off.
-        self.stale = is_enabled()
+        self._stale = is_enabled()
         self.battery_saver = False
         # A switch to lift at the next poll: one that failed to lift, or one that may
         # be left from before a restart, which the inverter keeps even under the app.
@@ -130,6 +130,15 @@ class CommandSender:
         """Return whether the inverter may hold a switch that has to be lifted."""
         return self._commanded.switch is not BatterySwitch.ALLOW or self.release_pending
 
+    @property
+    def stale(self) -> bool:
+        """Return whether the inverter may have lost the last command."""
+        return self._stale
+
+    def mark_stale(self) -> None:
+        """Send the command again at the next apply, even if it has not changed."""
+        self._stale = True
+
     def written_within(self, seconds: float) -> bool:
         """Return whether the last command went out less than *seconds* ago."""
         if self._last_write_time is None:
@@ -145,11 +154,11 @@ class CommandSender:
     def reset(self) -> None:
         """Forget the last command, once control has been given up."""
         self._commanded = Command()
-        self.stale = False
+        self._stale = False
 
     async def async_apply(self, command: Command) -> Command:
         """Send *command* unless the inverter has it, and return the one it replaces."""
-        if self.differs(command) or self.stale:
+        if self.differs(command) or self._stale:
             await self._async_send(command)
         elif self.switch_unsent:
             await self._async_send_waiting_switch()
@@ -201,7 +210,7 @@ class CommandSender:
                 self._commanded = self._commanded._replace(switch=BatterySwitch.ALLOW)
                 # The inverter is on the default method now, whatever was commanded.
                 if self._is_enabled():
-                    self.stale = True
+                    self.mark_stale()
                 return
         if not self.release_pending:
             _LOGGER.warning(
@@ -337,7 +346,7 @@ class CommandSender:
 
     async def _async_write_new_word(self, value: int) -> None:
         """Write a control word, unless the inverter already has it."""
-        if value != self._written_word or self.stale:
+        if value != self._written_word or self._stale:
             await self._async_write_word(value)
 
     async def _async_write_word(self, value: int) -> None:
@@ -364,7 +373,7 @@ class CommandSender:
     def _note_written(self) -> None:
         """Record a command as delivered, so polling neither repeats nor drops it."""
         self._last_write_time = dt.now()
-        self.stale = False
+        self._stale = False
 
 
 def _method_of(word: int) -> int:
