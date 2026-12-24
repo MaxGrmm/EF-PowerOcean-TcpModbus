@@ -601,7 +601,7 @@ async def _set_up(
     link = coordinator.modbus_client._link
     if isinstance(link, modbus_module.PymodbusLink):
         # pymodbus waits out the timeout for a request whose connection closed.
-        link._pymodbus.comm_params.timeout_connect = 0.2
+        link._pymodbus.ctx.comm_params.timeout_connect = 0.2
     await _poll(hass, coordinator)
     return entry, coordinator
 
