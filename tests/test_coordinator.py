@@ -398,7 +398,7 @@ def test_ocean_2_plus_energy_state_from_beta_2_is_dropped(
 ) -> None:
     """Counters 1000x too large would read as a decrease and be held forever."""
     coordinator.inverter_model = device_models.InverterModel.OCEAN_2_PLUS_SINGLE_PHASE
-    coordinator.control._battery_saver = True
+    coordinator.control._sender.battery_saver = True
     stored = {
         **coordinator._persisted_state(),
         "last_checked_data": {"grid_import_total": 12500.0},
@@ -406,7 +406,7 @@ def test_ocean_2_plus_energy_state_from_beta_2_is_dropped(
         "daily_energy_snapshots": {"grid_import_today": 10000.0},
     }
     del stored["energy_state_revision"]
-    coordinator.control._battery_saver = False
+    coordinator.control._sender.battery_saver = False
     coordinator._store = SimpleNamespace(
         async_load=AsyncMock(return_value=stored), async_delay_save=Mock()
     )
@@ -432,10 +432,10 @@ def test_ocean_2_plus_energy_state_from_beta_2_is_dropped(
 
 def test_control_state_is_persisted_with_the_coordinators(coordinator) -> None:
     """The manager owns the values; the coordinator only carries them to the store."""
-    coordinator.control._battery_saver = True
+    coordinator.control._sender.battery_saver = True
 
     stored = coordinator._persisted_state()
-    coordinator.control._battery_saver = False
+    coordinator.control._sender.battery_saver = False
     coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
 
     asyncio.run(coordinator.async_load_persisted_state())

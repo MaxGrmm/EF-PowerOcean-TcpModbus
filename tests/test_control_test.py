@@ -562,7 +562,7 @@ async def test_no_command_or_battery_saver_reaches_the_inverter_during_a_test() 
     assert saver.value.translation_key == "control_test_has_inverter"
     await manager.async_poll({"battery_soc": 50})
 
-    write = cast(AsyncMock, manager._modbus_client.async_write)
+    write = cast(AsyncMock, manager._sender._modbus_client.async_write)
     write.assert_not_awaited()
 
 
@@ -585,7 +585,7 @@ async def test_a_mode_selected_before_the_test_resumes_after_it() -> None:
     manager.end_test()
 
     assert manager.selected_feature is ControlFeature.CHARGE_BATTERY
-    assert manager._control_stale
+    assert manager._sender.stale
     manager._heartbeat.start.assert_called_once()
     await manager.async_stop()
 
