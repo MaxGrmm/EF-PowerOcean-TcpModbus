@@ -6,6 +6,10 @@
 
 - Home Assistant lists the integration under its solar and battery category.
 
+### Changed
+
+- New icon with a larger sun and battery, so it is easier to distinguish at small sizes.
+
 ## [2.14.3] - 2026-12-24
 
 ### Removed
