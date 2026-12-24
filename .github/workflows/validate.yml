@@ -25,7 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.head_ref || github.ref_name }}
+          # Fixes are pushed to a pull request's branch; anything else is only checked.
+          ref: ${{ github.head_ref || github.sha }}
           token: ${{ secrets.PRE_COMMIT_TOKEN || github.token }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -40,14 +41,14 @@ jobs:
         run: uv tool install "$(grep '^pre-commit==' requirements-development.txt)"
       - name: Apply pre-commit fixes
         run: pre-commit run --all-files --show-diff-on-failure
-        continue-on-error: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
       - name: Commit pre-commit fixes
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event.pull_request.head.repo.full_name == github.repository
         uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
         with:
           commit_message: "style: apply automatic formatting"
       - name: Verify pre-commit checks
-        if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
         run: pre-commit run --all-files --show-diff-on-failure
 
   types:
