@@ -6,6 +6,8 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    # A label starts the Publish Release workflow, which GitHub blocks for Dependabot.
+    labels: []
     ignore:
       # Both track a branch, not releases, and run an image that is pulled
       # fresh on every run. Bump their pins by hand if the wrapper changes.
