@@ -129,3 +129,42 @@ jobs:
       # Pinned, yet always current: the action runs the latest hassfest image.
       - name: hassfest validation
         uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
+
+  release:
+    name: Create GitHub release
+    # Every validated push to main; the release script skips versions already tagged.
+    if: github.event_name == 'push'
+    needs: [lint, types, unit-tests, validate-hacs, validate-hassfest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # Validate runs can finish together; the second must see the first one's tag.
+    concurrency:
+      group: publish-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Extract release notes
+        id: notes
+        run: node scripts/release.mjs publish
+
+      - name: Package integration
+        if: steps.notes.outputs.tag != ''
+        working-directory: custom_components/ef_powerocean_tcpmodbus
+        run: zip -r "$RUNNER_TEMP/ef_powerocean_tcpmodbus.zip" . -x "__pycache__/*" "*/__pycache__/*"
+
+      - name: Create GitHub release
+        if: steps.notes.outputs.tag != ''
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          tag_name: ${{ steps.notes.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.notes.outputs.tag }}
+          body_path: RELEASE_NOTES.md
+          files: ${{ runner.temp }}/ef_powerocean_tcpmodbus.zip
+          generate_release_notes: true
+          prerelease: ${{ steps.notes.outputs.prerelease }}
