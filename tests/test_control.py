@@ -12,7 +12,7 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from custom_components.ef_powerocean_tcpmodbus import const
+from custom_components.ef_powerocean_tcpmodbus import command_sender, const
 from custom_components.ef_powerocean_tcpmodbus import control as control_module
 from custom_components.ef_powerocean_tcpmodbus import heartbeat as heartbeat_module
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
@@ -70,21 +70,21 @@ def control():
     )
     # A fresh manager assumes the device may still be following an earlier run; the
     # tests start from a settled state and say so where they mean otherwise.
-    manager._control_stale = False
+    manager._sender._stale = False
     return manager
 
 
 def allow_writes(control, monkeypatch: pytest.MonkeyPatch, *, rejected=False):
     """Put the manager in control of a device that answers, and return the writes."""
     monkeypatch.setattr(dt_util, "now", lambda: HEARTBEAT_START)
-    control._modbus_client.connected = True
-    control._modbus_client.async_write = AsyncMock(
+    control._sender._modbus_client.connected = True
+    control._sender._modbus_client.async_write = AsyncMock(
         side_effect=ModbusRejected("rejected") if rejected else None
     )
     # The device has answered a heartbeat, so it is following us.
     control._heartbeat._supported = True
     control._heartbeat._last_success = HEARTBEAT_START
-    return control._modbus_client.async_write
+    return control._sender._modbus_client.async_write
 
 
 Feature = device_models.ControlFeature
@@ -137,7 +137,7 @@ def test_no_heartbeat_reaches_a_device_with_an_unverified_identity(
     control, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write = allow_writes(control, monkeypatch)
-    control._modbus_client.writes_allowed = False
+    control._sender._modbus_client.writes_allowed = False
 
     stale = HEARTBEAT_START + timedelta(seconds=device_const.HEARTBEAT_REUSE_S + 1)
     assert beat(control, stale, monkeypatch) is False
@@ -153,7 +153,7 @@ def test_a_busy_inverter_is_retried_but_an_invalid_request_latches_off(
     control._heartbeat._supported = None
     control._heartbeat._last_success = None
 
-    control._modbus_client.async_write = AsyncMock(
+    control._sender._modbus_client.async_write = AsyncMock(
         side_effect=(ModbusRejected("busy", exception_code=0x06), None)
     )
     assert beat(control, HEARTBEAT_START, monkeypatch) is True
@@ -161,14 +161,14 @@ def test_a_busy_inverter_is_retried_but_an_invalid_request_latches_off(
 
     control._heartbeat._last_success = None
     write = AsyncMock(side_effect=ModbusRejected("illegal", exception_code=0x02))
-    control._modbus_client.async_write = write
+    control._sender._modbus_client.async_write = write
 
     assert beat(control, HEARTBEAT_START, monkeypatch) is False
     assert control.heartbeat_supported is False
     assert write.await_count == 1
 
     control._heartbeat._supported = None
-    control._modbus_client.async_write = AsyncMock(
+    control._sender._modbus_client.async_write = AsyncMock(
         side_effect=HomeAssistantError("connection reset")
     )
 
@@ -202,14 +202,14 @@ def test_a_reconnect_keeps_control_unless_the_window_lapsed(
     # A new socket can mean a different device state, so the refusal goes with it.
     assert control.heartbeat_supported is None
     assert control.in_control is True
-    assert control._control_stale is False
+    assert control._sender.stale is False
 
     lapsed = HEARTBEAT_START + timedelta(seconds=device_const.HEARTBEAT_WINDOW_S + 1)
     monkeypatch.setattr(dt_util, "now", lambda: lapsed)
     control.mark_stale()
 
     assert control.in_control is False
-    assert control._control_stale is True
+    assert control._sender.stale is True
 
 
 def test_a_reconnect_writes_nothing_while_modbus_control_is_off(
@@ -225,7 +225,7 @@ def test_a_reconnect_writes_nothing_while_modbus_control_is_off(
     control.mark_stale()
     asyncio.run(control.async_poll({"battery_soc": 50.0}))
 
-    assert control._control_stale is False
+    assert control._sender.stale is False
     write.assert_not_awaited()
 
 
@@ -256,7 +256,7 @@ def test_a_mode_writes_its_setpoint_then_its_method_word(
 ) -> None:
     """A setpoint without the method nibble is stored and ignored by the device."""
     write = allow_writes(control, monkeypatch)
-    control._battery_saver = True
+    control._sender.battery_saver = True
     control._inputs = control_module.ControlInputs.from_mapping({"battery_soc": 50.0})
     asyncio.run(control.async_set_feature_power(Feature.CHARGE_BATTERY, 2500))
 
@@ -574,7 +574,7 @@ def test_the_control_word_refuses_off_grid_and_shutdown_bits(
     write = allow_writes(control, monkeypatch)
     # Nothing composable through the public API sets them, so bend the bit to reach
     # the guard: battery saver now lands on BIT0, which takes the system off-grid.
-    monkeypatch.setattr(control_module, "CONTROL_COMMAND_BATTERY_SAVER_BIT", 0)
+    monkeypatch.setattr(command_sender, "CONTROL_COMMAND_BATTERY_SAVER_BIT", 0)
 
     with pytest.raises(HomeAssistantError):
         asyncio.run(control.async_set_battery_saver(True))
@@ -652,7 +652,7 @@ def test_a_guard_runs_self_consumption_minus_the_direction_it_protects(
     )
 
     assert control.status is expected
-    assert control._commanded_feature is feature
+    assert control._sender.commanded.feature is feature
     assert control.power == power
 
 
@@ -679,7 +679,7 @@ def test_a_guard_holds_a_chosen_mode_rather_than_turning_it_around(
     )
 
     assert control.status is Status.CHARGE_LIMIT_REACHED
-    assert control._commanded_feature is Feature.HOLD_BATTERY
+    assert control._sender.commanded.feature is Feature.HOLD_BATTERY
     assert control.power == 1.0
 
 
@@ -1033,7 +1033,7 @@ def test_a_command_not_renewed_returns_to_automatic_and_keeps_its_limit(
     advance(control, monkeypatch, 600)
     asyncio.run(control.async_apply(frame))
     assert control.selected_feature is Feature.AUTOMATIC
-    assert control._commanded_feature is Feature.AUTOMATIC
+    assert control._sender.commanded.feature is Feature.AUTOMATIC
     assert control.charge_limit_soc == 80.0
     control._on_command_expired.assert_called_once_with(Feature.CHARGE_BATTERY)
 
@@ -1119,7 +1119,7 @@ def test_a_guard_engages_at_once_but_releases_only_after_the_dwell(
     asyncio.run(control.async_set_battery_reserve_soc(20))
     drawing = {"solar_power": 100.0, "house_power": 900.0}
     # A command went out a moment ago, so the dwell timer is running.
-    control._last_control_write_time = HEARTBEAT_START
+    control._sender._last_write_time = HEARTBEAT_START
 
     asyncio.run(control.async_apply({"battery_soc": 20.0, **drawing}))
     assert control.status is Status.RESERVE_REACHED
@@ -1157,7 +1157,7 @@ def test_polls_write_nothing_while_modbus_control_is_off(control) -> None:
     for _ in range(3):
         asyncio.run(control.async_poll({"battery_soc": 50.0}))
 
-    control._modbus_client.async_write.assert_not_awaited()
+    control._sender._modbus_client.async_write.assert_not_awaited()
 
 
 def test_switching_modbus_control_off_hands_back_and_on_takes_control_again(
@@ -1228,14 +1228,14 @@ def test_a_command_is_re_sent_only_once_authority_has_lapsed(
     asyncio.run(control.async_apply())
     write.assert_not_awaited()
 
-    control._control_stale = True
+    control._sender.mark_stale()
     asyncio.run(control.async_apply())
 
     assert [address for address, _ in commands(write)] == [
         register_map.REGISTERS_BY_KEY["battery_power_setpoint"].address,
         device_const.CONTROL_COMMAND_REGISTER,
     ]
-    assert control._control_stale is False
+    assert control._sender.stale is False
 
 
 def test_a_failed_write_does_not_break_the_poll_and_is_retried(
@@ -1244,7 +1244,7 @@ def test_a_failed_write_does_not_break_the_poll_and_is_retried(
     """Recording a command the device never got would strand it in the old mode."""
     allow_writes(control, monkeypatch)
     control._feature = Feature.CHARGE_BATTERY
-    control._modbus_client.async_write = AsyncMock(
+    control._sender._modbus_client.async_write = AsyncMock(
         side_effect=HomeAssistantError("connection reset")
     )
 
@@ -1329,7 +1329,7 @@ def test_the_parameters_survive_a_restart_but_the_selected_mode_does_not(
     control._feature_power[Feature.CHARGE_BATTERY] = 4000.0
     control._charge_limit_soc = 80.0
     # A restart does not clear battery saver on the device, so it must not lie.
-    control._battery_saver = True
+    control._sender.battery_saver = True
     control._grid_feed_restore = {"mode": 1, "power": 9000}
     control._grid_feed_stopped = True
     control._feature = Feature.CHARGE_BATTERY
@@ -1337,7 +1337,7 @@ def test_the_parameters_survive_a_restart_but_the_selected_mode_does_not(
     stored = control.dump_state()
     control._enabled = False
     control._feature_power[Feature.CHARGE_BATTERY] = 0.0
-    control._battery_saver = False
+    control._sender.battery_saver = False
     control._grid_feed_restore = None
     control._grid_feed_stopped = False
     control._feature = Feature.AUTOMATIC
@@ -1614,7 +1614,7 @@ def make_single_phase_control(
         on_command_expired=Mock(),
         traits=emulated_traits(inverter_model),
     )
-    manager._control_stale = False
+    manager._sender._stale = False
     return manager
 
 
@@ -1645,7 +1645,7 @@ def test_single_phase_charge_guard_hands_back_to_automatic_when_house_exceeds_so
     }
     asyncio.run(sp_control.async_apply(surplus_frame))
     assert sp_control.status is Status.CHARGE_LIMIT_REACHED
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
     assert sp_control.power == 1.0
 
     # A deficit inside the settling window (<= 30 s) keeps HOLD_BATTERY.
@@ -1657,20 +1657,20 @@ def test_single_phase_charge_guard_hands_back_to_automatic_when_house_exceeds_so
         "battery_power": -138.0,
     }
     asyncio.run(sp_control.async_apply(deficit_frame))
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
 
     # Once settled, a house 138 W over solar hands back to native Automatic.
     advance(sp_control, monkeypatch, device_const.GUARD_SETTLE_S)
     asyncio.run(sp_control.async_apply(deficit_frame))
     assert sp_control.status is Status.CHARGE_LIMIT_REACHED
-    assert sp_control._commanded_feature is Feature.AUTOMATIC
+    assert sp_control._sender.commanded.feature is Feature.AUTOMATIC
     assert sp_control.power == 0.0
 
     # After the dwell time in Automatic, a clear surplus holds the battery again.
     advance(sp_control, monkeypatch, 2 * device_const.GUARD_SETTLE_S)
     asyncio.run(sp_control.async_apply(surplus_frame))
     assert sp_control.status is Status.CHARGE_LIMIT_REACHED
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
     assert sp_control.power == 1.0
 
 
@@ -1693,7 +1693,7 @@ def test_single_phase_reserve_guard_hands_back_to_automatic_when_solar_exceeds_h
     }
     asyncio.run(sp_control.async_apply(deficit_frame))
     assert sp_control.status is Status.RESERVE_REACHED
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
     assert sp_control.power == 1.0
 
     # Settling window elapses: solar surplus hands back to native Automatic to recharge.
@@ -1707,7 +1707,7 @@ def test_single_phase_reserve_guard_hands_back_to_automatic_when_solar_exceeds_h
     }
     asyncio.run(sp_control.async_apply(surplus_frame))
     assert sp_control.status is Status.RESERVE_REACHED
-    assert sp_control._commanded_feature is Feature.AUTOMATIC
+    assert sp_control._sender.commanded.feature is Feature.AUTOMATIC
     assert sp_control.power == 0.0
 
 
@@ -1758,7 +1758,7 @@ def test_single_phase_guarded_command_uses_minimum_surplus(
     # min(+110, -75) = -75 W, so wanted = +75 W, past the 20 W deadband:
     # hands back to AUTOMATIC.
     asyncio.run(sp_control.async_apply(data))
-    assert sp_control._commanded_feature is Feature.AUTOMATIC
+    assert sp_control._sender.commanded.feature is Feature.AUTOMATIC
 
 
 def test_single_phase_guard_handback_deadband_hysteresis(
@@ -1776,7 +1776,7 @@ def test_single_phase_guard_handback_deadband_hysteresis(
             {"battery_soc": 88.0, "solar_power": 1000.0, "house_power": 900.0}
         )
     )
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
 
     # 2. A 10 W draw (inside the 20 W deadband) after settling keeps HOLD_BATTERY.
     advance(sp_control, monkeypatch, device_const.GUARD_SETTLE_S)
@@ -1785,7 +1785,7 @@ def test_single_phase_guard_handback_deadband_hysteresis(
             {"battery_soc": 88.0, "solar_power": 1000.0, "house_power": 1010.0}
         )
     )
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
 
     # 3. Clear draw of 30 W (> 20 W deadband): hands back to AUTOMATIC.
     asyncio.run(
@@ -1793,7 +1793,7 @@ def test_single_phase_guard_handback_deadband_hysteresis(
             {"battery_soc": 88.0, "solar_power": 1000.0, "house_power": 1030.0}
         )
     )
-    assert sp_control._commanded_feature is Feature.AUTOMATIC
+    assert sp_control._sender.commanded.feature is Feature.AUTOMATIC
 
     # 4. Load drops back to 10 W draw (> -20 W): hysteresis keeps it in AUTOMATIC.
     asyncio.run(
@@ -1801,7 +1801,7 @@ def test_single_phase_guard_handback_deadband_hysteresis(
             {"battery_soc": 88.0, "solar_power": 1000.0, "house_power": 1010.0}
         )
     )
-    assert sp_control._commanded_feature is Feature.AUTOMATIC
+    assert sp_control._sender.commanded.feature is Feature.AUTOMATIC
 
     # 5. A 10 W surplus (inside the deadband) stays in AUTOMATIC after the dwell.
     advance(sp_control, monkeypatch, 2 * device_const.GUARD_SETTLE_S)
@@ -1810,7 +1810,7 @@ def test_single_phase_guard_handback_deadband_hysteresis(
             {"battery_soc": 88.0, "solar_power": 1010.0, "house_power": 1000.0}
         )
     )
-    assert sp_control._commanded_feature is Feature.AUTOMATIC
+    assert sp_control._sender.commanded.feature is Feature.AUTOMATIC
 
     # 6. A clear surplus (solar 1030 W, house 1000 W) takes control back to HOLD.
     asyncio.run(
@@ -1818,7 +1818,7 @@ def test_single_phase_guard_handback_deadband_hysteresis(
             {"battery_soc": 88.0, "solar_power": 1030.0, "house_power": 1000.0}
         )
     )
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
 
     # 7. Minor 10 W noise draw again: stays in HOLD_BATTERY without chattering.
     advance(sp_control, monkeypatch, 3 * device_const.GUARD_SETTLE_S)
@@ -1827,7 +1827,7 @@ def test_single_phase_guard_handback_deadband_hysteresis(
             {"battery_soc": 88.0, "solar_power": 1000.0, "house_power": 1010.0}
         )
     )
-    assert sp_control._commanded_feature is Feature.HOLD_BATTERY
+    assert sp_control._sender.commanded.feature is Feature.HOLD_BATTERY
 
 
 def test_a_battery_overruled_by_the_inverter_is_reported_once_settled(
@@ -1862,15 +1862,15 @@ def test_charge_to_reserve_charges_from_the_grid_then_holds_the_floor(
 
     asyncio.run(control.async_apply({"battery_soc": 40.0, **drawing}))
     assert control.status is Status.CHARGING_TO_RESERVE
-    assert control._commanded_feature is Feature.CHARGE_BATTERY
-    assert control._commanded_power == 2500.0
+    assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
+    assert control._sender.commanded.power == 2500.0
     assert control.active_guard is Status.CHARGING_TO_RESERVE
     assert write.await_count > 0
 
     advance(control, monkeypatch, device_const.MIN_CONTROL_DWELL_S + 1)
     asyncio.run(control.async_apply({"battery_soc": 50.0, **drawing}))
     assert control.status is Status.RESERVE_REACHED
-    assert control._commanded_feature is not Feature.CHARGE_BATTERY
+    assert control._sender.commanded.feature is not Feature.CHARGE_BATTERY
 
 
 def test_charge_to_reserve_leaves_the_reserve_a_floor_when_off_or_without_power(
@@ -1903,7 +1903,7 @@ def test_the_charge_limit_outranks_charging_to_the_reserve(
             {"battery_soc": 40.0, "solar_power": 0.0, "house_power": 900.0}
         )
     )
-    assert control._commanded_feature is not Feature.CHARGE_BATTERY
+    assert control._sender.commanded.feature is not Feature.CHARGE_BATTERY
     assert control.status is not Status.CHARGING_TO_RESERVE
 
 
@@ -2014,14 +2014,14 @@ def test_a_native_reserve_is_left_to_the_inverter_in_automatic_only(
 
     asyncio.run(native_control.async_apply(below))
     assert native_control.status is Status.AUTOMATIC
-    assert native_control._commanded_feature is Feature.AUTOMATIC
+    assert native_control._sender.commanded.feature is Feature.AUTOMATIC
 
     asyncio.run(
         native_control.async_set_command(Feature.DISCHARGE_BATTERY, power=2000.0)
     )
     asyncio.run(native_control.async_apply(below))
     assert native_control.status is Status.RESERVE_REACHED
-    assert native_control._commanded_feature is not Feature.DISCHARGE_BATTERY
+    assert native_control._sender.commanded.feature is not Feature.DISCHARGE_BATTERY
 
 
 @pytest.mark.parametrize(
@@ -2046,15 +2046,15 @@ def test_an_emulated_reserve_is_left_to_the_inverter_at_the_app_reserve(
     asyncio.run(control.async_apply(at_reserve))
     if left_to_inverter:
         assert control.status is Status.AUTOMATIC
-        assert control._commanded_feature is Feature.AUTOMATIC
+        assert control._sender.commanded.feature is Feature.AUTOMATIC
     else:
         assert control.status is Status.RESERVE_REACHED
-        assert control._commanded_feature is not Feature.AUTOMATIC
+        assert control._sender.commanded.feature is not Feature.AUTOMATIC
 
     asyncio.run(control.async_set_command(Feature.DISCHARGE_BATTERY, power=2000.0))
     asyncio.run(control.async_apply(at_reserve))
     assert control.status is Status.RESERVE_REACHED
-    assert control._commanded_feature is not Feature.DISCHARGE_BATTERY
+    assert control._sender.commanded.feature is not Feature.DISCHARGE_BATTERY
 
 
 RESERVE_FRAME = {
@@ -2088,7 +2088,7 @@ def test_in_automatic_the_higher_kept_reserve_holds(
         )
     )
 
-    assert control._commanded_feature is Feature.AUTOMATIC
+    assert control._sender.commanded.feature is Feature.AUTOMATIC
     assert control.reserve_in_force == expected
 
 
@@ -2106,7 +2106,7 @@ def test_a_manual_command_outranks_the_app_reserve(
         )
     )
 
-    assert control._commanded_feature is Feature.DISCHARGE_BATTERY
+    assert control._sender.commanded.feature is Feature.DISCHARGE_BATTERY
     assert control.reserve_in_force == (float(ours), Ours)
 
 
@@ -2226,7 +2226,7 @@ def test_a_native_reserve_never_charges_in_the_integration(
     )
 
     assert native_control.status is not Status.CHARGING_TO_RESERVE
-    assert native_control._commanded_feature is not Feature.CHARGE_BATTERY
+    assert native_control._sender.commanded.feature is not Feature.CHARGE_BATTERY
 
 
 def test_turning_charge_to_reserve_off_mid_charge_is_not_an_empty_battery(
@@ -2328,16 +2328,18 @@ def test_control_steps_aside_off_grid_and_comes_back_with_the_grid(
 
     outage = {"battery_soc": 50.0, "system_modes": status_word(3, off_grid=True)}
     asyncio.run(control.async_poll(outage))
-    assert control._commanded_feature is Feature.CHARGE_BATTERY, "one read is enough"
+    assert control._sender.commanded.feature is Feature.CHARGE_BATTERY, (
+        "one read is enough"
+    )
     for _ in range(device_const.CONTROL_STATUS_DAMPING_POLLS - 1):
         asyncio.run(control.async_poll(outage))
     assert control.status is Status.OFF_GRID
-    assert control._commanded_feature is Feature.AUTOMATIC
+    assert control._sender.commanded.feature is Feature.AUTOMATIC
 
     back = {"battery_soc": 50.0, "system_modes": status_word(0)}
     advance(control, monkeypatch, device_const.MIN_CONTROL_DWELL_S + 1)
     asyncio.run(control.async_poll(back))
-    assert control._commanded_feature is Feature.CHARGE_BATTERY
+    assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
     assert control.selected_feature is Feature.CHARGE_BATTERY
 
 
@@ -2350,7 +2352,7 @@ def test_a_battery_is_only_missing_once_one_has_been_seen(
     no_bit = {"battery_soc": 50.0, "system_modes": status_word(3, bms=False)}
 
     asyncio.run(control.async_poll(no_bit))
-    assert control._commanded_feature is Feature.CHARGE_BATTERY
+    assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
 
     asyncio.run(
         control.async_poll({"battery_soc": 50.0, "system_modes": status_word(3)})
@@ -2358,7 +2360,7 @@ def test_a_battery_is_only_missing_once_one_has_been_seen(
     for _ in range(device_const.CONTROL_STATUS_DAMPING_POLLS):
         asyncio.run(control.async_poll(no_bit))
     assert control.status is Status.BATTERY_DISCONNECTED
-    assert control._commanded_feature is Feature.AUTOMATIC
+    assert control._sender.commanded.feature is Feature.AUTOMATIC
 
 
 def test_a_battery_seen_before_a_restart_is_missed_after_it(
@@ -2394,7 +2396,7 @@ def test_an_inverter_fault_is_named_without_changing_the_command(
         asyncio.run(control.async_apply(failed))
 
     assert control.status is Status.INVERTER_FAULT
-    assert control._commanded_feature is Feature.CHARGE_BATTERY
+    assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
 
 
 def test_a_model_that_never_reports_following_is_left_alone(
@@ -2428,7 +2430,7 @@ def test_user_actions_do_not_count_as_polls(
         asyncio.run(control.async_set_command(Feature.CHARGE_BATTERY, power=1500.0))
 
     assert control.status is not Status.OFF_GRID
-    assert control._commanded_feature is Feature.CHARGE_BATTERY
+    assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
 
 
 def test_a_flicker_of_a_device_state_does_not_interrupt_the_mode(
@@ -2441,5 +2443,5 @@ def test_a_flicker_of_a_device_state_does_not_interrupt_the_mode(
 
     for data in (normal, glitch, glitch, normal, glitch, normal):
         asyncio.run(control.async_apply(data))
-        assert control._commanded_feature is Feature.CHARGE_BATTERY
+        assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
     assert control.status is not Status.OFF_GRID
