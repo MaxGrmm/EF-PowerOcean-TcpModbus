@@ -442,8 +442,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_shutdown(self) -> None:
         """Hand control back, save the state and close the connection.
 
-        The base class registers this with the config entry, so Home Assistant
-        calls it both when the entry unloads and when its setup fails.
+        Unloading the entry calls this. The base class also registers it with the
+        config entry, so it runs again after an unload, and when the setup fails.
         """
         _LOGGER.debug("Closing the connection to %s:%s", self.host, self.port)
         # First, while the connection is still open to hand control back.

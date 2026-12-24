@@ -10,6 +10,10 @@
 
 - New icon with a larger sun and battery, so it is easier to distinguish at small sizes.
 
+### Fixed
+
+- Reloading or disabling the integration during a Battery Hold releases the battery again.
+
 ## [2.14.3] - 2026-12-24
 
 ### Removed

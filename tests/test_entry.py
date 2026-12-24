@@ -287,6 +287,40 @@ async def test_hold_battery_follows_the_battery_hold_option(
     assert expected in inverter.writes
 
 
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_unloading_during_a_hold_releases_the_battery(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    inverter: FakeInverter,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The inverter keeps the switch without us, so it must be lifted on the way out.
+
+    Home Assistant closes the connection it shares before the coordinator's own
+    shutdown runs, which is too late to write anything.
+    """
+    entry = await set_up(
+        **{const.CONF_MODBUS_CONTROL: True, const.CONF_BATTERY_HOLD: "native"}
+    )
+    device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+    await hass.services.async_call(
+        const.DOMAIN,
+        SERVICE_SET_BATTERY_COMMAND,
+        {"device_id": device.id, "mode": "hold_battery"},
+        blocking=True,
+    )
+    assert inverter.writes[-1] == (
+        device_const.CONTROL_COMMAND_REGISTER,
+        [0x0000, 0x0300],
+    )
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert inverter.writes[-1] == (device_const.CONTROL_COMMAND_REGISTER, [0, 0])
+    assert "Could not release the battery power switch" not in caplog.text
+
+
 def _describe(hass: HomeAssistant, event: Event) -> dict[str, Any]:
     """Return the logbook entry the integration writes for *event*."""
     describers: dict[str, Any] = {}
