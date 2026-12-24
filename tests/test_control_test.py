@@ -237,7 +237,12 @@ def inverter() -> FakeInverter:
 
 
 @pytest.fixture
-async def coordinator(hass: HomeAssistant, inverter: FakeInverter, tmp_path: Path):
+async def coordinator(
+    hass: HomeAssistant,
+    inverter: FakeInverter,
+    tmp_path: Path,
+    skip_waiting: None,  # noqa: ARG001 - the runs only wait for polls
+):
     hass.config.config_dir = str(tmp_path)
     fake = FakeCoordinator(hass, inverter)
     fake.start_polling()
