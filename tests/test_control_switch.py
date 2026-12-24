@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.ef_powerocean_tcpmodbus import const
+from custom_components.ef_powerocean_tcpmodbus import command_sender, const
 from custom_components.ef_powerocean_tcpmodbus import control as control_module
 from custom_components.ef_powerocean_tcpmodbus.modbus import ModbusClient
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
@@ -40,7 +40,7 @@ SETPOINT = register_map.REGISTERS_BY_KEY["battery_power_setpoint"].address
 
 @pytest.fixture
 def switched(control):  # noqa: F811 - pytest passes the imported fixture in
-    control._battery_switch = True
+    control._sender.native_hold = True
     return control
 
 
@@ -154,7 +154,7 @@ def test_waiting_for_the_switch_is_not_judged_as_ignored_or_limited(
 ) -> None:
     """The battery runs self-consumption until the switch goes out."""
     # A wait well past the grace after the method word, so only the wait protects.
-    monkeypatch.setattr(control_module, "SWITCH_AFTER_METHOD_S", 120.0)
+    monkeypatch.setattr(command_sender, "SWITCH_AFTER_METHOD_S", 120.0)
     _charge_then_hold(switched, monkeypatch)
 
     for seconds in range(20, 120, 5):
@@ -198,7 +198,7 @@ def test_a_word_reaching_an_undocumented_bit_is_never_sent(
 
     for value in (0b10, 0b100, 1 << 10, 1 << 31):
         with pytest.raises(HomeAssistantError):
-            asyncio.run(switched._async_write_control_word(value))
+            asyncio.run(switched._sender._async_write_word(value))
 
     write.assert_not_awaited()
 
@@ -312,8 +312,8 @@ def test_a_switch_that_may_be_left_from_before_a_restart_is_lifted_once(
     """It holds the battery under the app too, and needs no control to lift."""
     write = allow_writes(switched, monkeypatch)
     asyncio.run(switched.async_set_enabled(False))
-    switched._battery_saver = True
-    switched._release_pending = True
+    switched._sender.battery_saver = True
+    switched._sender.release_pending = True
 
     poll(switched, {"battery_soc": 50.0})
     poll(switched, {"battery_soc": 50.0})
@@ -328,28 +328,28 @@ def test_a_switch_is_lifted_under_a_heartbeat(
     discharge again."""
     write = allow_writes(switched, monkeypatch)
     switched._heartbeat._last_success = None
-    switched._release_pending = True
+    switched._sender.release_pending = True
 
-    asyncio.run(switched._async_release_switch())
+    asyncio.run(switched._sender.async_release_switch())
 
     addresses = [call.args[0] for call in write.await_args_list]
     assert addresses == [device_const.HEARTBEAT_REGISTER, WORD]
-    assert not switched._release_pending
+    assert not switched._sender.release_pending
 
 
 def test_a_refused_heartbeat_keeps_the_lift_for_the_next_poll(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write = allow_writes(switched, monkeypatch)
-    switched._release_pending = True
+    switched._sender.release_pending = True
     monkeypatch.setattr(
         switched._heartbeat, "async_ensure_fresh", AsyncMock(return_value=False)
     )
 
-    asyncio.run(switched._async_release_switch())
+    asyncio.run(switched._sender.async_release_switch())
 
     assert control_words(write) == []
-    assert switched._release_pending
+    assert switched._sender.release_pending
 
 
 def test_control_is_never_taken_only_to_lift(
@@ -359,7 +359,7 @@ def test_control_is_never_taken_only_to_lift(
     write = allow_writes(switched, monkeypatch)
     asyncio.run(switched.async_set_enabled(False))
     switched._heartbeat._last_success = None
-    switched._release_pending = True
+    switched._sender.release_pending = True
 
     poll(switched, {"battery_soc": 50.0})
 
@@ -385,7 +385,7 @@ def test_a_restart_lifts_only_a_switch_that_may_be_left(
     """Lifting takes control for a moment, so it is skipped when nothing was set."""
     switched.load_state(stored)
 
-    assert switched._release_pending is pending
+    assert switched._sender.release_pending is pending
 
 
 def test_a_switch_left_by_a_native_hold_is_lifted_once_the_hold_is_emulated(
@@ -393,7 +393,7 @@ def test_a_switch_left_by_a_native_hold_is_lifted_once_the_hold_is_emulated(
 ) -> None:
     """Else the battery stays at 0 W, even under the app."""
     write = allow_writes(switched, monkeypatch)
-    switched._battery_switch = False
+    switched._sender.native_hold = False
     switched.load_state({"modbus_control": False, "switch_may_be_set": True})
 
     poll(switched, {"battery_soc": 50.0})
@@ -405,7 +405,7 @@ def test_a_switch_left_by_a_native_hold_is_lifted_once_the_hold_is_emulated(
 def test_the_state_says_whether_a_switch_may_be_set(
     switched, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    switched._release_pending = False
+    switched._sender.release_pending = False
     assert switched.dump_state()["switch_may_be_set"] is False
 
     hold(switched, monkeypatch)
@@ -425,7 +425,7 @@ def test_a_release_that_fails_is_tried_again_at_the_next_poll(
     poll(switched, {"battery_soc": 50.0})
 
     assert control_words(write) == [0x0000, 0x0300, 0x0000, 0x0000]
-    assert not switched._release_pending
+    assert not switched._sender.release_pending
 
 
 def _poll_at(
@@ -602,4 +602,4 @@ def test_a_user_who_never_turned_modbus_control_on_sees_no_writes(
     for _ in range(3):
         poll(manager, {"battery_soc": 50.0})
 
-    manager._modbus_client.async_write.assert_not_awaited()
+    manager._sender._modbus_client.async_write.assert_not_awaited()
