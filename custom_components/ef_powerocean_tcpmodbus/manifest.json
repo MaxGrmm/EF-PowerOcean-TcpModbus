@@ -4,6 +4,9 @@
   "after_dependencies": [
     "modbus"
   ],
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@MaxGrmm"
   ],
