@@ -16,6 +16,7 @@ jobs:
   prepare:
     name: Create release pull request
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Prepare release files
@@ -33,4 +34,4 @@ jobs:
           body: |
             Prepares release `v${{ inputs.version }}` from the current Unreleased changelog.
 
-            Merging this pull request creates the GitHub release and tag automatically.
+            Merging this pull request creates the GitHub release and tag once Validate passes on main.
