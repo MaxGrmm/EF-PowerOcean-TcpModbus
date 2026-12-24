@@ -49,7 +49,7 @@ All checks should pass before requesting review.
 
 Keep unreleased user-facing changes under the `Unreleased` heading in [CHANGELOG.md](CHANGELOG.md). When it is time to publish, run the `Prepare Release` workflow from the Actions tab and enter the version without a `v` prefix. It verifies that the Unreleased section is not empty, moves it to a dated version heading, updates the integration manifest, and opens a release pull request.
 
-After that pull request is merged and all checks in the `Validate` workflow pass on `main`, its last job creates the matching `v<version>` tag and GitHub release. The release description starts with that version's changelog section, followed by GitHub's generated release notes. Versions containing a hyphen, such as `2.6.0-beta.7`, are published as prereleases.
+After that pull request is merged and `Validate` passes on `main`, the `Publish Release` workflow creates the matching `v<version>` tag and GitHub release. The release description starts with that version's changelog section, followed by GitHub's generated release notes. Versions containing a hyphen, such as `2.6.0-beta.7`, are published as prereleases.
 
 To test a pull request before release, add a `beta: patch`, `beta: minor` or `beta: major` label to it. The `Publish Release` workflow waits for `Validate` to pass on the PR head, bumps the manifest version accordingly, picks the next free `-beta.N` and publishes the PR head as a prerelease. The label is removed afterwards; add it again for another beta. This works for pull requests from forks too, and only someone who can label pull requests can start it.
 
