@@ -161,7 +161,7 @@ def test_waiting_for_the_switch_is_not_judged_as_ignored_or_limited(
         _poll_at(switched, monkeypatch, seconds, -1500.0)
 
     assert switched.status is not Status.LIMITED_BY_INVERTER
-    assert switched._switch_covered_s == 0
+    assert switched._monitor._switch_covered_s == 0
 
 
 def test_a_full_battery_is_held_against_the_house_but_not_against_the_sun(

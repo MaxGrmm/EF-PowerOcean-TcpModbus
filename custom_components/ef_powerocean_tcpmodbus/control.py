@@ -19,6 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt
 
 from .const import DOMAIN
+from .follow_monitor import FollowMonitor
 from .heartbeat import Heartbeat, StartTask
 from .modbus import ModbusClient
 from .powerocean.const import (
@@ -32,12 +33,10 @@ from .powerocean.const import (
     CONTROL_COMMAND_UNSAFE_BITS,
     CONTROL_FEATURES,
     CONTROL_POWER_FALLBACK_MAX,
-    CONTROL_STATUS_DAMPING_POLLS,
     DEFAULT_BATTERY_RESERVE_SOC,
     DEFAULT_CHARGE_LIMIT_SOC,
     FEED_IN_POWER_MAX_SETTING_KEY,
     FOLLOW_GRACE_S,
-    FOLLOW_RESENDS,
     GUARD_DIRECT_HANDBACK_W,
     GUARD_HANDBACK_MAX_S,
     GUARD_HANDBACK_S,
@@ -53,10 +52,7 @@ from .powerocean.const import (
     MIN_CONTROL_DWELL_S,
     SOLAR_EXPORT_CAP_MARGIN_W,
     SWITCH_AFTER_METHOD_S,
-    SWITCH_COVERED,
     SWITCH_HOLD,
-    SWITCH_IGNORED_S,
-    SWITCH_MIN_NET_W,
 )
 from .powerocean.models import (
     BATTERY_FULL_SOC,
@@ -67,15 +63,12 @@ from .powerocean.models import (
     ControlFeatureDef,
     ControlMode,
     ControlStatus,
-    DeviceReport,
     GridFeedMode,
     HoldSupport,
     InverterModel,
     ModelTraits,
     ReserveSource,
     ReserveSupport,
-    battery_coverage,
-    deviation_state,
 )
 from .powerocean.plans import (
     CHARGE,
@@ -183,11 +176,6 @@ class ControlInputs:
     def value(self, key: str) -> Any:
         """Return the value under a key a feature definition names."""
         return getattr(self, key)
-
-
-def _reading(value: Any) -> float | None:
-    """Return a polled value as a number, or None while it is unknown."""
-    return None if value is None else float(value)
 
 
 def _allows_export(
@@ -374,23 +362,10 @@ class ControlManager:
         self._written_word: int | None = None
         # The setpoint that the latest small correction replaced.
         self._retuned_from: float | None = None
-        # What the inverter reports about itself, judged only once it has proven to
-        # report it: a model that never sets a bit must behave as before this check.
-        self._report: DeviceReport | None = None
-        # The report is only trusted to say a command is not followed once it has
-        # shown one being followed.
-        self._follow_proven = False
-        self._not_followed_polls = 0
-        self._resends = 0
-        self._not_accepted = False
-        self._fault_polls = 0
         # What each poll's readings say about the inverter. Control steps aside
         # while a check has failed, and a frame whose readings contradict each other
         # never moves the guards, so a single bad read cannot latch one.
         self._checks = ReadingChecks()
-        # When the inverter was last told to do something new, so a battery still
-        # turning around is not mistaken for one the inverter is overruling.
-        self._retargeted_at: datetime | None = None
         self._battery_saver = False
         # The export settings to put back, taken from the device itself whenever it
         # allows an export at all.
@@ -405,15 +380,7 @@ class ControlManager:
         # method it was last told, so the first poll re-asserts rather than assuming
         # control lapsed. Nothing is written at all while the gate is off.
         self._control_stale = enabled
-        # How long the battery has covered the net demand under a switch hold, less
-        # the time it has not, and whether that says the inverter ignores the switch.
-        self._scan_interval_s = scan_interval_s
-        self._switch_covered_s = 0.0
-        self._switch_ignored = False
-        # How the commanded setpoint is being met, held over brief excursions.
-        self._deviation = ControlStatus.ACTIVE
-        self._deviation_candidate: ControlStatus | None = None
-        self._deviation_polls = 0
+        self._monitor = FollowMonitor(scan_interval_s)
         # The last frame read, so a ceiling can be quoted between polls.
         self._inputs = ControlInputs()
         # While the control test drives the inverter itself, nothing here writes.
@@ -430,7 +397,7 @@ class ControlManager:
 
         Kept until the entry reloads, so a flicker does not clear what was seen.
         """
-        return self._switch_ignored
+        return self._monitor.switch_ignored
 
     @property
     def holds_control(self) -> bool:
@@ -462,7 +429,7 @@ class ControlManager:
         self._test_running = False
         if self._enabled:
             self._control_stale = True
-            self._reset_deviation()
+            self._monitor.reset_deviation()
             self._heartbeat.start()
         self._on_update()
 
@@ -685,13 +652,13 @@ class ControlManager:
             return ControlStatus.NO_MODBUS_CONTROL
         if self._command_status in _STEPPED_ASIDE:
             return self._command_status
-        if self._fault_polls >= CONTROL_STATUS_DAMPING_POLLS:
+        if self._monitor.fault:
             return ControlStatus.INVERTER_FAULT
-        if self._not_accepted:
+        if self._monitor.not_accepted:
             return ControlStatus.NOT_ACCEPTED
         if self._command_status is not None:
-            if self._deviation is not ControlStatus.ACTIVE:
-                return self._deviation
+            if self._monitor.deviation is not ControlStatus.ACTIVE:
+                return self._monitor.deviation
             return self._command_status
         # Only a hold the battery cannot need leaves a selected mode uncommanded.
         if (
@@ -704,7 +671,7 @@ class ControlManager:
             and self._commanded_switch is BatterySwitch.ALLOW
         ):
             return ControlStatus.AUTOMATIC
-        return self._deviation
+        return self._monitor.deviation
 
     @property
     def reading_checks(self) -> ReadingChecks:
@@ -810,7 +777,7 @@ class ControlManager:
             self._handback = GuardHandback()
             self._expires_at = None
             self._control_stale = False
-            self._reset_deviation()
+            self._monitor.reset_deviation()
         self._on_update()
 
     def mark_stale(self) -> None:
@@ -1370,13 +1337,6 @@ class ControlManager:
                     return False
                 return True
 
-    def _observe_device(self, inputs: ControlInputs) -> None:
-        """Take in what the inverter reports about itself, once per poll."""
-        report = self._report = DeviceReport.from_words(
-            inputs.system_modes, inputs.system_state_2
-        )
-        self._fault_polls = self._fault_polls + 1 if report and report.fault else 0
-
     def _stepped_aside(self) -> ControlStatus | None:
         """Return why control leaves the inverter to itself now, if it does.
 
@@ -1386,44 +1346,6 @@ class ControlManager:
         """
         active = self._checks.active
         return active.status if active else None
-
-    def _check_followed(self) -> None:
-        """Send the command again if the inverter does not report following it.
-
-        A restart, a firmware hiccup or Modbus mode toggled in the installer app
-        leaves the inverter in its default self-consumption without telling us,
-        while the heartbeat writes keep succeeding.
-        """
-        report = self._report
-        if report is None or not self.in_control:
-            return
-        followed = report.manual and report.method is self.method
-        if followed:
-            self._follow_proven = True
-        if not self._follow_proven:
-            return
-        if followed or self._control_written_within(FOLLOW_GRACE_S):
-            if followed:
-                self._not_followed_polls = 0
-                self._resends = 0
-                self._not_accepted = False
-            return
-        self._not_followed_polls += 1
-        if self._not_followed_polls < CONTROL_STATUS_DAMPING_POLLS:
-            return
-        self._not_followed_polls = 0
-        if self._resends < FOLLOW_RESENDS:
-            self._resends += 1
-            _LOGGER.info(
-                "The inverter reports method %s and Modbus mode %s instead of %s; "
-                "sending the command again",
-                report.method,
-                report.manual,
-                self.method,
-            )
-            self._control_stale = True
-            return
-        self._not_accepted = True
 
     def _charge_to_reserve(self) -> Decision | None:
         """Charge from the grid towards the reserve, whatever mode is selected.
@@ -1726,93 +1648,41 @@ class ControlManager:
         age = (dt.now() - self._last_control_write_time).total_seconds()
         return age < seconds
 
-    def _reset_deviation(self) -> None:
-        """Forget how the last command was going; a new one starts from nothing."""
-        self._deviation = ControlStatus.ACTIVE
-        self._deviation_candidate = None
-        self._deviation_polls = 0
-
     def _update_deviation(self, inputs: ControlInputs) -> None:
-        """Judge the commanded setpoint, ignoring a miss that passes in a poll or two.
-
-        A load switching on pulls the measurement well outside tolerance until the
-        battery takes the step up, which is the system working rather than failing.
-        """
+        """Have the commanded setpoint judged, where there is one to judge."""
         definition = self._definition(self._commanded_feature)
         # A switch hold is judged too: its target is 0 W on the battery, once the
         # switch has gone out.
         if not definition.commands_power and (
             self._commanded_switch is BatterySwitch.ALLOW or self._switch_unsent()
         ):
-            self._reset_deviation()
+            self._monitor.reset_deviation()
             return
-
-        measured = (
-            inputs.value(definition.measure_key)
-            if definition.measure_key is not None
-            else None
-        )
-        target = self._commanded_power * definition.sign
-        inverter_floor = float(inputs.min_soc_limit or 0.0)
-        state = deviation_state(
-            signed_target=target,
-            measured=None if measured is None else float(measured),
-            soc=None if (soc := inputs.battery_soc) is None else float(soc),
-            min_soc=max(inverter_floor, self._battery_reserve_soc),
-            battery=None
-            if (battery := inputs.battery_power) is None
-            else float(battery),
+        self._monitor.update_deviation(
+            inputs,
+            definition,
+            self._commanded_power,
+            reserve_soc=self._battery_reserve_soc,
             exporting_at_limit=self._exporting_at_limit(inputs),
         )
 
-        if state is ControlStatus.ACTIVE:
-            self._reset_deviation()
-            return
-        if state is ControlStatus.LIMITED_BY_INVERTER and self._turning_around():
-            # A battery reversing direction passes through the far side of zero.
-            state = ControlStatus.RAMPING
-        if state is not self._deviation_candidate:
-            self._deviation_candidate = state
-            self._deviation_polls = 0
-        self._deviation_polls += 1
-        if self._deviation_polls >= CONTROL_STATUS_DAMPING_POLLS:
-            self._deviation = state
+    def _check_followed(self, inputs: ControlInputs) -> None:
+        """Send the command again at the next poll if the inverter does not follow it.
 
-    def _watch_switch(self, inputs: ControlInputs) -> None:
-        """Notice an inverter that ignores the battery power switch.
-
-        It runs self-consumption under the hold, so the battery covers the house's
-        net demand. One that holds loosely, letting a load step or a few tens of
-        watts through (#275), or winds down into the hold (#276), leaves nearly all
-        of it to the grid. Only a settled hold the inverter reports following is
-        judged, and the time adds up across holds.
+        A switch hold is watched for being ignored only once it has settled.
         """
-        report = self._report
-        if (
-            self._commanded_switch is not BatterySwitch.HOLD
-            or self._switch_unsent()
-            or self._control_stale
-            or self._turning_around()
-            or self._control_written_within(FOLLOW_GRACE_S)
-            or (self._follow_proven and report is not None and not report.manual)
+        just_written = self._control_written_within(FOLLOW_GRACE_S)
+        if self.in_control and self._monitor.check_followed(
+            self.method, just_written=just_written
         ):
-            return
-        coverage = battery_coverage(
-            battery=_reading(inputs.battery_power),
-            grid=_reading(inputs.grid_power),
-            soc=_reading(inputs.battery_soc),
-            floor_soc=float(inputs.min_soc_limit or 0.0),
-            min_net=SWITCH_MIN_NET_W,
-        )
-        if coverage is None:
-            return
-        if coverage >= SWITCH_COVERED:
-            self._switch_covered_s += self._scan_interval_s
-        else:
-            drain = self._scan_interval_s * SWITCH_COVERED / (1 - SWITCH_COVERED)
-            self._switch_covered_s = max(self._switch_covered_s - drain, 0.0)
-        if self._switch_covered_s >= SWITCH_IGNORED_S:
-            self._switch_ignored = True
+            self._control_stale = True
+        if (
+            self._commanded_switch is BatterySwitch.HOLD
+            and not self._switch_unsent()
+            and not self._control_stale
+            and not just_written
+        ):
+            self._monitor.watch_switch_hold(inputs)
 
     def _exporting_at_limit(self, inputs: ControlInputs) -> bool:
         """Return whether the grid takes all the export the device lets out."""
@@ -1820,13 +1690,6 @@ class ControlManager:
         if limit is None or math.isinf(limit) or inputs.grid_power is None:
             return False
         return -float(inputs.grid_power) >= limit - POWER_TOLERANCE_W
-
-    def _turning_around(self) -> bool:
-        """Return whether the current command is too new to call it overruled."""
-        if self._retargeted_at is None:
-            return False
-        age = (dt.now() - self._retargeted_at).total_seconds()
-        return age < GUARD_SETTLE_S
 
     async def async_poll(self, data: Mapping[str, Any]) -> None:
         """Run from a poll, where a write failure must not stop the read."""
@@ -1859,7 +1722,7 @@ class ControlManager:
         inputs = self._inputs
         self._expire_command()
         if polled:
-            self._observe_device(inputs)
+            self._monitor.observe(inputs)
         self._follow_native_reserve(inputs)
         if not self._checks.suspect:
             self._update_guards(inputs)
@@ -1904,10 +1767,7 @@ class ControlManager:
                 or switch is not self._commanded_switch
             )
             if retargeted:
-                self._retargeted_at = dt.now()
-                # A new command gets its own resends.
-                self._resends = 0
-                self._not_accepted = False
+                self._monitor.note_retargeted()
             if changed:
                 self._retuned_from = None if retargeted else self._commanded_power
             self._commanded_feature = feature
@@ -1917,11 +1777,10 @@ class ControlManager:
             # A guard changes its power nearly every poll, and judging each new value
             # from scratch would hide a battery that never catches up.
             if retargeted or (changed and decision.status is None):
-                self._reset_deviation()
+                self._monitor.reset_deviation()
             self._update_deviation(inputs)
             if polled:
-                self._check_followed()
-                self._watch_switch(inputs)
+                self._check_followed(inputs)
         finally:
             if notify:
                 self._on_update()
