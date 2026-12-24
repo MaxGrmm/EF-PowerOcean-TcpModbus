@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+## [2.14.3] - 2026-12-24
+
 ### Removed
 
-- **Breaking change:** Battery Heating sensor and Operating Mode state, which did not show heating (#301).
+- **Breaking change:** The Battery Heating sensor and Operating Mode state, as they were based on a misunderstood status value (#301).
 
 ### Added
 
