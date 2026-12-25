@@ -61,6 +61,10 @@ def encode_register(value: int, data_type: RegisterType) -> list[int]:
         if not 0 <= value <= 0xFFFF:
             raise ValueError(f"{value} does not fit a UINT16 register")
         return [value]
+    if data_type is RegisterType.INT16:
+        if not -0x8000 <= value <= 0x7FFF:
+            raise ValueError(f"{value} does not fit an INT16 register")
+        return [value & 0xFFFF]
 
     if data_type is RegisterType.UINT32:
         if not 0 <= value <= 0xFFFFFFFF:
@@ -539,6 +543,13 @@ CANDIDATE_REGISTERS: Final[tuple[RegisterDef, ...]] = (
         for number in range(1, 13)
     ),
 )
+
+# The newer control interface, which the control test's new_control mode writes.
+NEW_CONTROL_REGISTERS: Final[Mapping[str, RegisterDef]] = {
+    register.key: register
+    for register in CANDIDATE_REGISTERS
+    if register.key.startswith("control_")
+}
 
 # The address ranges the register scan reads beyond the map, first and last address.
 REGISTER_SCAN_RANGES: Final[tuple[tuple[int, int], ...]] = (

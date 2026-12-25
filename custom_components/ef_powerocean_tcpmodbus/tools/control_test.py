@@ -8,8 +8,9 @@ compared. The checks that need someone watching the EcoFlow app, and the ones th
 change device settings, stay in the script and show as not tested.
 
 The other modes, from control_test_checks, check the battery power switch, the
-grid import limit and the reserve register. Each puts back what it wrote: the
-default method, no switch and the reserve as found.
+grid import limit, the reserve register and the newer control interface. Each puts
+back what it wrote: the default method, no switch, the reserve as found, and no
+control point or battery limit that was not there before.
 
 Nothing happens unless the run_control_test action is called with the
 confirmation set. With Modbus Control on, the test takes over from the control manager,
@@ -17,7 +18,7 @@ which refuses every command while it runs and sends the selected mode again afte
 It refuses to start only while another controller holds the inverter.
 
 The readings come from the coordinator's own polls, so the test adds writes but no
-reads of its own.
+reads of its own, except for the newer control registers, which are not polled.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ from homeassistant.util import dt
 
 from ..const import DOMAIN, EVENT_CONTROL_TEST_FINISHED, EVENT_CONTROL_TEST_STARTED
 from ..heartbeat import Heartbeat
-from ..modbus import ModbusRejected
+from ..modbus import TRANSPORT_ERRORS, ModbusReadRejected, ModbusRejected
 from ..powerocean import control_test_checks as checks
 from ..powerocean.const import (
     BATTERY_RESERVE_REGISTER_KEY,
@@ -90,7 +91,13 @@ from ..powerocean.models import (
     GridMode,
     deviation_state,
 )
-from ..powerocean.registers import REGISTERS_BY_KEY, RegisterType, encode_register
+from ..powerocean.registers import (
+    NEW_CONTROL_REGISTERS,
+    REGISTERS_BY_KEY,
+    RegisterType,
+    encode_register,
+)
+from ..powerocean.telemetry import decode_register
 
 if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator
@@ -137,6 +144,8 @@ class Timing:
     reserve_s: float = checks.RESERVE_S
     release_s: float = checks.RELEASE_S
     switch_after_method_s: float = SWITCH_AFTER_METHOD_S
+    target_s: float = checks.TARGET_S
+    target_ramp_s: float = checks.TARGET_RAMP_S
 
 
 class AbortTest(Exception):
@@ -175,6 +184,11 @@ class ControlTest:
         # battery charging but not discharging; only the clean lift clears it.
         self._needs_clean_lift = False
         self._reserve_original: int | None = None
+        # Newer control registers written, with the values to try to put back.
+        self._new_control_undo: dict[str, list[int]] = {}
+        self._new_control_before: dict[str, list[int]] = {}
+        # The sign that charges the battery, once a battery target was followed.
+        self._battery_target_sign = 0
         self._started_at: datetime | None = None
         self._finished_at: datetime | None = None
         self._report: ControlTestReport | None = None
@@ -290,6 +304,9 @@ class ControlTest:
         self._report_path = None
         self._wrote = self._switch_set = self._needs_clean_lift = False
         self._reserve_original = None
+        # What an earlier run could not put back stays to be undone by this one.
+        self._new_control_before = {}
+        self._battery_target_sign = 0
         self._mode = mode
         tests = list(CORE_TESTS)
         self._progress = (0, len(tests) + 2)
@@ -548,9 +565,13 @@ class ControlTest:
             or self._switch_set
             or self._needs_clean_lift
             or self._reserve_original is not None
+            or self._new_control_undo
         ):
             return
         try:
+            if self._new_control_undo:
+                await self._ensure_fresh()
+                await self._undo_new_control()
             if self._needs_clean_lift:
                 await self._clean_lift(saver)
             elif self._wrote and self._heartbeat and self._heartbeat.in_control:
@@ -593,12 +614,22 @@ class ControlTest:
             await self._run_switch(report, power, saver)
         elif mode is ControlTestMode.IMPORT_LIMIT:
             await self._run_import(report, power, saver)
+        elif mode is ControlTestMode.NEW_CONTROL:
+            await self._run_new_control(report, power, saver)
         else:
             await self._run_reserve(report, saver)
         # The switch check's fail-safe has already handed control back.
         if self._wrote:
             self._set_step("handing back")
             await self._hand_back(report, saver, originals)
+        if mode is ControlTestMode.NEW_CONTROL:
+            report.parameters["registers_after"] = await self._read_new_control()
+            self._record(
+                report,
+                await self._check_released(
+                    "run this mode again, which ends by lifting both battery limits"
+                ),
+            )
 
     async def _run_switch(
         self, report: ControlTestReport, power: float, saver: bool
@@ -669,7 +700,12 @@ class ControlTest:
         await self._stop_heartbeat()
         self._wrote = self._needs_clean_lift = False
 
-    async def _check_released(self) -> CheckResult:
+    async def _check_released(
+        self,
+        remedy: str = (
+            "set Battery Mode to Hold battery for a minute and back to Automatic"
+        ),
+    ) -> CheckResult:
         """Check the battery covers the house again once the app has it back."""
         key, name = checks.RELEASED_KEY, checks.RELEASED_NAME
         self._set_step(name)
@@ -683,8 +719,7 @@ class ControlTest:
         elif grid is not None and grid >= checks.MOVE_W and not reason:
             verdict = CheckVerdict.FAILED
             detail = (
-                f"the grid covers {grid:.0f} W while the battery stays at 0 W; set "
-                "Battery Mode to Hold battery for a minute and back to Automatic"
+                f"the grid covers {grid:.0f} W while the battery stays at 0 W; {remedy}"
             )
         else:
             verdict, detail = CheckVerdict.INCONCLUSIVE, f"the battery {did}"
@@ -839,6 +874,301 @@ class ControlTest:
             await self._write(RESERVE_ADDRESS, [self._reserve_original], "reserve back")
             await self._sleep_polls(self._timing.return_s)
             self._record(report, checks.judge_reserve(key, name, before, after))
+
+    # ── The newer control interface ──────────────────────────────────────────
+
+    async def _run_new_control(
+        self, report: ControlTestReport, power: float, saver: bool
+    ) -> None:
+        """Try each target and the battery limits, then let the heartbeat lapse.
+
+        Runs on every model: an inverter without the registers refuses the writes.
+        """
+        report.parameters["registers_before"] = await self._read_new_control()
+        await self._return_to_default(saver)
+        # Also clears a control point that a run cut short left behind.
+        refused = await self._write_new(checks.CONTROL_POINT_KEY, 0)
+        for point in checks.CONTROL_POINTS:
+            for sign in (1, -1):
+                result = await self._try_target(report, point, power * sign, refused)
+                self._record(report, result)
+                if point is checks.BATTERY_POINT and "sign" in result.values:
+                    self._battery_target_sign = result.values["sign"]
+        self._record(report, await self._try_zero_target(refused))
+
+        lifts = {
+            key: await self._lift_limit(key)
+            for key in (checks.CHARGE_LIMIT_KEY, checks.DISCHARGE_LIMIT_KEY)
+        }
+        for charging in (True, False):
+            await self._try_limits(report, charging, power, saver, lifts)
+        self._record(report, await self._try_automatic_limit(lifts, lapse=False))
+        self._record(report, await self._try_target_lapse(power))
+        self._record(report, await self._try_automatic_limit(lifts, lapse=True))
+        self._set_step("putting the new registers back")
+        await self._ensure_fresh()
+        await self._undo_new_control()
+
+    async def _try_target(
+        self,
+        report: ControlTestReport,
+        point: checks.ControlPoint,
+        target: float,
+        refused: str,
+    ) -> CheckResult:
+        key, name = checks.target_check(point, 1 if target > 0 else -1)
+        self._set_step(name)
+        if refused:
+            return CheckResult(key, name, CheckVerdict.REFUSED, refused)
+        frame = await self._next_frame()
+        # Which sign charges is what this finds out, so both ways need room.
+        if room := checks.room_for(frame, True) or checks.room_for(frame, False):
+            return CheckResult(key, name, CheckVerdict.SKIPPED, room)
+        if failure := await self._set_target(point, target):
+            result = CheckResult(key, name, CheckVerdict.REFUSED, failure)
+        else:
+            samples = await self._watch(self._timing.target_s, keep=True)
+            report.extra.setdefault("samples", {})[key] = samples
+            result = checks.judge_target(
+                point, target, frame, samples, self._timing.target_ramp_s
+            )
+            status = (self._coordinator.data or {}).get("system_modes_hex")
+            result.values["system_modes_hex"] = status
+        await self._release_target(point)
+        return result
+
+    async def _try_zero_target(self, refused: str) -> CheckResult:
+        check, point = checks.ZERO_TARGET, checks.BATTERY_POINT
+        self._set_step(check[1])
+        if refused:
+            return CheckResult(*check, CheckVerdict.REFUSED, refused)
+        reference = checks.battery_did(await self._watch(self._timing.phase_s))
+        if failure := await self._set_target(point, 0):
+            result = CheckResult(*check, CheckVerdict.REFUSED, failure)
+        else:
+            powers = await self._watch(self._timing.phase_s)
+            result = checks.judge_limit(check, reference, 0, powers, "target")
+        await self._release_target(point)
+        return result
+
+    async def _try_limits(
+        self,
+        report: ControlTestReport,
+        charging: bool,
+        power: float,
+        saver: bool,
+        lifts: dict[str, str],
+    ) -> None:
+        """Limit a battery told to charge or discharge to half its power, then 0 W."""
+        key, half, zero, wanted = (
+            (
+                checks.CHARGE_LIMIT_KEY,
+                checks.CHARGE_LIMIT,
+                checks.CHARGE_LIMIT_0,
+                checks.CHARGED,
+            )
+            if charging
+            else (
+                checks.DISCHARGE_LIMIT_KEY,
+                checks.DISCHARGE_LIMIT,
+                checks.DISCHARGE_LIMIT_0,
+                checks.DISCHARGED,
+            )
+        )
+        limits = ((half, round(power / 2)), (zero, 0))
+        self._set_step(half[1])
+        room = checks.room_for(await self._next_frame(), charging)
+        if lifts[key] or room:
+            verdict = CheckVerdict.REFUSED if lifts[key] else CheckVerdict.SKIPPED
+            for check, _ in limits:
+                self._record(report, CheckResult(*check, verdict, lifts[key] or room))
+            return
+        signed = power if charging else -power
+        if self._battery_target_sign:
+            await self._set_target(
+                checks.BATTERY_POINT, signed * self._battery_target_sign
+            )
+        else:
+            await self._command(ControlMode.BATTERY_LIMITS, signed, saver)
+        reference = checks.battery_did(await self._watch(self._timing.phase_s))
+        if reference != wanted:
+            reference = f"{reference}, though told to move"
+        for check, limit in limits:
+            self._set_step(check[1])
+            await self._ensure_fresh()
+            if failure := await self._write_new(key, limit):
+                result = CheckResult(*check, CheckVerdict.REFUSED, failure)
+            else:
+                powers = await self._watch(self._timing.phase_s)
+                result = checks.judge_limit(check, reference, limit, powers)
+            self._record(report, result)
+        await self._lift_limit(key)
+        if self._battery_target_sign:
+            await self._release_target(checks.BATTERY_POINT)
+        else:
+            await self._return_to_default(saver)
+            await self._sleep_polls(self._timing.return_s)
+
+    async def _try_automatic_limit(
+        self, lifts: dict[str, str], *, lapse: bool
+    ) -> CheckResult:
+        """Limit to 0 W what the battery does by itself, and with *lapse*, see
+        whether that outlives the heartbeat."""
+        check = checks.LIMIT_LAPSE if lapse else checks.AUTOMATIC_LIMIT_0
+        self._set_step(check[1])
+        reference = checks.battery_did(await self._watch(self._timing.phase_s))
+        if reference not in (checks.CHARGED, checks.DISCHARGED):
+            return checks.judge_limit(check, reference, 0, ())
+        key = (
+            checks.CHARGE_LIMIT_KEY
+            if reference == checks.CHARGED
+            else checks.DISCHARGE_LIMIT_KEY
+        )
+        await self._ensure_fresh()
+        failure = lifts[key] or await self._write_new(key, 0)
+        if failure:
+            return CheckResult(*check, CheckVerdict.REFUSED, failure)
+        powers = await self._watch(self._timing.phase_s)
+        if lapse:
+            result = checks.judge_lapse(
+                check,
+                (during := checks.battery_did(powers)),
+                checks.BLOCKED,
+                await self._watch_lapse() if during == checks.BLOCKED else (),
+            )
+        else:
+            result = checks.judge_limit(check, reference, 0, powers)
+        await self._ensure_fresh()
+        await self._lift_limit(key)
+        await self._sleep_polls(self._timing.return_s)
+        return result
+
+    async def _try_target_lapse(self, power: float) -> CheckResult:
+        check, point = checks.TARGET_LAPSE, checks.BATTERY_POINT
+        self._set_step(check[1])
+        if not self._battery_target_sign:
+            return CheckResult(
+                *check, CheckVerdict.SKIPPED, "no battery target was followed"
+            )
+        if room := checks.room_for(await self._next_frame(), charging=True):
+            return CheckResult(*check, CheckVerdict.SKIPPED, room)
+        if failure := await self._set_target(point, power * self._battery_target_sign):
+            result = CheckResult(*check, CheckVerdict.REFUSED, failure)
+        else:
+            during = checks.battery_did(await self._watch(self._timing.phase_s))
+            after = await self._watch_lapse() if during == checks.CHARGED else ()
+            result = checks.judge_lapse(check, during, checks.CHARGED, after)
+        await self._release_target(point)
+        return result
+
+    async def _watch_lapse(self) -> list[float]:
+        """Return the battery powers once the heartbeat has lapsed, then resume it.
+
+        Waits the full window: these registers may not show in the status word.
+        """
+        await self._stop_heartbeat()
+        await self._sleep_polls(self._timing.handback_s)
+        powers: list[float] = await self._watch(self._timing.phase_s)
+        if self._heartbeat is not None:
+            await self._heartbeat.async_ensure_fresh()
+            self._heartbeat.start()
+        return powers
+
+    async def _set_target(self, point: checks.ControlPoint, watts: float) -> str:
+        """Write the target, then select its control point; return why one failed."""
+        await self._ensure_fresh()
+        return await self._write_new(
+            point.target_key, round(watts)
+        ) or await self._write_new(checks.CONTROL_POINT_KEY, point.value)
+
+    async def _release_target(self, point: checks.ControlPoint) -> None:
+        await self._ensure_fresh()
+        if failure := await self._write_new(checks.CONTROL_POINT_KEY, 0):
+            raise AbortTest(f"the control point could not be cleared ({failure})")
+        await self._write_new(point.target_key, 0)
+        await self._sleep_polls(self._timing.return_s)
+
+    async def _lift_limit(self, key: str) -> str:
+        """Remove a limit; return why it failed, as then it must not be set."""
+        failure = ""
+        await self._ensure_fresh()
+        for value in (checks.NO_LIMIT_W, checks.HIGHEST_LIMIT_W):
+            if not (failure := await self._write_new(key, value)):
+                return ""
+        return f"cannot be lifted, so it was not set ({failure})"
+
+    async def _write_new(self, key: str, value: int) -> str:
+        """Write a newer control register, noting first how to put it back."""
+        register = NEW_CONTROL_REGISTERS[key]
+        known = key in self._new_control_undo
+        if not known:
+            self._new_control_undo[key] = self._undo_values(key)
+        failure = await self._write(
+            register.address,
+            encode_register(value, register.data_type),
+            f"{key} {value}",
+        )
+        # Refused outright, nothing changed. A write that got no answer may have landed.
+        if failure.startswith("exception code") and not known:
+            del self._new_control_undo[key]
+        return failure
+
+    def _undo_values(self, key: str) -> list[int]:
+        """Return what to write back, in the order to try it."""
+        words = self._new_control_before.get(key)
+        if key == checks.CONTROL_POINT_KEY:
+            return [0]
+        if NEW_CONTROL_REGISTERS[key].data_type is RegisterType.INT16:
+            before = decode_register(words, RegisterType.INT16) if words else 0
+            return [int(before or 0)]
+        limit = checks.limit_to_restore(words)
+        lifted = [checks.NO_LIMIT_W, checks.HIGHEST_LIMIT_W]
+        return lifted if limit is None else [limit, *lifted]
+
+    async def _undo_new_control(self) -> None:
+        """Put back every newer register written, the control point first."""
+        failures: dict[str, str] = {}
+        for key in sorted(
+            self._new_control_undo, key=lambda key: key != checks.CONTROL_POINT_KEY
+        ):
+            register = NEW_CONTROL_REGISTERS[key]
+            for value in self._new_control_undo[key]:
+                failures[key] = await self._write(
+                    register.address,
+                    encode_register(value, register.data_type),
+                    f"{key} back to {value}",
+                )
+                if not failures[key]:
+                    del self._new_control_undo[key]
+                    break
+        left = {key: failure for key, failure in failures.items() if failure}
+        if self._report is not None:
+            self._report.extra["not_restored"] = left
+        if left:
+            _LOGGER.warning("The control test could not put back %s", left)
+
+    async def _read_new_control(self) -> dict[str, dict[str, Any]]:
+        """Read the newer control registers; the first read is what is put back."""
+        first = not self._new_control_before
+        high_word_first = self._coordinator.inverter_model.traits.high_word_first
+        found: dict[str, dict[str, Any]] = {}
+        for key, register in NEW_CONTROL_REGISTERS.items():
+            entry = found[key] = {"address": register.address}
+            try:
+                words = await self._coordinator.modbus_client.async_read(
+                    register.address, register.size
+                )
+            except ModbusReadRejected as err:
+                # These may only take writes, so a refused read rules nothing out.
+                entry["error"] = f"exception code {err.exception_code}"
+                continue
+            except (*TRANSPORT_ERRORS, HomeAssistantError) as err:
+                raise AbortTest(f"connection lost at {register.address}") from err
+            entry["value"] = decode_register(words, register.data_type, high_word_first)
+            entry["raw"] = words
+            if first:
+                self._new_control_before[key] = words
+        return found
 
     async def _command(self, method: ControlMode, watts: float, saver: bool) -> None:
         """Select *method* at *watts*, setpoint first, through the default method."""
@@ -1044,6 +1374,11 @@ class ControlTest:
             )
             + "."
         ]
+        if left := report.extra.get("not_restored"):
+            lines.append(
+                f"**Not put back:** {', '.join(left)}. Run the test again in the same "
+                "mode, which clears them."
+            )
         if self._report_path:
             lines.append(f"The report is saved as `{self._report_path}`.")
         # The diagnostics download itself needs a signed URL that expires within

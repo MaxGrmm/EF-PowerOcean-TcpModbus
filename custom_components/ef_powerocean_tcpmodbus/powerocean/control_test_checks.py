@@ -9,6 +9,8 @@ Each mode checks a behaviour the integration cannot yet confirm on every model:
   16 A breaker capacity (40540) held an Ocean 2 Plus to under Modbus (#144).
 - battery_reserve: whether a reserve written to 40536 under Modbus charges the
   battery and stops its discharge, which a native Battery Reserve needs.
+- new_control: the newer control interface (45633-45655), its targets, its battery
+  power limits, and whether they outlive the heartbeat.
 
 Like control_test_core, nothing here talks to the inverter or imports Home
 Assistant. A sample is a trace_sample with its time "t" in seconds.
@@ -31,6 +33,7 @@ class ControlTestMode(StrEnum):
     BATTERY_SWITCH = "battery_switch"
     IMPORT_LIMIT = "import_limit"
     BATTERY_RESERVE = "battery_reserve"
+    NEW_CONTROL = "new_control"
 
 
 class CheckVerdict(StrEnum):
@@ -42,6 +45,8 @@ class CheckVerdict(StrEnum):
     INCONCLUSIVE = "inconclusive"
     # The battery had no room, such as when full.
     SKIPPED = "skipped"
+    # The inverter refused the write, as when it lacks the register.
+    REFUSED = "refused"
 
 
 @dataclass
@@ -306,6 +311,197 @@ def judge_reserve(key: str, name: str, before: str, after: str) -> CheckResult:
     )
 
 
+# ── The newer control interface ──────────────────────────────────────────────
+
+# On the Ocean 2 a limit of 0 means 0 W and this value means no limit. EcoFlow gives
+# other models a range up to HIGHEST_LIMIT_W, so that is tried where it is refused.
+NO_LIMIT_W: Final = 0x7FFFFFFF
+HIGHEST_LIMIT_W: Final = 100_000
+TARGET_S: Final = 60.0
+TARGET_RAMP_S: Final = 30.0
+
+CONTROL_POINT_KEY: Final = "control_point"
+CHARGE_LIMIT_KEY: Final = "control_battery_charge_limit"
+DISCHARGE_LIMIT_KEY: Final = "control_battery_discharge_limit"
+
+
+@dataclass(frozen=True)
+class ControlPoint:
+    """One value of the control point register, and the target it applies."""
+
+    key: str
+    name: str
+    value: int
+    target_key: str
+    # Where the target may show; nothing is known to measure the grid port itself.
+    measure_keys: tuple[str, ...]
+
+
+BATTERY_POINT: Final = ControlPoint(
+    "battery", "Battery target", 1, "control_battery_target", ("battery_power",)
+)
+CONTROL_POINTS: Final = (
+    BATTERY_POINT,
+    ControlPoint("meter", "Meter target", 2, "control_meter_target", ("grid_power",)),
+    ControlPoint(
+        "inverter",
+        "Inverter target",
+        3,
+        "control_inverter_target",
+        ("inverter_output_power",),
+    ),
+    ControlPoint(
+        "grid_port",
+        "Grid port target",
+        4,
+        "control_grid_port_target",
+        ("inverter_output_power", "grid_power"),
+    ),
+)
+ZERO_TARGET: Final = ("battery_target_0", "Battery target of 0 W holds the battery")
+CHARGE_LIMIT: Final = ("charge_limit", "Charge limit at half the power")
+CHARGE_LIMIT_0: Final = ("charge_limit_0", "Charge limit of 0 W stops charging")
+DISCHARGE_LIMIT: Final = ("discharge_limit", "Discharge limit at half the power")
+DISCHARGE_LIMIT_0: Final = (
+    "discharge_limit_0",
+    "Discharge limit of 0 W stops discharging",
+)
+AUTOMATIC_LIMIT_0: Final = (
+    "limit_0_automatic",
+    "A limit of 0 W stops the battery in Automatic",
+)
+TARGET_LAPSE: Final = (
+    "target_after_heartbeat",
+    "Battery target after the heartbeat stops",
+)
+LIMIT_LAPSE: Final = ("limit_after_heartbeat", "Limit after the heartbeat stops")
+
+
+def target_check(point: ControlPoint, sign: int) -> tuple[str, str]:
+    way = "positive" if sign > 0 else "negative"
+    return f"{point.key}_target_{way}", f"{point.name}, {way}"
+
+
+def limit_to_restore(words: Sequence[int] | None) -> int | None:
+    """Return the limit *words* held, or None to lift it instead.
+
+    Tried in both word orders, as the order is not confirmed for these registers. A 0
+    is lifted: it may mean no limit was ever set, but written it may stop the battery.
+    """
+    if words is None or len(words) != 2:
+        return None
+    for high, low in (words, reversed(words)):
+        value = high << 16 | low
+        if 0 < value <= HIGHEST_LIMIT_W or value == NO_LIMIT_W:
+            return value
+    return None
+
+
+def power_of(sample: Mapping[str, Any], key: str) -> float | None:
+    """Return a power, with the inverter's worked out where it is unreadable."""
+    value = sample.get(key)
+    if value is None and key == "inverter_output_power":
+        battery, solar = sample.get("battery_power"), sample.get("solar_power")
+        if battery is not None and solar is not None:
+            return float(battery) - float(solar)
+    return None if value is None else float(value)
+
+
+def _near(value: float | None, target: float) -> bool:
+    return value is not None and abs(value - target) <= max(200.0, abs(target) * 0.15)
+
+
+def judge_target(
+    point: ControlPoint,
+    target: float,
+    before: Mapping[str, Any],
+    samples: Sequence[Mapping[str, Any]],
+    ramp_s: float,
+) -> CheckResult:
+    """Say whether a reading went to the target, and with which sign.
+
+    The sign is not documented, so a reading at minus the target counts as followed.
+    """
+    key, name = target_check(point, 1 if target > 0 else -1)
+    start = float(samples[0]["t"]) if samples else 0.0
+    tail = [s for s in samples if float(s["t"]) - start >= ramp_s]
+    was = {k: power_of(before, k) for k in point.measure_keys}
+    now: dict[str, float | None] = {}
+    for k in point.measure_keys:
+        powers = [p for s in tail if (p := power_of(s, k)) is not None]
+        now[k] = round(statistics.fmean(powers), 1) if powers else None
+    values: dict[str, Any] = {"target_w": target, "before_w": was, "measured_w": now}
+    readings = ", ".join(f"{k} {v:+.0f} W" for k, v in now.items() if v is not None)
+    if not readings:
+        return CheckResult(key, name, CheckVerdict.INCONCLUSIVE, "no readings", values)
+    detail = f"target {target:+.0f} W, {readings}"
+    already = False
+    for sign in (1, -1):
+        reached = [k for k, v in now.items() if _near(v, sign * target)]
+        moved = [k for k in reached if not _near(was[k], sign * target)]
+        if moved:
+            values |= {"sign": sign, "followed_by": moved}
+            if sign < 0:
+                detail += "; followed with the sign reversed"
+            return CheckResult(key, name, CheckVerdict.PASSED, detail, values)
+        already = already or bool(reached)
+    if already:
+        return CheckResult(
+            key,
+            name,
+            CheckVerdict.INCONCLUSIVE,
+            f"{detail}; it was there before the command",
+            values,
+        )
+    return CheckResult(key, name, CheckVerdict.FAILED, detail, values)
+
+
+def judge_limit(
+    check: tuple[str, str],
+    reference: str,
+    limit: float,
+    powers: Sequence[float],
+    what: str = "limit",
+) -> CheckResult:
+    """Say whether a battery that *reference* describes stays at *limit*."""
+    if reference not in (CHARGED, DISCHARGED):
+        return CheckResult(
+            *check, CheckVerdict.INCONCLUSIVE, f"without the {what}: {reference}"
+        )
+    if not powers:
+        return CheckResult(*check, CheckVerdict.INCONCLUSIVE, "no readings")
+    mean = statistics.fmean(powers)
+    if limit:
+        held = _near(mean, limit if reference == CHARGED else -limit)
+    else:
+        held = battery_did(powers) == BLOCKED
+    return CheckResult(
+        *check,
+        CheckVerdict.PASSED if held else CheckVerdict.FAILED,
+        f"{reference} before; {mean:+.0f} W with a {what} of {limit:.0f} W",
+        {"limit_w": limit, "mean_w": round(mean, 1)},
+    )
+
+
+def judge_lapse(
+    check: tuple[str, str], during: str, wanted: str, after: Sequence[float]
+) -> CheckResult:
+    """Say whether what held under the heartbeat still holds without it."""
+    if during != wanted:
+        return CheckResult(
+            *check, CheckVerdict.INCONCLUSIVE, f"with the heartbeat: {during}"
+        )
+    did = battery_did(after)
+    mean = statistics.fmean(after) if after else 0.0
+    kept = did == wanted
+    return CheckResult(
+        *check,
+        CheckVerdict.MEASURED,
+        f"{'still active' if kept else 'no longer active'}: {did} ({mean:+.0f} W)",
+        {"kept": kept, "mean_w": round(mean, 1)},
+    )
+
+
 def checklist(mode: ControlTestMode) -> list[tuple[str, str]]:
     """Return a mode's checks as (key, name); the methods mode has its features."""
     if mode is ControlTestMode.BATTERY_SWITCH:
@@ -323,4 +519,17 @@ def checklist(mode: ControlTestMode) -> list[tuple[str, str]]:
         return [IMPORT_CEILING]
     if mode is ControlTestMode.BATTERY_RESERVE:
         return list(RESERVE_CHECKS)
+    if mode is ControlTestMode.NEW_CONTROL:
+        return [
+            *(target_check(p, sign) for p in CONTROL_POINTS for sign in (1, -1)),
+            ZERO_TARGET,
+            CHARGE_LIMIT,
+            CHARGE_LIMIT_0,
+            DISCHARGE_LIMIT,
+            DISCHARGE_LIMIT_0,
+            AUTOMATIC_LIMIT_0,
+            TARGET_LAPSE,
+            LIMIT_LAPSE,
+            (RELEASED_KEY, RELEASED_NAME),
+        ]
     return []

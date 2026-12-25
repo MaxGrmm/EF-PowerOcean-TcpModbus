@@ -281,6 +281,7 @@ hands control back.
 
 Every run ends with the default method, no battery power switch, the reserve as
 before and the EcoFlow app in control, also when cancelled. A check shows as
+**refused** when the inverter does not accept the write,
 **skipped** when the battery has no room, and as **inconclusive** when the house and
 the sun gave nothing to see. These are not failures.
 
@@ -295,6 +296,7 @@ Except for `methods`, use them only if you can watch the inverter for the full r
 | `battery_switch`    | ~20 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Switch 3 right after leaving a charge command, as on a change from Charge battery to Hold battery. Then whether switch 3 stays after the heartbeat stops, and lifts without one. Ends with switch 3 set and lifted under a heartbeat, and a check that the battery covers the house again. |
 | `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                                                                                                                                                                                                                                     |
 | `battery_reserve`   | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                                                                                                                                                                                                                                 |
+| `new_control`       | ~30 min | 600-3000 W, default 1500 W    | Each control point (battery, meter, inverter, grid port) with a positive and a negative target. A battery target of 0 W. The battery charge and discharge limits at half the power and at 0 W. Whether a target and a limit stay active after the heartbeat stops.                                                                                                                     |
 
 - `battery_switch` expects what EcoFlow describes: 1 stops charging, 2 stops
   discharging, 3 stops both. The checks in Automatic need the house to use more than
@@ -307,6 +309,16 @@ Except for `methods`, use them only if you can watch the inverter for the full r
   Two steps that stop at the same value show a cap. On an Ocean 2 Plus that was
   a 16 A Circuit Breaker Capacity kept for Modbus mode, fixed with the
   Circuit Breaker Capacity Setting (#144).
+- `new_control` tests the newer control registers (45633-45655) that EcoFlow lists for
+  the Ocean 2 and the single phase PowerOcean. It runs on every model: an inverter
+  without them shows **refused** and nothing changes. The battery must be between 10 %
+  and 90 %. EcoFlow does not say which sign charges, so a target followed with the sign
+  reversed passes, and the report says so. A battery limit of 0 W blocks the battery, so
+  the test sets a limit only after the inverter accepted the value that lifts it. The run
+  ends with control point 0 and the battery limits as before, or lifted where they read 0
+  or could not be read. If Home Assistant stops during the run, run the mode again: the
+  registers may keep their values. Then check `registers_before` in the report for a
+  limit you did not set.
 - `battery_reserve` writes 40536 under Modbus and sets it back after each check.
 
 The checks that need the EcoFlow app open, or that change the export settings, are

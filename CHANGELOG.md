@@ -6,6 +6,7 @@
 
 - Home Assistant lists the integration under its solar and battery category.
 - The register scan also reads the newer registers EcoFlow lists for the Ocean 2 and single phase models (#251).
+- The control test has a **New control registers** mode for the newer power targets and battery limits (#251).
 
 ### Changed
 

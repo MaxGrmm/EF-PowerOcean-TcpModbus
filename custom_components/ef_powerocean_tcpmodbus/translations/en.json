@@ -271,7 +271,8 @@
         "methods": "Control methods",
         "battery_switch": "Battery power switch",
         "import_limit": "Import limit",
-        "battery_reserve": "Battery reserve register"
+        "battery_reserve": "Battery reserve register",
+        "new_control": "New control registers"
       }
     }
   },
@@ -803,7 +804,7 @@
     },
     "run_control_test": {
       "name": "Run control test",
-      "description": "Checks how this inverter's firmware follows Modbus control and writes a report to attach to a GitHub issue. The mode chooses what is checked: the control methods, the battery power switch, the grid import limit or the battery reserve register. If Modbus Control is on, the selected battery mode pauses for the test and resumes after it. At the end the inverter is on the default method, the switch and the reserve are as before, and the EcoFlow app is in control. Takes 10 to 15 minutes. The action returns at once; the Control Test sensor follows the run and shows its checklist, and a notification says when the report is ready.",
+      "description": "Checks how this inverter's firmware follows Modbus control and writes a report to attach to a GitHub issue. The mode chooses what is checked: the control methods, the battery power switch, the grid import limit, the battery reserve register or the newer control registers. If Modbus Control is on, the selected battery mode pauses for the test and resumes after it. At the end the inverter is on the default method, the switch and the reserve are as before, and the EcoFlow app is in control. Takes 5 to 30 minutes, depending on the mode. The action returns at once; the Control Test sensor follows the run and shows its checklist, and a notification says when the report is ready.",
       "fields": {
         "device_id": {
           "name": "Inverter",
@@ -823,7 +824,7 @@
         },
         "power": {
           "name": "Test power",
-          "description": "For the methods and battery switch modes, the power of each command, 600 to 3000 W (default 1500 W). For the import limit, the highest grid draw to try, up to 10000 W (default 5000 W) and never above the Grid Power Max option."
+          "description": "For the methods, battery switch and new control modes, the power of each command, 600 to 3000 W (default 1500 W). For the import limit, the highest grid draw to try, up to 10000 W (default 5000 W) and never above the Grid Power Max option."
         }
       }
     },
