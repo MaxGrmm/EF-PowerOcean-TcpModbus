@@ -11,6 +11,7 @@
 - Native **Battery Reserve** on the PowerOcean Plus from firmware 3.0.22.23, mirrored with the EcoFlow app. Existing installations are asked in Repairs first.
 - **Run control test** can run several modes in one go, in a fixed order.
 - The diagnostics download has the last finished control test of each mode, kept across restarts.
+- The control test has a **New control registers** mode for the newer power targets and battery limits (#251).
 
 ### Changed
 

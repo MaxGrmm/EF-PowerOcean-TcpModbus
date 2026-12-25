@@ -141,7 +141,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def async_run_control_test(call: ServiceCall) -> None:
         """Start the control test and return at once.
 
-        A run takes 5 to 20 minutes for each mode. Waiting for it
+        A run takes 5 to 30 minutes for each mode. Waiting for it
         here would tie it to the caller: the app's connection drops when the
         phone locks, and Developer Tools then shows an error for a test that is
         in fact still running. The Control Test sensor follows the run, and a

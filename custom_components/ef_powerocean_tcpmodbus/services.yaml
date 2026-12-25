@@ -77,6 +77,8 @@ run_control_test:
               label: Import limit
             - value: battery_switch
               label: Battery power switch
+            - value: new_control
+              label: New control registers
     power:
       selector:
         number:
