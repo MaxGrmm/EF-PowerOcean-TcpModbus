@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import pytest
 from homeassistant.components import persistent_notification
+from homeassistant.components.diagnostics import REDACTED
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
@@ -182,6 +183,21 @@ async def test_the_serial_number_never_reaches_the_report(
             ):
                 assert word is None
     assert SERIAL[4:8] not in str(report)
+
+
+async def test_a_candidate_serial_number_is_redacted(
+    coordinator: SimpleNamespace, client: FakeClient
+) -> None:
+    client.serve_serial(SERIAL, CANDIDATES["battery_1_serial"].address)
+
+    report = await scan(coordinator).async_run()
+
+    candidates = report["candidates"]
+    assert candidates["battery_1_serial"]["value"] == REDACTED
+    assert "raw" not in candidates["battery_1_serial"]
+    assert candidates["battery_2_serial"]["value"] == ""
+    assert SERIAL not in str(report)
+    assert str(client.words[CANDIDATES["battery_1_serial"].address]) not in str(report)
 
 
 async def test_a_lost_connection_ends_the_scan_and_says_so(
