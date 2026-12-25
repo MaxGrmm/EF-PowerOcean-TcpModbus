@@ -65,6 +65,7 @@ run_control_test:
             - battery_switch
             - import_limit
             - battery_reserve
+            - new_control
     power:
       selector:
         number:
