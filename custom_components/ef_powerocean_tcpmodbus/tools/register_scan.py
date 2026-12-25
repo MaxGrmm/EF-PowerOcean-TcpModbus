@@ -22,6 +22,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.components import persistent_notification
+from homeassistant.components.diagnostics import REDACTED
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry
@@ -36,6 +37,7 @@ from ..powerocean.registers import (
     REGISTER_SCAN_RANGES,
     SERIAL_NUMBER,
     RegisterDef,
+    RegisterType,
     register_blocks_for,
 )
 from ..powerocean.telemetry import decode_register
@@ -230,6 +232,9 @@ class RegisterScan:
         }
         if words is None:
             entry["error"] = reason
+        elif register.data_type is RegisterType.SERIAL:
+            # Reports are shared in public, so only say whether there is one.
+            entry["value"] = REDACTED if any(words) else ""
         else:
             entry["value"] = self._decode(words, register)
             entry["raw"] = words

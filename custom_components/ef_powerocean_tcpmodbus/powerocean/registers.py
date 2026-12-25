@@ -454,6 +454,90 @@ CANDIDATE_REGISTERS: Final[tuple[RegisterDef, ...]] = (
     RegisterDef("meter_energy_today", 42113),
     RegisterDef("inverter_energy_today", 42129),
     RegisterDef("battery_energy_today", 42145),
+    # The rest is from the dev branch of EcoFlow's integration, which lists it for the
+    # Ocean 2, the Ocean 2 Plus and the single phase PowerOcean on firmware 6.52 and
+    # up. Ocean 2 firmware 1.0.4.34 refuses those up to 42080; the ones above
+    # have not been tried.
+    # 0x0284, PV power of a third-party inverter in W.
+    RegisterDef("third_party_solar_power", 40645),
+    # 0x02A2 to 0x02B0, the grid protection cutoffs in V and Hz.
+    RegisterDef("grid_over_voltage_cutoff_1", 40675),
+    RegisterDef("grid_under_voltage_cutoff_1", 40677),
+    RegisterDef("grid_over_frequency_cutoff_1", 40679),
+    RegisterDef("grid_under_frequency_cutoff_1", 40681),
+    RegisterDef("grid_over_voltage_cutoff_2", 40683),
+    RegisterDef("grid_under_voltage_cutoff_2", 40685),
+    RegisterDef("grid_over_frequency_cutoff_2", 40687),
+    RegisterDef("grid_under_frequency_cutoff_2", 40689),
+    # 0x081F, the battery's operating status; the values are not described.
+    RegisterDef("battery_operating_status", 42080, RegisterType.UINT16),
+    # 0x1204 and 0x1206, energy in Wh summed over the batteries that are online.
+    RegisterDef("online_batteries_charged", 44613),
+    RegisterDef("online_batteries_discharged", 44615),
+    # 0x1400 and 0x1401, what the battery can take and give right now, in W.
+    RegisterDef("battery_charge_capability", 45121, RegisterType.UINT16),
+    RegisterDef("battery_discharge_capability", 45122, RegisterType.UINT16),
+    # 0x1600 to 0x1616, read-write, the newer control interface in W. On the Ocean 2
+    # a limit of 0 means 0 W and 2147483647 no limit. A refused read does not prove
+    # that one is missing, as it may only take writes, like the System Control Command.
+    RegisterDef("control_battery_charge_limit", 45633, RegisterType.UINT32),
+    RegisterDef("control_battery_discharge_limit", 45635, RegisterType.UINT32),
+    RegisterDef("control_meter_input_limit", 45637, RegisterType.UINT32),
+    RegisterDef("control_meter_output_limit", 45639, RegisterType.UINT32),
+    RegisterDef("control_inverter_output_limit", 45641, RegisterType.UINT32),
+    RegisterDef("control_inverter_input_limit", 45643, RegisterType.UINT32),
+    RegisterDef("control_grid_port_output_limit", 45645, RegisterType.UINT32),
+    RegisterDef("control_grid_port_input_limit", 45647, RegisterType.UINT32),
+    # Which target below applies: 0 none, 1 battery, 2 meter, 3 inverter, 4 grid port.
+    RegisterDef("control_point", 45649, RegisterType.UINT16),
+    RegisterDef("control_battery_target", 45650, RegisterType.INT16),
+    RegisterDef("control_meter_target", 45651, RegisterType.INT16),
+    RegisterDef("control_inverter_target", 45652, RegisterType.INT16),
+    RegisterDef("control_grid_port_target", 45653, RegisterType.INT16),
+    # In var, and read-only on the Ocean 2, like the PV limit.
+    RegisterDef("control_grid_port_reactive_target", 45654, RegisterType.INT16),
+    RegisterDef("control_solar_limit", 45655, RegisterType.UINT16),
+    # 0x201B to 0x206D, the version and serial number of each part.
+    RegisterDef("ems_version", 48220, RegisterType.UINT32),
+    RegisterDef("ems_serial", 48222, RegisterType.SERIAL),
+    RegisterDef("pcs_version", 48230, RegisterType.UINT32),
+    RegisterDef("pcs_serial", 48232, RegisterType.SERIAL),
+    *(
+        register
+        for number in range(1, 5)
+        for register in (
+            RegisterDef(
+                f"top_cover_{number}_version",
+                48230 + 10 * number,
+                RegisterType.UINT32,
+            ),
+            RegisterDef(
+                f"top_cover_{number}_serial",
+                48232 + 10 * number,
+                RegisterType.SERIAL,
+            ),
+        )
+    ),
+    *(
+        RegisterDef(
+            f"battery_{number}_version", 48278 + 2 * number, RegisterType.UINT32
+        )
+        for number in range(1, 13)
+    ),
+    # 0x2200 and 0x2201, read-only on the Ocean 2.
+    RegisterDef("soc_lower_limit", 48705, RegisterType.UINT16),
+    RegisterDef("soc_upper_limit", 48706, RegisterType.UINT16),
+    # 0x2202 to 0x2207, the coldest and warmest cell in °C, the highest and lowest
+    # cell voltage in mV.
+    RegisterDef("cell_temperature_min", 48707),
+    RegisterDef("cell_temperature_max", 48709),
+    RegisterDef("cell_voltage_max", 48711, RegisterType.UINT16),
+    RegisterDef("cell_voltage_min", 48712, RegisterType.UINT16),
+    # 0x2310 to 0x2368, the serial number of each battery.
+    *(
+        RegisterDef(f"battery_{number}_serial", 48969 + 8 * number, RegisterType.SERIAL)
+        for number in range(1, 13)
+    ),
 )
 
 # The address ranges the register scan reads beyond the map, first and last address.

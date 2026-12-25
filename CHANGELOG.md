@@ -5,6 +5,7 @@
 ### Added
 
 - Home Assistant lists the integration under its solar and battery category.
+- The register scan also reads the newer registers EcoFlow lists for the Ocean 2 and single phase models (#251).
 
 ### Changed
 
