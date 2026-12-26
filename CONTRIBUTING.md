@@ -87,8 +87,57 @@ Register changes need stronger evidence than a field name or a successful read:
 
 - Read the [technical details](README.md#technical-details) and [protocol notes](docs/ecoflow-modbus-protocol-implementation.md) before changing register handling.
 - Add decoding and block-planning tests where the change affects either behavior.
-- Treat missing or invalid telemetry as unavailable. Do not replace it with zero, especially for `total_increasing` energy sensors, because that can corrupt Home Assistant long-term statistics.
+- Treat missing or invalid telemetry as unavailable, as [Reporting a Problem](#reporting-a-problem) describes.
 - Use synthetic values and placeholder identifiers in tests and fixtures.
+
+### Reporting a Problem
+
+A poll can go wrong in four ways, and each has one place that handles it:
+
+| What happened                           | What to do                                                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| A value is missing                      | Return `None`                                                                                              |
+| A value is wrong or stuck               | Add a check to [reading_checks.py](custom_components/ef_powerocean_tcpmodbus/powerocean/reading_checks.py) |
+| The user has to decide or fix something | Add a class to [repair_offers.py](custom_components/ef_powerocean_tcpmodbus/health/repair_offers.py)       |
+| The inverter does not answer            | Nothing. The Modbus client raises an error, the poll fails and `outage.py` tells the user if it lasts      |
+
+Never return 0 for a value you do not have. Home Assistant records it as a real reading, and for a `total_increasing` energy sensor that corrupts the long-term statistics. Do not raise an exception for a bad value either: it fails the whole poll and makes every entity unavailable. [test_problem_reporting.py](tests/test_problem_reporting.py) checks these rules where it can.
+
+**A check** says whether a poll's readings are wrong. While it fails, the sensors in `distrusts` are unavailable, Modbus Control steps aside and the logbook shows it. Write the class and list it in `CHECKS`:
+
+```python
+class PackCountOutOfRange(Check):
+    """The inverter reports more battery packs than it can have."""
+
+    name = "pack_count"
+    status = ControlStatus.INCONSISTENT_READINGS
+    keys = frozenset({"battery_count"})
+    distrusts = keys
+
+    def check(self, data: Mapping[str, Any], _now: datetime, /) -> bool:
+        count = data.get("battery_count")
+        return count is not None and count > 20
+```
+
+To also tell the user what to do, set `remedy` to the key of a text under `issues` in the translations.
+
+**A repair offer** is a message under Settings → Repairs, shown while `needed` is true. With a `ConfirmedOffer`, the user reads what the fix does and confirms it. Write the class, list it in `OFFERS` and add its texts under `issues` in the translations:
+
+```python
+class GridEnergyOffer(ConfirmedOffer):
+    """The grid energy registers stay at 0 while Grid Power reads."""
+
+    kind = "grid_energy_not_counted"
+
+    @property
+    def needed(self) -> bool:
+        return self.coordinator.grid_energy.registers_not_counting(dt.now())
+
+    def fix(self) -> None:
+        self._save_options(**{CONF_CALC_GRID_ENERGY: True})
+```
+
+Use `RepairOffer` instead when there is nothing the integration can fix, as `ModbusDisabled` does.
 
 ### Replaying a Diagnostics Download
 

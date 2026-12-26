@@ -524,5 +524,15 @@ def test_no_fault_codes_read_as_none() -> None:
     assert calculated["active_faults"] == "none"
 
 
+def test_fault_codes_that_were_not_read_are_unknown() -> None:
+    calculated = calculate_derived_values(
+        TelemetryData(fault_codes=(None, None)),
+        calculate_solar_power=False,
+        startup_voltage=0,
+    )
+
+    assert calculated["active_faults"] is None
+
+
 def test_active_fault_codes_leave_out_empty_registers() -> None:
     assert active_fault_codes([100.0, 0.0, None, 521.0]) == [100, 521]

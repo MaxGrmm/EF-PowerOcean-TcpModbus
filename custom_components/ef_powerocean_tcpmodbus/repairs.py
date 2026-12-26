@@ -14,11 +14,26 @@ from homeassistant.loader import async_get_integration
 from .const import BUG_REPORT_URL, DOMAIN
 from .coordinator import EcoflowCoordinator
 from .health import issues, watchdog
+from .health.repair_offers import (
+    OFFERS,
+    SETTINGS_PAGE,
+    ConfirmedOffer,
+    HeldTotalsOffer,
+)
 
 if TYPE_CHECKING:
     # Only for annotations: Home Assistant 2025.12, the oldest supported, does not
     # export it yet.
     from homeassistant.components.repairs import RepairsFlowResult
+
+
+def _coordinator_of(hass: HomeAssistant, entry_id: str) -> EcoflowCoordinator | None:
+    """Return the entry's coordinator, or None if the entry is gone or not running."""
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None or entry.domain != DOMAIN:
+        return None
+    coordinator: EcoflowCoordinator | None = getattr(entry, "runtime_data", None)
+    return coordinator
 
 
 class HeldTotalsRepairFlow(RepairsFlow):
@@ -27,15 +42,8 @@ class HeldTotalsRepairFlow(RepairsFlow):
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
 
-    def _coordinator(self) -> EcoflowCoordinator | None:
-        entry = self.hass.config_entries.async_get_entry(self._entry_id)
-        if entry is None or entry.domain != DOMAIN:
-            return None
-        coordinator: EcoflowCoordinator | None = getattr(entry, "runtime_data", None)
-        return coordinator
-
     def _held_coordinator(self) -> EcoflowCoordinator | None:
-        coordinator = self._coordinator()
+        coordinator = _coordinator_of(self.hass, self._entry_id)
         if coordinator is None or not coordinator.long_held_totals:
             return None
         return coordinator
@@ -55,10 +63,10 @@ class HeldTotalsRepairFlow(RepairsFlow):
             step_id="init",
             menu_options=["keep_shown", "take_device"],
             description_placeholders={
-                "totals": coordinator.describe_held_totals(),
+                "totals": HeldTotalsOffer(coordinator).describe(),
                 "device_page": self._device_page(),
                 "report_url": await self._report_url(coordinator),
-                "settings_page": f"/config/integrations/integration/{DOMAIN}",
+                "settings_page": SETTINGS_PAGE,
             },
         )
 
@@ -93,7 +101,7 @@ class HeldTotalsRepairFlow(RepairsFlow):
         )
         if devices:
             return f"/config/devices/device/{devices[0].id}"
-        return f"/config/integrations/integration/{DOMAIN}"
+        return SETTINGS_PAGE
 
     async def _report_url(self, coordinator: EcoflowCoordinator) -> str:
         """Return a bug report with the form's fields filled in from the device."""
@@ -108,7 +116,8 @@ class HeldTotalsRepairFlow(RepairsFlow):
             "device_firmware": coordinator.identity.firmware_version or "",
             "description": (
                 "Repairs reported these energy totals as held for over a day, "
-                "which I believe is wrong:\n\n" + coordinator.describe_held_totals()
+                "which I believe is wrong:\n\n"
+                + HeldTotalsOffer(coordinator).describe()
             ),
             "steps": (
                 "Repairs showed the issue that energy totals have been held for "
@@ -189,20 +198,19 @@ class AlertRepairFlow(RepairsFlow):
         return self.async_create_entry(data={})
 
 
-class GridEnergyRepairFlow(RepairsFlow):
-    """Turn on calculating grid energy from Grid Power, once the user confirms."""
+class ConfirmRepairFlow(RepairsFlow):
+    """Explain a fix, and make it once the user confirms."""
 
-    def __init__(self, entry_id: str) -> None:
+    def __init__(self, offer: type[ConfirmedOffer], entry_id: str) -> None:
+        self._offer_type = offer
         self._entry_id = entry_id
 
-    def _coordinator(self) -> EcoflowCoordinator | None:
-        entry = self.hass.config_entries.async_get_entry(self._entry_id)
-        if entry is None or entry.domain != DOMAIN:
+    def _offer(self) -> ConfirmedOffer | None:
+        """Return the offer while its problem is there."""
+        if (coordinator := _coordinator_of(self.hass, self._entry_id)) is None:
             return None
-        coordinator: EcoflowCoordinator | None = getattr(entry, "runtime_data", None)
-        if coordinator is None or not coordinator.grid_energy_not_counted:
-            return None
-        return coordinator
+        offer = self._offer_type(coordinator)
+        return offer if offer.needed else None
 
     async def async_step_init(
         self,
@@ -218,61 +226,14 @@ class GridEnergyRepairFlow(RepairsFlow):
     async def async_step_confirm(
         self, user_input: dict[str, str] | None = None
     ) -> RepairsFlowResult:
-        """Turn the calculation on once the user submits the form."""
-        if (coordinator := self._coordinator()) is None:
+        """Make the fix once the user submits the form."""
+        if (offer := self._offer()) is None:
             return self.async_abort(reason="not_needed")
         if user_input is None:
             return self.async_show_form(
-                step_id="confirm",
-                description_placeholders={
-                    "settings_page": f"/config/integrations/integration/{DOMAIN}"
-                },
+                step_id="confirm", description_placeholders=offer.placeholders
             )
-        coordinator.async_enable_grid_energy_calculation()
-        return self.async_create_entry(data={})
-
-
-class BatteryHoldRepairFlow(RepairsFlow):
-    """Hold the battery with a +1 W setpoint, once the user confirms."""
-
-    def __init__(self, entry_id: str) -> None:
-        self._entry_id = entry_id
-
-    def _coordinator(self) -> EcoflowCoordinator | None:
-        entry = self.hass.config_entries.async_get_entry(self._entry_id)
-        if entry is None or entry.domain != DOMAIN:
-            return None
-        coordinator: EcoflowCoordinator | None = getattr(entry, "runtime_data", None)
-        if coordinator is None or not coordinator.battery_switch_ignored:
-            return None
-        return coordinator
-
-    async def async_step_init(
-        self,
-        user_input: dict[str, str] | None = None,  # noqa: ARG002 - not a choice
-    ) -> RepairsFlowResult:
-        """Explain the choice before anything changes.
-
-        Home Assistant passes the issue id as this step's input, which must never
-        count as the user confirming.
-        """
-        return await self.async_step_confirm()
-
-    async def async_step_confirm(
-        self, user_input: dict[str, str] | None = None
-    ) -> RepairsFlowResult:
-        """Switch to the emulated Battery Hold once the user submits the form."""
-        if (coordinator := self._coordinator()) is None:
-            return self.async_abort(reason="not_needed")
-        if user_input is None:
-            return self.async_show_form(
-                step_id="confirm",
-                description_placeholders={
-                    "settings_page": f"/config/integrations/integration/{DOMAIN}",
-                    "report_url": BUG_REPORT_URL,
-                },
-            )
-        coordinator.async_use_emulated_battery_hold()
+        offer.fix()
         return self.async_create_entry(data={})
 
 
@@ -286,8 +247,7 @@ async def async_create_fix_flow(
     if data.get("flow") == "alert":
         return AlertRepairFlow(data)
     entry_id = str(data.get("entry_id", ""))
-    if issues.is_kind(issues.GRID_ENERGY, issue_id):
-        return GridEnergyRepairFlow(entry_id)
-    if issues.is_kind(issues.BATTERY_SWITCH_IGNORED, issue_id):
-        return BatteryHoldRepairFlow(entry_id)
+    for offer in OFFERS:
+        if issubclass(offer, ConfirmedOffer) and issues.is_kind(offer.kind, issue_id):
+            return ConfirmRepairFlow(offer, entry_id)
     return HeldTotalsRepairFlow(entry_id)

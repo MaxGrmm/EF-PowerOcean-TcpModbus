@@ -15,7 +15,6 @@ from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID, Platform
 from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry, entity_registry
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt
@@ -26,7 +25,6 @@ from .const import (
     ATTR_MODE,
     ATTR_TO,
     CONF_BATTERY_COUNT,
-    CONF_BATTERY_HOLD,
     CONF_CALC_GRID_ENERGY,
     CONF_CALC_SOLAR_POWER,
     CONF_ENERGY_OFFSETS,
@@ -63,8 +61,9 @@ from .energy_processor import (
     HeldTotal,
     offsets_from,
 )
-from .health import issues, outage
+from .health import outage
 from .health.announcer import Announcer
+from .health.repair_offers import RepairOffers
 from .identity import IdentityGuard
 from .modbus import (
     ModbusClient,
@@ -94,7 +93,6 @@ from .powerocean.grid_energy import GridEnergyIntegrator
 from .powerocean.models import (
     ControlFeature,
     DeviceIdentity,
-    HoldSupport,
     InverterModel,
     ModelTraits,
 )
@@ -231,10 +229,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_checked_time: datetime | None = None
         # Tells the user about the reading checks' findings.
         self._announcer = Announcer()
-        # The totals the held-totals issue was last raised for.
-        self._held_issue_keys: frozenset[str] = frozenset()
-        self._grid_energy_issue_raised = False
-        self._battery_hold_issue_raised = False
+        self.repair_offers = RepairOffers(self)
         # Whether an external meter has ever reported, kept across restarts so a grid
         # that is down at a restart does not disable its sensors.
         self._has_external_meter = False
@@ -695,143 +690,10 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 value,
             )
 
-    def describe_held_totals(self) -> str:
-        """Return one line per long-held total, for the repairs issue."""
-        registry = entity_registry.async_get(self.hass)
-        lines = []
-        for key, held in sorted(self.long_held_totals.items()):
-            entity_id = registry.async_get_entity_id(
-                Platform.SENSOR, DOMAIN, f"{self.config_entry.entry_id}_{key}"
-            )
-            since = (
-                dt.as_local(held.since).strftime("%Y-%m-%d %H:%M")
-                if held.since is not None
-                else "?"
-            )
-            lines.append(
-                f"- {entity_id or key}: {held.published:.2f} kWh in Home Assistant, "
-                f"{held.device:.2f} kWh on the inverter, held since {since}"
-            )
-        return "\n".join(lines)
-
-    @callback
-    def _async_update_held_totals_issue_safely(self) -> None:
-        """Update the held-totals issue without ever failing the poll it follows.
-
-        The issue is a convenience; an error in it must not make every entity
-        unavailable.
-        """
-        try:
-            self._async_update_held_totals_issue()
-        except Exception:
-            _LOGGER.exception("Could not update the held energy totals issue")
-
     @property
-    def grid_energy_not_counted(self) -> bool:
-        """Whether the grid energy registers stay at 0 while Grid Power reads.
-
-        Only while grid energy is not calculated: with it, there is nothing to fix.
-        """
-        return not self._ena_calc_grid_energy and (
-            self._grid_energy.registers_not_counting(dt.now())
-        )
-
-    @callback
-    def _async_update_grid_energy_issue_safely(self) -> None:
-        """Update the grid energy issue without ever failing the poll it follows."""
-        try:
-            self._async_update_grid_energy_issue()
-        except Exception:
-            _LOGGER.exception("Could not update the grid energy issue")
-
-    @callback
-    def _async_update_grid_energy_issue(self) -> None:
-        """Offer to calculate grid energy while its registers do not count.
-
-        Never turned on by itself: a register can read a bogus 0 for hours, and
-        the integrated totals are an estimate, so the user decides.
-        """
-        not_counted = self.grid_energy_not_counted
-        if not_counted == self._grid_energy_issue_raised:
-            return
-        self._grid_energy_issue_raised = not_counted
-        issue_id = issues.issue_id(issues.GRID_ENERGY, self.config_entry)
-        if not not_counted:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
-            return
-        _LOGGER.warning(
-            "The grid energy registers have read 0 since %s while %.2f kWh went "
-            "through the grid; grid energy can be calculated from Grid Power instead",
-            self._grid_energy.zero_since,
-            self._grid_energy.kwh_while_zero,
-        )
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=True,
-            is_persistent=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key="grid_energy_not_counted",
-            translation_placeholders={"host": str(self.host)},
-            data={"entry_id": self.config_entry.entry_id},
-        )
-
-    @callback
-    def async_enable_grid_energy_calculation(self) -> None:
-        """Turn grid energy calculation on, which the entry's reload applies."""
-        _LOGGER.warning(
-            "Calculating grid energy from Grid Power, as confirmed in repairs"
-        )
-        self.hass.config_entries.async_update_entry(
-            self.config_entry,
-            options={**self.config_entry.options, CONF_CALC_GRID_ENERGY: True},
-        )
-
-    @property
-    def battery_switch_ignored(self) -> bool:
-        """Return whether the inverter has ignored the battery power switch."""
-        return self.control.battery_switch_ignored
-
-    @callback
-    def _async_update_battery_hold_issue(self) -> None:
-        """Offer the emulated Battery Hold once the inverter ignores the switch.
-
-        Never changed by itself, so the user decides. The issue stays until the entry
-        reloads, as the control keeps what it saw.
-        """
-        if not self.battery_switch_ignored or self._battery_hold_issue_raised:
-            return
-        self._battery_hold_issue_raised = True
-        issue_id = issues.issue_id(issues.BATTERY_SWITCH_IGNORED, self.config_entry)
-        _LOGGER.warning(
-            "The battery kept moving under Hold battery with the battery power "
-            "switch; the inverter seems to ignore it, so the emulated Battery Hold "
-            "is offered in repairs"
-        )
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=True,
-            is_persistent=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key="battery_switch_ignored",
-            translation_placeholders={"host": str(self.host)},
-            data={"entry_id": self.config_entry.entry_id},
-        )
-
-    @callback
-    def async_use_emulated_battery_hold(self) -> None:
-        """Hold the battery with a +1 W setpoint, which the entry's reload applies."""
-        _LOGGER.warning("Using the emulated Battery Hold, as confirmed in repairs")
-        self.hass.config_entries.async_update_entry(
-            self.config_entry,
-            options={
-                **self.config_entry.options,
-                CONF_BATTERY_HOLD: HoldSupport.EMULATED.value,
-            },
-        )
+    def grid_energy(self) -> GridEnergyIntegrator:
+        """Return what Grid Power adds up to, and whether the registers count it."""
+        return self._grid_energy
 
     # ── Control stepping aside ────────────────────────────────────────────────
 
@@ -883,29 +745,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return the readings of the checks that last started failing, oldest first."""
         return list(self._check_snapshots)
 
-    @callback
-    def _async_update_held_totals_issue(self) -> None:
-        """Raise the held-totals issue when the set of long-held totals changes."""
-        keys = frozenset(self.long_held_totals)
-        if keys == self._held_issue_keys:
-            return
-        self._held_issue_keys = keys
-        issue_id = issues.issue_id(issues.HELD_TOTALS, self.config_entry)
-        if not keys:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
-            return
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=True,
-            is_persistent=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key="energy_totals_held",
-            translation_placeholders={"host": str(self.host)},
-            data={"entry_id": self.config_entry.entry_id},
-        )
-
     async def async_take_device_totals(self) -> dict[str, float]:
         """Take the inverter's value for every long-held total, as the user asked.
 
@@ -918,7 +757,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "Took the inverter's %s of %s kWh, as confirmed in repairs", key, value
             )
         self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
-        self._async_update_held_totals_issue()
+        self.repair_offers.update()
         await self.async_request_refresh()
         return taken
 
@@ -1255,6 +1094,12 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return value
 
     async def _async_update_data(self) -> dict[str, Any]:
+        """Poll the inverter once.
+
+        Raising here makes every entity unavailable, so only an inverter that is
+        away does. How to report a missing or wrong value, or a problem the user
+        can solve, is under "Reporting a Problem" in CONTRIBUTING.md.
+        """
         answers = self._modbus_client.answers
         try:
             raw_data = await self.async_get_raw_data()
@@ -1307,9 +1152,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else CoordinatorStatus.SUCCESS
             )
             self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
-            self._async_update_held_totals_issue_safely()
-            self._async_update_grid_energy_issue_safely()
-            self._async_update_battery_hold_issue()
+            self.repair_offers.update()
 
             return dict(result)
         except Exception:

@@ -8,6 +8,8 @@ and conventions. Read it first, then the section for the area you change:
 - Writes, guards or the control manager: "Writable Registers and Battery Control"
 - A new Battery Mode: "Battery Modes"
 - Entities or strings: "Entities and Translations"
+- A missing, wrong or stuck value, or a problem the user has to know about:
+  "Reporting a Problem"
 - A bug on a model you do not have: "Replaying a Diagnostics Download"
 
 The rules below are the ones most often broken.
@@ -24,7 +26,8 @@ The rules below are the ones most often broken.
 
 Some tests check the repository, not behaviour: the package boundary, that
 docs/sensors.md lists every sensor, that every user error has a translation,
-that icons come from icons.json. When one fails, fix the change, not the test.
+that icons come from icons.json, that problems are reported as "Reporting a
+Problem" says. When one fails, fix the change, not the test.
 
 ## Do not edit
 

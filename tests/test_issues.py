@@ -17,21 +17,17 @@ ENTRY = cast(Any, SimpleNamespace(entry_id="entry"))
 
 def test_every_issue_an_entry_raises_has_an_id_that_names_it() -> None:
     assert issues.issue_ids(ENTRY) == [
-        "battery_switch_ignored_entry",
-        "energy_totals_held_entry",
-        "grid_energy_not_counted_entry",
         "identity_mismatch_entry",
-        "modbus_disabled_entry",
         "soc_out_of_range_entry",
         "telemetry_stalled_entry",
     ]
 
 
 def test_an_id_tells_its_kind() -> None:
-    issue = issues.issue_id(issues.GRID_ENERGY, ENTRY)
+    issue = issues.issue_id(issues.IDENTITY_MISMATCH, ENTRY)
 
-    assert issues.is_kind(issues.GRID_ENERGY, issue)
-    assert not issues.is_kind(issues.HELD_TOTALS, issue)
+    assert issues.is_kind(issues.IDENTITY_MISMATCH, issue)
+    assert not issues.is_kind("grid_energy_not_counted", issue)
 
 
 def test_unloading_takes_every_issue_down(monkeypatch: pytest.MonkeyPatch) -> None:

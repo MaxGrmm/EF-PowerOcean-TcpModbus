@@ -1,0 +1,176 @@
+"""The offers' repairs issues: raised with their problem, cleared after it."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import Mock
+
+import pytest
+from homeassistant.helpers import issue_registry as ir
+
+from custom_components.ef_powerocean_tcpmodbus.const import DOMAIN
+from custom_components.ef_powerocean_tcpmodbus.health import issues
+from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
+    OFFERS,
+    ConfirmedOffer,
+    HeldTotalsOffer,
+    RepairOffer,
+    RepairOffers,
+)
+from custom_components.ef_powerocean_tcpmodbus.health.watchdog import log_alert
+
+KINDS = {
+    "battery_switch_ignored",
+    "energy_totals_held",
+    "grid_energy_not_counted",
+    "modbus_disabled",
+}
+
+
+@pytest.fixture
+def registry(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    created, deleted = Mock(), Mock()
+    monkeypatch.setattr(ir, "async_create_issue", created)
+    monkeypatch.setattr(ir, "async_delete_issue", deleted)
+    return SimpleNamespace(created=created, deleted=deleted)
+
+
+def _coordinator() -> Any:
+    """An inverter with none of the problems."""
+    return SimpleNamespace(
+        hass=None,
+        host="192.0.2.10",
+        config_entry=SimpleNamespace(entry_id="entry", options={}),
+        is_modbus_disabled=False,
+        long_held_totals={},
+        grid_energy=SimpleNamespace(
+            registers_not_counting=lambda _: False, zero_since=None, kwh_while_zero=1.0
+        ),
+        control=SimpleNamespace(battery_switch_ignored=False),
+    )
+
+
+def _start(coordinator: Any, kind: str, there: bool = True) -> None:
+    """Make the problem of this kind start, or end."""
+    match kind:
+        case "modbus_disabled":
+            coordinator.is_modbus_disabled = there
+        case "energy_totals_held":
+            coordinator.long_held_totals = {"grid_export_total": 1} if there else {}
+        case "grid_energy_not_counted":
+            coordinator.grid_energy.registers_not_counting = lambda _: there
+        case "battery_switch_ignored":
+            coordinator.control.battery_switch_ignored = there
+
+
+def _ids(mock: Mock) -> list[str]:
+    return [call.args[2] for call in mock.call_args_list]
+
+
+def test_every_offer_is_covered_here() -> None:
+    assert {offer.kind for offer in OFFERS} == KINDS
+
+
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_an_issue_is_raised_once_and_cleared_once(
+    registry: SimpleNamespace, kind: str
+) -> None:
+    coordinator = _coordinator()
+    offers = RepairOffers(coordinator)
+    offers.update()
+    registry.created.assert_not_called()
+
+    _start(coordinator, kind)
+    offers.update()
+    offers.update()
+
+    assert _ids(registry.created) == [f"{kind}_entry"]
+    registry.deleted.assert_not_called()
+
+    _start(coordinator, kind, there=False)
+    offers.update()
+    offers.update()
+
+    assert _ids(registry.deleted) == [f"{kind}_entry"]
+    registry.created.assert_called_once()
+
+
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_an_issue_that_can_be_fixed_names_its_entry(
+    registry: SimpleNamespace, kind: str
+) -> None:
+    coordinator = _coordinator()
+    _start(coordinator, kind)
+
+    RepairOffers(coordinator).update()
+
+    kwargs = registry.created.call_args.kwargs
+    fixable = kind != "modbus_disabled"
+    assert kwargs["is_fixable"] is fixable
+    assert kwargs["data"] == ({"entry_id": "entry"} if fixable else None)
+    assert kwargs["translation_key"] == kind
+    assert kwargs["translation_placeholders"] == {"host": "192.0.2.10"}
+    assert kwargs["is_persistent"] is False
+    assert kwargs["severity"] is (
+        ir.IssueSeverity.WARNING if fixable else ir.IssueSeverity.ERROR
+    )
+    assert (kwargs["learn_more_url"] is None) is fixable
+
+
+@pytest.mark.parametrize("broken", sorted(KINDS))
+def test_an_error_in_one_issue_neither_escapes_nor_stops_the_others(
+    registry: SimpleNamespace, broken: str
+) -> None:
+    def create(*args: Any, **_: Any) -> None:
+        if args[2] == f"{broken}_entry":
+            raise RuntimeError("issue registry unavailable")
+
+    registry.created.side_effect = create
+    coordinator = _coordinator()
+    for kind in KINDS:
+        _start(coordinator, kind)
+
+    RepairOffers(coordinator).update()
+
+    assert set(_ids(registry.created)) == {f"{kind}_entry" for kind in KINDS}
+
+
+@pytest.mark.usefixtures("registry")
+def test_an_ignored_warning_is_the_same_alert_with_other_values(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The watchdog tells alerts apart by the message without its values."""
+    alerts = set()
+    for kwh in (5.0, 5.4):
+        coordinator = _coordinator()
+        coordinator.grid_energy.kwh_while_zero = kwh
+        _start(coordinator, "grid_energy_not_counted")
+        caplog.clear()
+        RepairOffers(coordinator).update()
+        (record,) = caplog.records
+        assert f"{kwh:.2f} kWh" in record.getMessage()
+        alerts.add(log_alert(record.name, str(record.msg)))
+
+    assert len(alerts) == 1
+
+
+def test_only_an_offer_with_a_dialog_is_fixable() -> None:
+    """Without one, its issue would open the held totals dialog."""
+    for offer in OFFERS:
+        has_dialog = offer is HeldTotalsOffer or issubclass(offer, ConfirmedOffer)
+        assert offer.fixable is has_dialog, offer.kind
+    assert not RepairOffer.fixable
+
+
+def test_unloading_takes_down_every_issue_of_the_entry(
+    registry: SimpleNamespace,
+) -> None:
+    coordinator = _coordinator()
+
+    issues.async_delete_all(cast(Any, None), coordinator.config_entry)
+    RepairOffers(coordinator).delete_all()
+
+    assert {f"{kind}_entry" for kind in KINDS} <= set(_ids(registry.deleted))
+    assert "identity_mismatch_entry" in _ids(registry.deleted)
+    assert {call.args[1] for call in registry.deleted.call_args_list} == {DOMAIN}

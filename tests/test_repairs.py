@@ -17,11 +17,13 @@ from homeassistant.util.yaml import parse_yaml
 
 from custom_components.ef_powerocean_tcpmodbus import const, repairs
 from custom_components.ef_powerocean_tcpmodbus.health import watchdog
+from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
+    HeldTotalsOffer,
+)
 from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.repairs import (
     AlertRepairFlow,
-    BatteryHoldRepairFlow,
-    GridEnergyRepairFlow,
+    ConfirmRepairFlow,
     HeldTotalsRepairFlow,
     async_create_fix_flow,
 )
@@ -33,8 +35,23 @@ HELD = (
 )
 
 
+def _config() -> dict[str, Any]:
+    """The part of a coordinator through which a fix saves its option."""
+    return {
+        "config_entry": SimpleNamespace(options={"scan_interval": 5}),
+        "hass": SimpleNamespace(
+            config_entries=SimpleNamespace(async_update_entry=Mock())
+        ),
+    }
+
+
+def _saved(coordinator: Any) -> Mock:
+    return cast(Mock, coordinator.hass.config_entries.async_update_entry)
+
+
 @pytest.fixture(autouse=True)
 def device_and_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(HeldTotalsOffer, "describe", lambda _: HELD)
     monkeypatch.setattr(dr, "async_get", lambda _: None)
     monkeypatch.setattr(
         dr,
@@ -67,7 +84,6 @@ def test_the_held_totals_issue_gets_the_held_totals_flow() -> None:
 def _held_coordinator() -> SimpleNamespace:
     return SimpleNamespace(
         long_held_totals={"grid_export_total": object()},
-        describe_held_totals=lambda: HELD,
         async_take_device_totals=AsyncMock(return_value={"grid_export_total": 507.5}),
         async_keep_shown_totals=Mock(),
         inverter_model=device_models.InverterModel.POWEROCEAN_PLUS,
@@ -292,15 +308,13 @@ GRID_ISSUE = "grid_energy_not_counted_entry"
 
 def _not_counting_coordinator() -> SimpleNamespace:
     return SimpleNamespace(
-        grid_energy_not_counted=True,
-        async_enable_grid_energy_calculation=Mock(),
+        grid_energy=SimpleNamespace(registers_not_counting=lambda _: True),
+        **_config(),
     )
 
 
 def test_the_grid_energy_issue_gets_its_own_flow() -> None:
-    assert isinstance(
-        _flow(_not_counting_coordinator(), GRID_ISSUE), GridEnergyRepairFlow
-    )
+    assert isinstance(_flow(_not_counting_coordinator(), GRID_ISSUE), ConfirmRepairFlow)
 
 
 def test_the_grid_energy_flow_explains_before_turning_anything_on() -> None:
@@ -311,7 +325,7 @@ def test_the_grid_energy_flow_explains_before_turning_anything_on() -> None:
 
     assert result["type"] == "form"
     assert result["step_id"] == "confirm"
-    coordinator.async_enable_grid_energy_calculation.assert_not_called()
+    _saved(coordinator).assert_not_called()
 
 
 def test_confirming_turns_the_grid_energy_calculation_on() -> None:
@@ -320,19 +334,22 @@ def test_confirming_turns_the_grid_energy_calculation_on() -> None:
     result = asyncio.run(_flow(coordinator, GRID_ISSUE).async_step_confirm({}))
 
     assert result["type"] == "create_entry"
-    coordinator.async_enable_grid_energy_calculation.assert_called_once()
+    _saved(coordinator).assert_called_once_with(
+        coordinator.config_entry,
+        options={"scan_interval": 5, const.CONF_CALC_GRID_ENERGY: True},
+    )
 
 
 def test_confirming_after_the_registers_count_again_changes_nothing() -> None:
     coordinator = _not_counting_coordinator()
     flow = _flow(coordinator, GRID_ISSUE)
-    coordinator.grid_energy_not_counted = False
+    coordinator.grid_energy.registers_not_counting = lambda _: False
 
     result = asyncio.run(flow.async_step_confirm({}))
 
     assert result["type"] == "abort"
     assert result["reason"] == "not_needed"
-    coordinator.async_enable_grid_energy_calculation.assert_not_called()
+    _saved(coordinator).assert_not_called()
 
 
 def test_every_language_explains_the_grid_energy_issue_with_its_placeholders() -> None:
@@ -364,15 +381,13 @@ SWITCH_ISSUE = "battery_switch_ignored_entry"
 
 def _ignored_coordinator() -> SimpleNamespace:
     return SimpleNamespace(
-        battery_switch_ignored=True,
-        async_use_emulated_battery_hold=Mock(),
+        control=SimpleNamespace(battery_switch_ignored=True),
+        **_config(),
     )
 
 
 def test_the_ignored_switch_issue_gets_its_own_flow() -> None:
-    assert isinstance(
-        _flow(_ignored_coordinator(), SWITCH_ISSUE), BatteryHoldRepairFlow
-    )
+    assert isinstance(_flow(_ignored_coordinator(), SWITCH_ISSUE), ConfirmRepairFlow)
 
 
 def test_the_ignored_switch_flow_explains_before_changing_anything() -> None:
@@ -383,7 +398,7 @@ def test_the_ignored_switch_flow_explains_before_changing_anything() -> None:
 
     assert result["type"] == "form"
     assert result["step_id"] == "confirm"
-    coordinator.async_use_emulated_battery_hold.assert_not_called()
+    _saved(coordinator).assert_not_called()
 
 
 def test_confirming_switches_to_the_emulated_hold() -> None:
@@ -392,19 +407,29 @@ def test_confirming_switches_to_the_emulated_hold() -> None:
     result = asyncio.run(_flow(coordinator, SWITCH_ISSUE).async_step_confirm({}))
 
     assert result["type"] == "create_entry"
-    coordinator.async_use_emulated_battery_hold.assert_called_once()
+    _saved(coordinator).assert_called_once_with(
+        coordinator.config_entry,
+        options={"scan_interval": 5, const.CONF_BATTERY_HOLD: "emulated"},
+    )
 
 
 def test_confirming_once_the_switch_is_honoured_changes_nothing() -> None:
     coordinator = _ignored_coordinator()
     flow = _flow(coordinator, SWITCH_ISSUE)
-    coordinator.battery_switch_ignored = False
+    coordinator.control.battery_switch_ignored = False
 
     result = asyncio.run(flow.async_step_confirm({}))
 
     assert result["type"] == "abort"
     assert result["reason"] == "not_needed"
-    coordinator.async_use_emulated_battery_hold.assert_not_called()
+    _saved(coordinator).assert_not_called()
+
+
+def test_confirming_after_the_entry_stopped_changes_nothing() -> None:
+    result = asyncio.run(_flow(None, SWITCH_ISSUE).async_step_confirm({}))
+
+    assert result["type"] == "abort"
+    assert result["reason"] == "not_needed"
 
 
 def test_every_language_explains_the_ignored_switch_with_its_placeholders() -> None:
