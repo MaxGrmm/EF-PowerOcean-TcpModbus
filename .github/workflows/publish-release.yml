@@ -22,6 +22,7 @@ permissions:
   actions: read
   checks: read
   contents: write
+  issues: write
   pull-requests: write
 
 jobs:
@@ -192,3 +193,36 @@ jobs:
           if [ "$OUTCOME" = success ]; then
             gh pr comment "$PR" --body "Published [\`$TAG\`](https://github.com/${{ github.repository }}/releases/tag/$TAG) from ${{ github.event.pull_request.head.sha }}."
           fi
+
+      # Editing one comment keeps an issue at a single beta, the newest, so nobody
+      # installs an older one.
+      - name: Announce the beta on the related issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          TAG: ${{ steps.notes.outputs.tag }}
+          GH_REPO: ${{ github.repository }}
+          REPO_URL: https://github.com/${{ github.repository }}
+          HACS_URL: https://my.home-assistant.io/redirect/hacs_repository/?owner=${{ github.repository_owner }}&repository=${{ github.event.repository.name }}&category=integration
+        run: |
+          cat > "$RUNNER_TEMP/beta.md" <<EOF
+          [\`$TAG\`]($REPO_URL/releases/tag/$TAG) is a beta with a change related to this issue, from #$PR. To try it:
+
+          1. Open the [integration in HACS]($HACS_URL) and choose **Redownload** from its ⋮ menu.
+          2. Under **Need a different version?**, select \`$TAG\` and download it.
+          3. Restart Home Assistant.
+
+          Please tell us here whether it helps.
+          EOF
+          # Every issue under the Related Issue heading, by number or link: Closes,
+          # Relates to and so on. Pull requests named there are left out.
+          gh pr view "$PR" --json body --jq .body |
+            sed -n '/^## Related Issue/,/^## [^R]/p' |
+            { grep -oP "(?:(?<![\w/])#|\Q$REPO_URL\E/issues/)\K\d+" || true; } |
+            sort -un |
+            while read -r issue; do
+              kind=$(gh api "repos/$GH_REPO/issues/$issue" --jq 'if .pull_request then "pull" else "issue" end') || continue
+              if [ "$kind" = issue ]; then
+                gh issue comment "$issue" --edit-last --create-if-none --body-file "$RUNNER_TEMP/beta.md"
+              fi
+            done

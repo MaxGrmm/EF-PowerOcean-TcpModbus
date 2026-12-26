@@ -51,7 +51,7 @@ Keep unreleased user-facing changes under the `Unreleased` heading in [CHANGELOG
 
 After that pull request is merged and `Validate` passes on `main`, the `Publish Release` workflow creates the matching `v<version>` tag and GitHub release. The release description starts with that version's changelog section, followed by GitHub's generated release notes. Versions containing a hyphen, such as `2.6.0-beta.7`, are published as prereleases.
 
-To test a pull request before release, add a `beta: patch`, `beta: minor` or `beta: major` label to it. The `Publish Release` workflow waits for `Validate` to pass on the PR head, bumps the manifest version accordingly, picks the next free `-beta.N` and publishes the PR head as a prerelease. The label is removed afterwards; add it again for another beta. This works for pull requests from forks too, and only someone who can label pull requests can start it.
+To test a pull request before release, add a `beta: patch`, `beta: minor` or `beta: major` label to it. The `Publish Release` workflow waits for `Validate` to pass on the PR head, bumps the manifest version accordingly, picks the next free `-beta.N` and publishes the PR head as a prerelease. The label is removed afterwards; add it again for another beta. Every issue under the PR's **Related Issue** heading gets a comment with the beta and how to install it, which a later beta updates. This works for pull requests from forks too, and only someone who can label pull requests can start it.
 
 ## Architecture
 
