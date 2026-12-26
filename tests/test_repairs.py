@@ -23,8 +23,7 @@ from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
 from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.repairs import (
     AlertRepairFlow,
-    BatteryHoldRepairFlow,
-    GridEnergyRepairFlow,
+    ConfirmRepairFlow,
     HeldTotalsRepairFlow,
     async_create_fix_flow,
 )
@@ -315,9 +314,7 @@ def _not_counting_coordinator() -> SimpleNamespace:
 
 
 def test_the_grid_energy_issue_gets_its_own_flow() -> None:
-    assert isinstance(
-        _flow(_not_counting_coordinator(), GRID_ISSUE), GridEnergyRepairFlow
-    )
+    assert isinstance(_flow(_not_counting_coordinator(), GRID_ISSUE), ConfirmRepairFlow)
 
 
 def test_the_grid_energy_flow_explains_before_turning_anything_on() -> None:
@@ -390,9 +387,7 @@ def _ignored_coordinator() -> SimpleNamespace:
 
 
 def test_the_ignored_switch_issue_gets_its_own_flow() -> None:
-    assert isinstance(
-        _flow(_ignored_coordinator(), SWITCH_ISSUE), BatteryHoldRepairFlow
-    )
+    assert isinstance(_flow(_ignored_coordinator(), SWITCH_ISSUE), ConfirmRepairFlow)
 
 
 def test_the_ignored_switch_flow_explains_before_changing_anything() -> None:
@@ -428,6 +423,13 @@ def test_confirming_once_the_switch_is_honoured_changes_nothing() -> None:
     assert result["type"] == "abort"
     assert result["reason"] == "not_needed"
     _saved(coordinator).assert_not_called()
+
+
+def test_confirming_after_the_entry_stopped_changes_nothing() -> None:
+    result = asyncio.run(_flow(None, SWITCH_ISSUE).async_step_confirm({}))
+
+    assert result["type"] == "abort"
+    assert result["reason"] == "not_needed"
 
 
 def test_every_language_explains_the_ignored_switch_with_its_placeholders() -> None:

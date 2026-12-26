@@ -2,7 +2,8 @@
 
 Each is one class: when it applies, what it logs and, where there is one, the fix.
 RepairOffers raises and clears their issues after every poll. To add one, write
-its class, list it in OFFERS and add its texts to the translations.
+its class, list it in OFFERS and add its texts to the translations. A
+ConfirmedOffer also gets its dialog in repairs from there.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from homeassistant.helpers import entity_registry
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt
 
-from ..const import CONF_BATTERY_HOLD, CONF_CALC_GRID_ENERGY, DOMAIN
+from ..const import BUG_REPORT_URL, CONF_BATTERY_HOLD, CONF_CALC_GRID_ENERGY, DOMAIN
 from ..powerocean.models import HoldSupport
 from . import issues
 
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+SETTINGS_PAGE: Final = f"/config/integrations/integration/{DOMAIN}"
 
 
 class RepairOffer(ABC):
@@ -51,6 +54,19 @@ class RepairOffer(ABC):
     def warning(self) -> str | None:
         """Return what to log when the issue is raised, if anything."""
         return None
+
+
+class ConfirmedOffer(RepairOffer):
+    """A problem with one fix, made once the user has read what it does."""
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        """Return what the dialog's text fills in."""
+        return {"settings_page": SETTINGS_PAGE}
+
+    @abstractmethod
+    def fix(self) -> None:
+        """Make the fix the user confirmed."""
 
     def _save_options(self, **changes: Any) -> None:
         """Change the entry's options, which its reload applies."""
@@ -103,7 +119,7 @@ class HeldTotalsOffer(RepairOffer):
         return "\n".join(lines)
 
 
-class GridEnergyOffer(RepairOffer):
+class GridEnergyOffer(ConfirmedOffer):
     """The grid energy registers stay at 0 while Grid Power reads.
 
     Calculating grid energy is never turned on by itself: a register can read a
@@ -138,7 +154,7 @@ class GridEnergyOffer(RepairOffer):
         self._save_options(**{CONF_CALC_GRID_ENERGY: True})
 
 
-class EmulatedHoldOffer(RepairOffer):
+class EmulatedHoldOffer(ConfirmedOffer):
     """The inverter ignores the battery power switch: hold with a setpoint instead.
 
     Never changed by itself, so the user decides. The issue stays until the entry
@@ -158,6 +174,10 @@ class EmulatedHoldOffer(RepairOffer):
             "switch; the inverter seems to ignore it, so the emulated Battery Hold "
             "is offered in repairs"
         )
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        return {**super().placeholders, "report_url": BUG_REPORT_URL}
 
     @callback
     def fix(self) -> None:

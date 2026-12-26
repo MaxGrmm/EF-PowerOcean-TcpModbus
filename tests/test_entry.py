@@ -480,6 +480,44 @@ async def test_the_held_totals_repair_runs_end_to_end_in_home_assistant(
     assert ir.async_get(hass).async_get_issue(const.DOMAIN, issue_id) is None
 
 
+@pytest.mark.parametrize(
+    ("kind", "option", "value"),
+    (
+        ("grid_energy_not_counted", const.CONF_CALC_GRID_ENERGY, True),
+        ("battery_switch_ignored", const.CONF_BATTERY_HOLD, "emulated"),
+    ),
+)
+@pytest.mark.usefixtures("enable_custom_integrations", "inverter")
+async def test_a_confirmed_repair_saves_its_option_in_home_assistant(
+    hass: HomeAssistant, set_up: SetUp, kind: str, option: str, value: Any
+) -> None:
+    """The confirm dialog through Home Assistant's own Repairs, up to the reload."""
+    assert await async_setup_component(hass, "repairs", {})
+    entry = await set_up()
+    coordinator = entry.runtime_data
+    if kind == "grid_energy_not_counted":
+        coordinator.grid_energy.zero_since = dt_util.now() - timedelta(days=2)
+        coordinator.grid_energy.kwh_while_zero = 5.0
+    else:
+        coordinator.control._monitor._switch_ignored = True
+    await coordinator.async_refresh()
+    issue_id = f"{kind}_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(const.DOMAIN, issue_id) is not None
+
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
+    form = await manager.async_init(const.DOMAIN, data={"issue_id": issue_id})
+    assert form["type"] == "form"
+    assert option not in entry.options
+    done = await manager.async_configure(form["flow_id"], {})
+    await hass.async_block_till_done()
+
+    assert done["type"] == "create_entry"
+    assert entry.options[option] == value
+    assert entry.runtime_data is not coordinator
+    assert ir.async_get(hass).async_get_issue(const.DOMAIN, issue_id) is None
+
+
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_a_held_total_keeps_its_value_in_home_assistant_after_the_repair(
     hass: HomeAssistant, set_up: SetUp, inverter: FakeInverter
