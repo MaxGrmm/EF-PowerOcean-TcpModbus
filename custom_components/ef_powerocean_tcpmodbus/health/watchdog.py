@@ -678,7 +678,7 @@ def view_of(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: EcoflowCoordinator
 ) -> PollView:
     """Take what the last poll left behind."""
-    checks = coordinator.control.reading_checks
+    checks = coordinator.reading_checks
     client = coordinator.modbus_client
     return PollView(
         at=dt.now(),

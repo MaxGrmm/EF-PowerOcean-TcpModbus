@@ -471,7 +471,7 @@ def test_a_poll_of_readings_the_inverter_stopped_updating_is_not_a_success(
     """In #227 every poll ran fine for a week while the readings stood still."""
     _accept_updates(coordinator, monkeypatch)
     monkeypatch.setattr(
-        type(coordinator.control.reading_checks), "stale", property(lambda _: True)
+        type(coordinator.reading_checks), "stale", property(lambda _: True)
     )
 
     asyncio.run(coordinator._async_update_data())
@@ -2182,7 +2182,7 @@ def test_a_distrusted_grid_power_counts_no_grid_energy(
     )
     # Held there, rather than worked out again from these frames by the checks,
     # which every poll runs.
-    checks = coordinator.control.reading_checks
+    checks = coordinator.reading_checks
     checks.distrusted = frozenset({"grid_power"})
     monkeypatch.setattr(checks, "run", Mock())
 

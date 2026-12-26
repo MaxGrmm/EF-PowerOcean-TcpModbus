@@ -16,7 +16,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import ClassVar, Final, cast
+from typing import Any, ClassVar, Final, cast
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -31,6 +31,9 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device
 from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
+)
+from custom_components.ef_powerocean_tcpmodbus.powerocean.reading_checks import (
+    ReadingChecks,
 )
 from tests.harness import emulated_traits
 
@@ -300,6 +303,7 @@ class Simulation:
         self.command_expired = Mock()
 
         blocks = register_map.register_blocks_for(model)
+        self.checks = ReadingChecks()
         self.control = ControlManager(
             cast(ModbusClient, self.inverter),
             registers_by_key={
@@ -314,6 +318,7 @@ class Simulation:
                 ),
             },
             inverter_model=model,
+            reading_checks=self.checks,
             enabled=True,
             scan_interval_s=POLL_S,
             on_update=Mock(),
@@ -331,12 +336,18 @@ class Simulation:
 
         Writes are counted from here, as for a run that is already underway.
         """
-        await self.control.async_poll(self.inverter.frame())
+        await self._async_poll(self.inverter.frame())
+        self.checks.load_state({}, saved_at=None, now=self.now)
         self.control.load_state(
             {"charge_limit_soc": charge_limit, "battery_reserve_soc": reserve}
         )
         self.inverter.method_writes = self.inverter.setpoint_writes = 0
         self.inverter.system_setpoint_writes = self.inverter.interruptions = 0
+
+    async def _async_poll(self, frame: dict[str, Any]) -> None:
+        """Hand a frame over as the coordinator does, the checks first."""
+        self.checks.run(frame, self.now)
+        await self.control.async_poll(frame)
 
     def run(
         self,
@@ -358,7 +369,7 @@ class Simulation:
         self.inverter.reachable = reachable
         self.inverter.solar, self.inverter.house = at(solar, 0), at(house, 0)
         # One command before recording, so the run starts as any other poll would.
-        await self.control.async_poll(self.inverter.frame())
+        await self._async_poll(self.inverter.frame())
 
         run = Run()
         for step in range(polls):
@@ -373,7 +384,7 @@ class Simulation:
             self.heartbeat.beat()
 
             frame = self.inverter.frame()
-            await self.control.async_poll(frame)
+            await self._async_poll(frame)
 
             run.battery.append(float(frame["battery_power"]))
             run.grid.append(float(frame["grid_power"]))

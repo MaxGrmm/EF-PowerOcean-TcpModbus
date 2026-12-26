@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from itertools import count
@@ -22,7 +23,14 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.reading_checks import Finding
 from tests.simulation import Simulation
-from tests.test_coordinator import build, coordinator, issues  # noqa: F401 - fixtures
+from tests.test_control import status_word
+from tests.test_coordinator import (
+    Build,
+    build,  # noqa: F401 - fixture
+    coordinator,  # noqa: F401 - fixture
+    issues,  # noqa: F401 - fixture
+    run_update,
+)
 
 Status = device_models.ControlStatus
 T0 = datetime(2026, 10, 28, 16, 14, tzinfo=UTC)
@@ -703,14 +711,14 @@ def test_a_contradicted_zero_soc_steps_aside_instead_of_holding_the_battery(
     assert max(episode.grid) < 50
     assert Status.RESERVE_REACHED not in episode.status
     assert episode.status[-1] is Status.INCONSISTENT_READINGS
-    aside = sim.control.reading_checks.active
+    aside = sim.checks.active
     assert aside is not None
     assert (aside.status, aside.check) == (Status.INCONSISTENT_READINGS, "battery_soc")
 
     alter(lambda _: None)
     after = sim.run(polls=12, solar=0, house=1500)
     assert after.status[-1] is Status.AUTOMATIC
-    assert sim.control.reading_checks.active is None
+    assert sim.checks.active is None
 
 
 def test_a_single_bad_read_neither_steps_aside_nor_latches_the_reserve(
@@ -737,7 +745,7 @@ def test_frozen_readings_step_aside(monkeypatch: pytest.MonkeyPatch) -> None:
     run = sim.run(polls=FROZEN_POLLS + 12, solar=0, house=1500)
 
     assert run.status[-1] is Status.INCONSISTENT_READINGS
-    aside = sim.control.reading_checks.active
+    aside = sim.checks.active
     assert aside is not None
     assert aside.check == "frozen"
 
@@ -752,9 +760,57 @@ def test_a_lost_grid_voltage_steps_aside_as_off_grid(
     run = sim.run(polls=6, solar=0, house=1500)
 
     assert run.status[-1] is Status.OFF_GRID
-    aside = sim.control.reading_checks.active
+    aside = sim.checks.active
     assert aside is not None
     assert aside.check == "grid_voltage"
+
+
+@pytest.mark.parametrize(
+    ("saved", "kept"),
+    ((timedelta(seconds=5), True), (timedelta(minutes=10), False), (None, False)),
+    ids=("short restart", "long restart", "saved without a time"),
+)
+def test_readings_count_as_still_through_a_short_restart_only(
+    build: Build,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    saved: timedelta | None,
+    kept: bool,
+) -> None:
+    monkeypatch.setattr(dt_util, "now", lambda: T0)
+    first = build()
+    first.reading_checks.run({"frequency": 50.0}, T0)
+    stored = first._persisted_state()
+    if saved is None:
+        del stored["saved_at"]
+    back = T0 + (saved or timedelta(hours=1))
+    monkeypatch.setattr(dt_util, "now", lambda: back)
+
+    second = build(stored)
+    asyncio.run(second.async_load_persisted_state())
+
+    since = T0 if kept else back
+    assert second.reading_checks.dump_state()["frozen_moved"] == {
+        "frequency": [50.0, since.isoformat()]
+    }
+
+
+def test_a_battery_seen_before_a_restart_is_missed_after_it(
+    build: Build,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dt_util, "now", lambda: T0)
+    first = build()
+    first.reading_checks.run({"system_modes": status_word(3)}, T0)
+
+    second = build(first._persisted_state())
+    asyncio.run(second.async_load_persisted_state())
+    for _ in range(device_const.CONTROL_STATUS_DAMPING_POLLS):
+        run_update(second, {"system_modes": status_word(3, bms=False)}, T0, monkeypatch)
+
+    active = second.reading_checks.active
+    assert active is not None
+    assert active.status is Status.BATTERY_DISCONNECTED
+    assert second.control._stepped_aside() is Status.BATTERY_DISCONNECTED
 
 
 def test_the_checks_run_while_modbus_control_is_off(
@@ -766,7 +822,7 @@ def test_the_checks_run_while_modbus_control_is_off(
 
     run = sim.run(polls=12, solar=0, house=1500)
 
-    active = sim.control.reading_checks.active
+    active = sim.checks.active
     assert active is not None
     assert active.check == "battery_soc"
     # Control is off, so there is nothing to step aside from.
@@ -785,7 +841,7 @@ def tracked(coordinator, issues, monkeypatch: pytest.MonkeyPatch):  # noqa: F811
     clock = {"now": T0}
     monkeypatch.setattr(dt_util, "now", lambda *_: clock["now"])
     checks = SimpleNamespace(findings=())
-    coordinator.control = SimpleNamespace(reading_checks=checks)
+    coordinator.reading_checks = checks
 
     def poll(finding: Finding | tuple[Finding, ...] | None, minutes: float) -> None:
         if isinstance(finding, Finding):
@@ -936,7 +992,7 @@ def test_frozen_readings_alone_are_not_raised_in_repairs(tracked) -> None:
 def test_the_reading_check_sensor_shows_wrong_readings_with_control_off() -> None:
     checks = SimpleNamespace(findings=(), distrusted=frozenset())
     fake = SimpleNamespace(
-        control=SimpleNamespace(reading_checks=checks),
+        reading_checks=checks,
         connected=True,
         last_update_success=True,
     )
@@ -990,10 +1046,8 @@ def test_every_status_a_check_stands_for_has_its_text() -> None:
 def test_an_error_announcing_a_step_aside_never_fails_the_poll(
     coordinator,  # noqa: F811
 ) -> None:
-    coordinator.control = SimpleNamespace(
-        reading_checks=SimpleNamespace(
-            findings=(Finding(Status.OFF_GRID, "off_grid", T0),)
-        )
+    coordinator.reading_checks = SimpleNamespace(
+        findings=(Finding(Status.OFF_GRID, "off_grid", T0),)
     )
     coordinator.hass.bus.async_fire.side_effect = RuntimeError("bus gone")
 

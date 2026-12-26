@@ -42,6 +42,9 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
     GridFeedMode,
     GridMode,
 )
+from custom_components.ef_powerocean_tcpmodbus.powerocean.reading_checks import (
+    ReadingChecks,
+)
 from custom_components.ef_powerocean_tcpmodbus.tools.control_test import (
     AbortTest,
     ControlTest,
@@ -528,6 +531,7 @@ def control_manager() -> control_module.ControlManager:
             device_const.CONF_MAX_BATTERY_DISCHARGED_POWER: 6_600,
         },
         inverter_model=const.DEFAULT_INVERTER_MODEL,
+        reading_checks=ReadingChecks(),
         enabled=False,
         scan_interval_s=const.DEFAULT_SCAN_INTERVAL_S,
         on_update=Mock(),
