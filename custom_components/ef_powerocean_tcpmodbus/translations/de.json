@@ -862,6 +862,28 @@
           "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
         }
       }
+    },
+    "export_history": {
+      "name": "Verlauf exportieren",
+      "description": "Sammelt die Leistungen, den Ladestand und die Werte der Batteriesteuerung eines Zeitraums aus dem Verlauf von Home Assistant, um zu zeigen, was zu einem Problem geführt hat. Der Export liegt danach im Diagnosedownload, bereit zum Anhängen an ein GitHub-Issue.",
+      "fields": {
+        "start_time": {
+          "name": "Beginn",
+          "description": "Beginn des Zeitraums, der bis zu 24 Stunden lang sein kann. Ohne Beginn und Ende wird die letzte Stunde exportiert."
+        },
+        "end_time": {
+          "name": "Ende",
+          "description": "Ende des Zeitraums. Ohne Angabe eine Stunde nach dem Beginn."
+        },
+        "device_id": {
+          "name": "Wechselrichter",
+          "description": "Der Wechselrichter, dessen Verlauf exportiert werden soll. Wechselrichter und Entität können entfallen, wenn nur ein Wechselrichter eingerichtet ist."
+        },
+        "entity_id": {
+          "name": "Entität des Wechselrichters",
+          "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
+        }
+      }
     }
   },
   "exceptions": {
@@ -969,6 +991,15 @@
     },
     "read_failed": {
       "message": "Der Wechselrichter konnte nicht gelesen werden. Die Entitäten bleiben bis zum nächsten erfolgreichen Lesen nicht verfügbar."
+    },
+    "history_unavailable": {
+      "message": "Der Verlauf von Home Assistant ist nicht verfügbar, da die Integration Recorder nicht läuft."
+    },
+    "history_period": {
+      "message": "Der Beginn muss in der Vergangenheit und vor dem Ende liegen, und der Zeitraum darf höchstens {hours} Stunden lang sein."
+    },
+    "history_empty": {
+      "message": "Zwischen {start} und {end} gibt es keinen Verlauf. Möglicherweise hat Home Assistant ihn bereits gelöscht."
     }
   },
   "device_automation": {

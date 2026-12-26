@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.components import persistent_notification
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import device_registry
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt
 
@@ -39,6 +38,7 @@ from ..powerocean.registers import (
     register_blocks_for,
 )
 from ..powerocean.telemetry import decode_register
+from . import device_page
 
 if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator
@@ -309,20 +309,13 @@ class RegisterScan:
                 f"Firmware {report['firmware_version']}: {report['outcome']}, "
                 f"{report.get('abort_reason')}."
             )
-        # The diagnostics download needs a signed URL that expires within a minute,
-        # so the link goes to the device page, whose menu offers it.
-        device_id = self._device_id()
-        device_page = (
-            f"[device page](/config/devices/device/{device_id})"
-            if device_id
-            else "device page"
-        )
         persistent_notification.async_create(
             self._coordinator.hass,
             "\n\n".join(
                 (
                     summary,
-                    f"To share it, open the inverter's {device_page}, choose "
+                    "To share it, open the inverter's "
+                    f"{device_page(self._coordinator)}, choose "
                     "**Download diagnostics** from its ⋮ menu, and attach the file "
                     "to an issue. The report is kept until Home Assistant restarts.",
                 )
@@ -330,14 +323,6 @@ class RegisterScan:
             title="Register scan finished",
             notification_id=self._notification_id(),
         )
-
-    def _device_id(self) -> str | None:
-        coordinator = self._coordinator
-        devices = device_registry.async_entries_for_config_entry(
-            device_registry.async_get(coordinator.hass),
-            coordinator.config_entry.entry_id,
-        )
-        return devices[0].id if devices else None
 
 
 def _spans_avoiding(

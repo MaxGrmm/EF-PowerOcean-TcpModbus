@@ -82,8 +82,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: If possible, download the integration diagnostics and paste or attach the JSON.
-      render: json
+      description: If possible, run the integration's "Export history" action for the time of the problem, then download the integration diagnostics and drag the file in here.
     validations:
       required: false
 

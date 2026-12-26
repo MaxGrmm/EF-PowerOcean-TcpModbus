@@ -39,8 +39,12 @@ def inverter(hass: HomeAssistant) -> SimpleNamespace:
         async_cancel=AsyncMock(),
     )
     register_scan = SimpleNamespace(async_start=Mock())
+    history_export = SimpleNamespace(async_run=AsyncMock())
     entry.runtime_data = SimpleNamespace(
-        control=control, control_test=control_test, register_scan=register_scan
+        control=control,
+        control_test=control_test,
+        register_scan=register_scan,
+        history_export=history_export,
     )
     services.async_setup_services(hass)
     return SimpleNamespace(
@@ -49,6 +53,7 @@ def inverter(hass: HomeAssistant) -> SimpleNamespace:
         control=control,
         control_test=control_test,
         register_scan=register_scan,
+        history_export=history_export,
     )
 
 
@@ -262,6 +267,20 @@ async def test_the_register_scan_returns_as_soon_as_it_has_started(
     )
 
     inverter.register_scan.async_start.assert_called_once_with()
+
+
+async def test_a_history_export_takes_a_period(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    await hass.services.async_call(
+        DOMAIN,
+        services.SERVICE_EXPORT_HISTORY,
+        {"device_id": inverter.device_id, "start_time": "2026-12-24 17:00:00"},
+        blocking=True,
+    )
+
+    ((start, end), _) = inverter.history_export.async_run.await_args
+    assert (start.isoformat(), end) == ("2026-12-24T17:00:00", None)
 
 
 async def test_a_device_is_found_by_its_config_entry(

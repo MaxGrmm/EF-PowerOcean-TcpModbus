@@ -148,6 +148,13 @@ bug on a model you do not own can be reproduced in a test from the reporter's
 download. Trim the download to what the test needs and replace any identifiers
 with placeholders before committing it.
 
+If the reporter ran the **Export history** action, `history_export` holds the period as
+the lines of a CSV file. This makes them one, to open in a spreadsheet:
+
+```shell
+jq -r '.data.history_export.csv[]' diagnostics.json > history.csv
+```
+
 ### Fault Names
 
 The Fault Event registers hold one code each, and EcoFlow's protocol refers to a

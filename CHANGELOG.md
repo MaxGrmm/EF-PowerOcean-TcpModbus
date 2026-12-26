@@ -5,6 +5,7 @@
 ### Added
 
 - Home Assistant lists the integration under its solar and battery category.
+- The **Export history** action adds the power, state of charge and control history of a chosen period to the diagnostics download.
 
 ### Changed
 
