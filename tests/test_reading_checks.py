@@ -22,7 +22,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.reading_checks import Finding
 from tests.simulation import Simulation
-from tests.test_coordinator import coordinator, issues  # noqa: F401 - fixtures
+from tests.test_coordinator import build, coordinator, issues  # noqa: F401 - fixtures
 
 Status = device_models.ControlStatus
 T0 = datetime(2026, 10, 28, 16, 14, tzinfo=UTC)

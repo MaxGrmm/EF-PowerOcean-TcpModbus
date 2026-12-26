@@ -25,7 +25,7 @@ from custom_components.ef_powerocean_tcpmodbus.tools.register_scan import (
 )
 from tests.harness import MockConfigEntry
 
-SERIAL = "HJ31ZDH4ZF6Q0123"
+SERIAL = "HJ31ZAS2TEST0001"
 CANDIDATES = {register.key: register for register in register_map.CANDIDATE_REGISTERS}
 
 
