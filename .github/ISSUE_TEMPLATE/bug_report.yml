@@ -6,7 +6,7 @@ body:
     attributes:
       value: Thank you for reporting a bug. Please fill in the details below so we can investigate and fix it.
 
-  - type: textarea
+  - type: upload
     id: diagnostics
     attributes:
       label: Diagnostics
@@ -14,11 +14,12 @@ body:
         This file has your versions, your model and what the inverter sent.
 
         1. If possible, run the [Export history action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.export_history) for the time of the problem.
-        2. Open the [integration](https://my.home-assistant.io/redirect/integration/?domain=ef_powerocean_tcpmodbus), choose **Download diagnostics** from its ⋮ menu, and drag the file in here.
+        2. Open the [integration](https://my.home-assistant.io/redirect/integration/?domain=ef_powerocean_tcpmodbus), choose **Download diagnostics** from its ⋮ menu, and upload the file here.
 
-        If you cannot download it, for example because the integration does not start, write why, with your Home Assistant, integration and inverter firmware versions.
+        If the integration does not start, there is no such file. Upload the [Home Assistant log](https://my.home-assistant.io/redirect/logs/) instead, and add your Home Assistant, integration and inverter firmware versions under Additional Context.
     validations:
       required: true
+      accept: ".json,.log,.txt,.zip"
 
   - type: dropdown
     id: device_type
