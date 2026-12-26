@@ -22,6 +22,9 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import models as devic
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
+from custom_components.ef_powerocean_tcpmodbus.powerocean.reading_checks import (
+    ReadingChecks,
+)
 from tests.harness import emulated_traits
 from tests.simulation import SwitchSimulation, select
 from tests.test_control import (
@@ -31,6 +34,7 @@ from tests.test_control import (
     allow_writes,
     commands,
     control,  # noqa: F401 - the fixture the one below builds on
+    poll,
 )
 
 Switch = device_models.BatterySwitch
@@ -50,10 +54,6 @@ def words(value: int) -> list[int]:
 
 def control_words(write) -> list[int]:
     return [(w[0] << 16) | w[1] for address, w in commands(write) if address == WORD]
-
-
-def poll(manager, frame: dict[str, float]) -> None:
-    asyncio.run(manager.async_poll(frame))
 
 
 def hold(manager, monkeypatch: pytest.MonkeyPatch, **frame: float):
@@ -571,6 +571,7 @@ def _never_controlled(stored: dict | None):
         },
         limits={device_const.CONF_MAX_BATTERY_CHARGED_POWER: 5_000},
         inverter_model=const.DEFAULT_INVERTER_MODEL,
+        reading_checks=ReadingChecks(),
         enabled=False,
         scan_interval_s=const.DEFAULT_SCAN_INTERVAL_S,
         on_update=Mock(),

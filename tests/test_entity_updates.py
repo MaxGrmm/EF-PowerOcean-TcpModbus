@@ -183,15 +183,13 @@ def fake_coordinator(kind: Kind) -> SimpleNamespace:
         last_update_success=True,
         connected=True,
         status=None,
-        control=SimpleNamespace(
-            status=None,
-            reading_checks=SimpleNamespace(distrusted=frozenset()),
-        ),
+        control=SimpleNamespace(status=None),
+        reading_checks=SimpleNamespace(distrusted=frozenset()),
     )
 
 
 def _step(step: str, kind: Kind, coordinator: SimpleNamespace, entity: Any) -> None:
-    checks = coordinator.control.reading_checks
+    checks = coordinator.reading_checks
     match step:
         case "update":
             entity._handle_coordinator_update()

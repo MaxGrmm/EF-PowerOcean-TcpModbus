@@ -106,7 +106,7 @@ class EcoFlowBaseEntity(CoordinatorEntity[EcoflowCoordinator]):
         # the batteries are full (#200) or one that stopped updating (#227), is not
         # shown as if it were real.
         description = self.entity_description
-        if description.key in self.coordinator.control.reading_checks.distrusted:
+        if description.key in self.coordinator.reading_checks.distrusted:
             return False
         # Controls that only act while the device follows us carry a rule.
         if (

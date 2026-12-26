@@ -96,7 +96,7 @@ from .powerocean.models import (
     InverterModel,
     ModelTraits,
 )
-from .powerocean.reading_checks import KEYS_BY_CHECK
+from .powerocean.reading_checks import KEYS_BY_CHECK, ReadingChecks
 from .powerocean.reading_checks import REPORTED as READING_CHECKS_REPORTED
 from .powerocean.registers import (
     DEVICE_INFO_BLOCK,
@@ -234,11 +234,14 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # that is down at a restart does not disable its sensors.
         self._has_external_meter = False
 
+        # What each poll's readings say about the inverter, whoever is in control.
+        self.reading_checks = ReadingChecks()
         self.control = ControlManager(
             self._modbus_client,
             registers_by_key=self._registers_by_key,
             limits=self.limits,
             inverter_model=self.inverter_model,
+            reading_checks=self.reading_checks,
             enabled=config_entry.options.get(CONF_MODBUS_CONTROL, False),
             scan_interval_s=self.scan_interval,
             on_update=self.async_update_listeners,
@@ -362,6 +365,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "battery_capacity_wh": self._battery_capacity_wh,
             "has_external_meter": self._has_external_meter,
             "reading_check_snapshots": list(self._check_snapshots),
+            "reading_checks": self.reading_checks.dump_state(),
+            "saved_at": dt.now().isoformat(),
             **self.control.dump_state(),
             **self._energy_processor.dump_state(),
             "grid_energy": self._grid_energy.dump_state(),
@@ -380,6 +385,13 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _load_stored_state(self, stored: dict[str, Any]) -> None:
         self.control.load_state(stored)
+        # Which readings the model reports at all, so an outage or a dropped battery
+        # that outlasts a restart is still caught.
+        self.reading_checks.load_state(
+            stored.get("reading_checks") or {},
+            saved_at=parse_datetime(stored.get("saved_at")),
+            now=dt.now(),
+        )
         # Kept across restarts, which several of the episodes in #200 followed.
         self._check_snapshots.extend(
             _with_int_addresses(snapshot)
@@ -711,7 +723,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass,
             self.config_entry,
             str(self.host),
-            self.control.reading_checks.findings,
+            self.reading_checks.findings,
             dt.now(),
         )
 
@@ -725,7 +737,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         raw = self.raw_registers
         # Evidence for another check, such as counters a model updates late, would
         # push out the snapshots of the checks that matter.
-        failing = self.control.reading_checks.failing & READING_CHECKS_REPORTED
+        failing = self.reading_checks.failing & READING_CHECKS_REPORTED
         for check in sorted(failing - self._failing_before):
             self._check_snapshots.append(
                 {
@@ -1126,6 +1138,9 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             result = self._process_frame(raw_data)
 
+            # Before control, which steps aside for what they find.
+            self.reading_checks.run(result, dt.now())
+
             # The poll needs to happen after the derived values are calculated so that
             # the control sees the correct solar power, in case the user has configured
             # them to be calculated.
@@ -1148,7 +1163,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # longer updates (#227), which "success" would hide.
             self._status = (
                 CoordinatorStatus.READINGS_STALLED
-                if self.control.reading_checks.stale
+                if self.reading_checks.stale
                 else CoordinatorStatus.SUCCESS
             )
             self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
@@ -1221,7 +1236,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The checks run later in the poll, so this is the last poll's verdict.
         power = (
             None
-            if "grid_power" in self.control.reading_checks.distrusted
+            if "grid_power" in self.reading_checks.distrusted
             else raw_data.get("grid_power")
         )
         imported, exported = integrator.add(power, now)

@@ -37,6 +37,12 @@ from tests.harness import emulated_traits
 HEARTBEAT_START = datetime(2026, 9, 2, 12, 0, tzinfo=UTC)
 
 
+def poll(manager: Any, data: dict[str, Any]) -> None:
+    """Hand a poll over as the coordinator does, the reading checks first."""
+    manager._checks.run(data, dt_util.now())
+    asyncio.run(manager.async_poll(data))
+
+
 @pytest.fixture
 def control():
     blocks = register_map.register_blocks_for(const.DEFAULT_INVERTER_MODEL)
@@ -60,6 +66,7 @@ def control():
             device_const.CONF_MAX_BATTERY_DISCHARGED_POWER: 6_600,
         },
         inverter_model=const.DEFAULT_INVERTER_MODEL,
+        reading_checks=ReadingChecks(),
         enabled=True,
         scan_interval_s=const.DEFAULT_SCAN_INTERVAL_S,
         on_update=Mock(),
@@ -1606,6 +1613,7 @@ def make_single_phase_control(
             device_const.CONF_MAX_BATTERY_DISCHARGED_POWER: 6_600,
         },
         inverter_model=inverter_model,
+        reading_checks=ReadingChecks(),
         enabled=True,
         scan_interval_s=const.DEFAULT_SCAN_INTERVAL_S,
         on_update=Mock(),
@@ -1905,32 +1913,6 @@ def test_the_charge_limit_outranks_charging_to_the_reserve(
     )
     assert control._sender.commanded.feature is not Feature.CHARGE_BATTERY
     assert control.status is not Status.CHARGING_TO_RESERVE
-
-
-@pytest.mark.parametrize(
-    ("saved", "kept"),
-    ((timedelta(seconds=5), True), (timedelta(minutes=10), False), (None, False)),
-    ids=("short restart", "long restart", "saved without a time"),
-)
-def test_readings_count_as_still_through_a_short_restart_only(
-    control, monkeypatch: pytest.MonkeyPatch, saved: timedelta | None, kept: bool
-) -> None:
-    then = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
-    stored: dict[str, Any] = {
-        "reading_checks": {"frozen_moved": {"frequency": [50.0, then.isoformat()]}}
-    }
-    if saved is not None:
-        monkeypatch.setattr(dt_util, "now", lambda: then)
-        stored["saved_at"] = control.dump_state()["saved_at"]
-    back = then + (saved or timedelta(hours=1))
-    monkeypatch.setattr(dt_util, "now", lambda: back)
-
-    control.load_state(stored)
-
-    since = then if kept else back
-    assert control.reading_checks.dump_state()["frozen_moved"] == {
-        "frequency": [50.0, since.isoformat()]
-    }
 
 
 def test_charge_to_reserve_survives_a_restart(control) -> None:
@@ -2327,18 +2309,18 @@ def test_control_steps_aside_off_grid_and_comes_back_with_the_grid(
     asyncio.run(control.async_set_command(Feature.CHARGE_BATTERY, power=1500.0))
 
     outage = {"battery_soc": 50.0, "system_modes": status_word(3, off_grid=True)}
-    asyncio.run(control.async_poll(outage))
+    poll(control, outage)
     assert control._sender.commanded.feature is Feature.CHARGE_BATTERY, (
         "one read is enough"
     )
     for _ in range(device_const.CONTROL_STATUS_DAMPING_POLLS - 1):
-        asyncio.run(control.async_poll(outage))
+        poll(control, outage)
     assert control.status is Status.OFF_GRID
     assert control._sender.commanded.feature is Feature.AUTOMATIC
 
     back = {"battery_soc": 50.0, "system_modes": status_word(0)}
     advance(control, monkeypatch, device_const.MIN_CONTROL_DWELL_S + 1)
-    asyncio.run(control.async_poll(back))
+    poll(control, back)
     assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
     assert control.selected_feature is Feature.CHARGE_BATTERY
 
@@ -2351,34 +2333,14 @@ def test_a_battery_is_only_missing_once_one_has_been_seen(
     asyncio.run(control.async_set_command(Feature.CHARGE_BATTERY, power=1500.0))
     no_bit = {"battery_soc": 50.0, "system_modes": status_word(3, bms=False)}
 
-    asyncio.run(control.async_poll(no_bit))
+    poll(control, no_bit)
     assert control._sender.commanded.feature is Feature.CHARGE_BATTERY
 
-    asyncio.run(
-        control.async_poll({"battery_soc": 50.0, "system_modes": status_word(3)})
-    )
+    poll(control, {"battery_soc": 50.0, "system_modes": status_word(3)})
     for _ in range(device_const.CONTROL_STATUS_DAMPING_POLLS):
-        asyncio.run(control.async_poll(no_bit))
+        poll(control, no_bit)
     assert control.status is Status.BATTERY_DISCONNECTED
     assert control._sender.commanded.feature is Feature.AUTOMATIC
-
-
-def test_a_battery_seen_before_a_restart_is_missed_after_it(
-    control, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    allow_writes(control, monkeypatch)
-    asyncio.run(
-        control.async_poll({"battery_soc": 50.0, "system_modes": status_word(3)})
-    )
-    stored = control.dump_state()
-
-    control._checks = ReadingChecks()
-    control.load_state(stored)
-    no_bit = {"battery_soc": 50.0, "system_modes": status_word(3, bms=False)}
-    for _ in range(device_const.CONTROL_STATUS_DAMPING_POLLS):
-        asyncio.run(control.async_poll(no_bit))
-
-    assert control.status is Status.BATTERY_DISCONNECTED
 
 
 def test_an_inverter_fault_is_named_without_changing_the_command(

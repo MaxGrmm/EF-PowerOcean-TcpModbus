@@ -72,7 +72,6 @@ from .powerocean.plans import (
 )
 from .powerocean.reading_checks import ReadingChecks
 from .powerocean.registers import RegisterDef
-from .powerocean.util import parse_datetime
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -277,6 +276,7 @@ class ControlManager:
         registers_by_key: dict[str, RegisterDef],
         limits: dict[str, Any],
         inverter_model: InverterModel,
+        reading_checks: ReadingChecks,
         enabled: bool,
         scan_interval_s: float,
         on_update: NotifyListeners,
@@ -354,10 +354,11 @@ class ControlManager:
 
         # The setpoint that the latest small correction replaced.
         self._retuned_from: float | None = None
-        # What each poll's readings say about the inverter. Control steps aside
-        # while a check has failed, and a frame whose readings contradict each other
-        # never moves the guards, so a single bad read cannot latch one.
-        self._checks = ReadingChecks()
+        # What each poll's readings say about the inverter, run by the coordinator.
+        # Control steps aside while a check has failed, and a frame whose readings
+        # contradict each other never moves the guards, so a single bad read cannot
+        # latch one.
+        self._checks = reading_checks
         # The export settings to put back, taken from the device itself whenever it
         # allows an export at all.
         self._grid_feed_restore: dict[str, int] | None = None
@@ -656,11 +657,6 @@ class ControlManager:
             return ControlStatus.AUTOMATIC
         return self._monitor.deviation
 
-    @property
-    def reading_checks(self) -> ReadingChecks:
-        """Return the checks run on every poll, whether or not control is on."""
-        return self._checks
-
     def dump_state(self) -> dict[str, Any]:
         """Return what must survive a restart, in a JSON-serializable form."""
         return {
@@ -676,8 +672,6 @@ class ControlManager:
             "grid_feed_stopped": self._grid_feed_stopped,
             "latches": {name: getattr(self, f"_{name}") for name in _LATCHES},
             "switch_may_be_set": self._sender.switch_may_be_set,
-            "reading_checks": self._checks.dump_state(),
-            "saved_at": dt.now().isoformat(),
         }
 
     def load_state(self, stored: dict[str, Any]) -> None:
@@ -716,13 +710,6 @@ class ControlManager:
         for name, latched in (stored.get("latches") or {}).items():
             if name in _LATCHES:
                 setattr(self, f"_{name}", bool(latched))
-        # Which readings the model reports at all, so an outage or a dropped battery
-        # that outlasts a restart is still caught.
-        self._checks.load_state(
-            stored.get("reading_checks") or {},
-            saved_at=parse_datetime(stored.get("saved_at")),
-            now=dt.now(),
-        )
 
     def start(self) -> None:
         """Begin holding control authority, if the user switched control on."""
@@ -1671,9 +1658,10 @@ class ControlManager:
         return -float(inputs.grid_power) >= limit - POWER_TOLERANCE_W
 
     async def async_poll(self, data: Mapping[str, Any]) -> None:
-        """Run from a poll, where a write failure must not stop the read."""
-        # Before anything that may return early, so they run whoever is in control.
-        self._checks.run(data, dt.now())
+        """Run from a poll, where a write failure must not stop the read.
+
+        The coordinator has run the reading checks on this poll by now.
+        """
         self._track_grid_feed_restore(ControlInputs.from_mapping(data))
         try:
             if self._sender.release_pending and not self._test_running:

@@ -95,7 +95,7 @@ class EcoFlowReadingCheckBinarySensor(EcoFlowBaseEntity, BinarySensorEntity):
     def _findings(self) -> list[Finding]:
         return [
             finding
-            for finding in self.coordinator.control.reading_checks.findings
+            for finding in self.coordinator.reading_checks.findings
             if finding.status is ControlStatus.INCONSISTENT_READINGS
         ]
 
