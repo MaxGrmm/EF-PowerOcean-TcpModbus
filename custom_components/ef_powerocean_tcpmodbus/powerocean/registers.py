@@ -110,6 +110,9 @@ class RegisterDef:
     # Not confirmed on every model. If reading it fails, it stops being polled,
     # where a required register would fail the poll.
     optional: bool = False
+    # Above 0 on any inverter in use, whatever the sun and the battery do, so a 0
+    # shows the inverter not reporting it. For the summary of a diagnostics download.
+    never_zero: bool = False
 
     def for_model(self, inverter_model: InverterModel) -> RegisterDef:
         """Return a concrete register definition for an inverter model."""
@@ -283,14 +286,14 @@ DEVICE_INFO_EXTRA: Final = (PROTOCOL_VERSION, DEVICE_ADDRESS)
 # the reads are worked out by plan_blocks().
 MODBUS_REGISTERS: Final[tuple[RegisterDef, ...]] = (
     RegisterDef("grid_connection_code", 40513, RegisterType.UINT16, optional=True),
-    RegisterDef("house_power", 40519, signal=Signal.MEASURE),
+    RegisterDef("house_power", 40519, signal=Signal.MEASURE, never_zero=True),
     # Importing positive, exporting negative.
     RegisterDef("grid_power", 40521, signal=Signal.MEASURE),
     RegisterDef("solar_power", 40523, signal=Signal.MEASURE),
     # Charging positive, discharging negative.
     RegisterDef("battery_power", 40525, signal=Signal.MEASURE),
     RegisterDef("battery_soc", 40527, RegisterType.UINT16, signal=Signal.LEVEL),
-    RegisterDef("inverter_rated_power", 40528, RegisterType.UINT32),
+    RegisterDef("inverter_rated_power", 40528, RegisterType.UINT32, never_zero=True),
     RegisterDef("system_modes", 40530, RegisterType.UINT32, signal=Signal.STATUS),
     RegisterDef(
         "system_state_2",
@@ -322,7 +325,7 @@ MODBUS_REGISTERS: Final[tuple[RegisterDef, ...]] = (
         optional=True,
         signal=Signal.MEASURE,
     ),
-    RegisterDef("battery_capacity", 40552, RegisterType.UINT32),
+    RegisterDef("battery_capacity", 40552, RegisterType.UINT32, never_zero=True),
     RegisterDef("battery_discharge_power_limit", 40554, RegisterType.UINT32),
     RegisterDef("battery_charge_power_limit", 40556, RegisterType.UINT32),
     # Read from an external meter (EXTERNAL_METER_KEYS), unlike voltage_l1 and
@@ -336,17 +339,17 @@ MODBUS_REGISTERS: Final[tuple[RegisterDef, ...]] = (
     RegisterDef("grid_voltage_l3", 40569, optional=True, signal=Signal.JITTER),
     RegisterDef("battery_power_setpoint", 40571, RegisterType.INT32),
     RegisterDef("feed_in_power_max_percent", 40573, RegisterType.UINT16, optional=True),
-    RegisterDef("battery_voltage", 40574, signal=Signal.JITTER),
+    RegisterDef("battery_voltage", 40574, signal=Signal.JITTER, never_zero=True),
     RegisterDef("battery_current", 40576, signal=Signal.MEASURE),
     RegisterDef("battery_temperature", 40578, signal=Signal.MEASURE),
-    RegisterDef("voltage_l1", 40580, signal=Signal.JITTER),
+    RegisterDef("voltage_l1", 40580, signal=Signal.JITTER, never_zero=True),
     RegisterDef("voltage_l2", 40582, signal=Signal.JITTER),
     RegisterDef("voltage_l3", 40584, signal=Signal.JITTER),
     RegisterDef("current_l1", 40586, signal=Signal.MEASURE),
     RegisterDef("current_l2", 40588, signal=Signal.MEASURE),
     RegisterDef("current_l3", 40590, signal=Signal.MEASURE),
     RegisterDef("inverter_temperature", 40592, signal=Signal.MEASURE),
-    RegisterDef("frequency", 40594, signal=Signal.JITTER),
+    RegisterDef("frequency", 40594, signal=Signal.JITTER, never_zero=True),
     RegisterDef("pv1_voltage", 40596, signal=Signal.MEASURE),
     RegisterDef("pv2_voltage", 40598, signal=Signal.MEASURE),
     RegisterDef("pv3_voltage", 40600, signal=Signal.MEASURE),
@@ -362,26 +365,26 @@ MODBUS_REGISTERS: Final[tuple[RegisterDef, ...]] = (
         )
         for fault_number, key in enumerate(FAULT_KEYS, start=1)
     ),
-    RegisterDef("battery_count", 42081, RegisterType.UINT16),
+    RegisterDef("battery_count", 42081, RegisterType.UINT16, never_zero=True),
     *(
         RegisterDef(
             key, 42081 + battery_number, RegisterType.UINT16, signal=Signal.LEVEL
         )
         for battery_number, key in enumerate(BATTERY_SOC_KEYS, start=1)
     ),
-    RegisterDef("grid_import_total", 42161, signal=Signal.COUNTER),
+    RegisterDef("grid_import_total", 42161, signal=Signal.COUNTER, never_zero=True),
     RegisterDef("grid_import_today", 42163, signal=Signal.COUNTER),
-    RegisterDef("grid_export_total", 42177, signal=Signal.COUNTER),
+    RegisterDef("grid_export_total", 42177, signal=Signal.COUNTER, never_zero=True),
     RegisterDef("grid_export_today", 42179, signal=Signal.COUNTER),
     RegisterDef("inverter_ac_in_total", 42193, optional=True, signal=Signal.COUNTER),
     RegisterDef("inverter_ac_in_today", 42195, optional=True, signal=Signal.COUNTER),
     RegisterDef("inverter_ac_out_total", 42209, optional=True, signal=Signal.COUNTER),
     RegisterDef("inverter_ac_out_today", 42211, optional=True, signal=Signal.COUNTER),
-    RegisterDef("bat_charged_total", 42225, signal=Signal.COUNTER),
+    RegisterDef("bat_charged_total", 42225, signal=Signal.COUNTER, never_zero=True),
     RegisterDef("bat_charged_today", 42227, signal=Signal.COUNTER),
-    RegisterDef("bat_discharged_total", 42241, signal=Signal.COUNTER),
+    RegisterDef("bat_discharged_total", 42241, signal=Signal.COUNTER, never_zero=True),
     RegisterDef("bat_discharged_today", 42243, signal=Signal.COUNTER),
-    RegisterDef("solar_total", 42257, signal=Signal.COUNTER),
+    RegisterDef("solar_total", 42257, signal=Signal.COUNTER, never_zero=True),
     RegisterDef("solar_today", 42259, signal=Signal.COUNTER),
     # In var. Only in EcoFlow's register schema, confirmed on a PowerOcean Plus, where
     # it follows the built-in meter like inverter_output_power. Read on its own, far

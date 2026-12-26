@@ -28,8 +28,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
-DOMAIN: Final = "ef_powerocean_tcpmodbus"
-INTEGRATION: Final = Path(__file__).resolve().parents[1] / "custom_components" / DOMAIN
+# The repository holds one integration, whose manifest names it.
+MANIFEST: Final = next(
+    Path(__file__).resolve().parents[1].glob("custom_components/*/manifest.json")
+)
+INTEGRATION: Final = MANIFEST.parent
+DOMAIN: Final = json.loads(MANIFEST.read_text(encoding="utf-8"))["domain"]
 
 
 def _load(name: str) -> types.ModuleType:
@@ -45,22 +49,7 @@ reading_checks = _load("reading_checks")
 registers = _load("registers")
 telemetry = _load("telemetry")
 
-# Readings that are above 0 on any inverter in use, whatever the sun and the house do.
-NEVER_ZERO: Final = (
-    "inverter_rated_power",
-    "battery_count",
-    "battery_capacity",
-    "battery_voltage",
-    "voltage_l1",
-    "frequency",
-    "solar_total",
-    "grid_import_total",
-    "grid_export_total",
-    "bat_charged_total",
-    "bat_discharged_total",
-)
-# Powers that change with nearly every poll; as flat as this, they stopped updating.
-LIVE_POWERS: Final = ("house_power", "grid_power")
+# A measured value changes with nearly every poll; as flat as this, it stopped.
 FLAT_AFTER: Final = timedelta(minutes=10)
 UNAVAILABLE: Final = ("unavailable", "unknown")
 CHECKS: Final = {check.name: check.meaning for check in reading_checks.CHECKS}
@@ -105,26 +94,26 @@ def reading_findings(
     data: Mapping[str, Any], readings: Mapping[str, float | None]
 ) -> Iterator[str]:
     """Yield what the last poll shows the inverter itself reporting wrong."""
+    values = telemetry.TelemetryData.from_mapping(readings)
     if telemetry.is_modbus_disabled(
-        data.get("serial_number"),
-        readings.get("inverter_rated_power"),
-        readings.get("limit_inv_max"),
+        data.get("serial_number"), values.inverter_rated_power, values.limit_inv_max
     ):
         yield (
             "**Modbus looks switched off** in the EcoFlow app: the inverter answers, "
             "but reads 0 throughout."
         )
-    elif zero := [key for key in NEVER_ZERO if readings.get(key) == 0]:
+    elif zero := [
+        register.key
+        for register in registers.MODBUS_REGISTERS
+        if register.never_zero and readings.get(register.key) == 0
+    ]:
         yield f"**The inverter reads 0** for {codes(zero)}."
     if refused := data.get("unsupported_registers"):
         yield f"**The inverter refuses** {codes(refused)}."
-    faults = telemetry.active_fault_codes(
-        value for key, value in readings.items() if telemetry.is_fault_key(key)
-    )
-    if faults:
+    if faults := telemetry.active_fault_codes(values.fault_codes):
         yield f"**Active faults:** {', '.join(map(fault_name, faults))}."
-    if state := readings.get("system_state_2"):
-        alerts = telemetry.system_alerts(int(state)).split(",")
+    if values.system_state_2:
+        alerts = telemetry.system_alerts(int(values.system_state_2)).split(",")
         yield f"**System alerts:** {codes(alerts)}."
 
 
@@ -154,8 +143,10 @@ def history_findings(export: Mapping[str, Any]) -> Iterator[str]:
     if not rows:
         return
     end = datetime.fromisoformat(export["end"]).replace(tzinfo=None)
-    for column in LIVE_POWERS:
-        if column not in rows[0]:
+    found: dict[str, list[str]] = {}
+    for column in rows[0]:
+        register = registers.REGISTERS_BY_KEY.get(column)
+        if register is None or register.signal is not registers.Signal.MEASURE:
             continue
         # Every value with when it began, up to the next one.
         changes: list[tuple[str, datetime]] = []
@@ -164,16 +155,17 @@ def history_findings(export: Mapping[str, Any]) -> Iterator[str]:
                 changes.append((row[column], datetime.fromisoformat(row["time"])))
         ends = [since for _, since in changes[1:]] + [end]
         for (value, since), until in zip(changes, ends, strict=True):
-            if value and until - since >= FLAT_AFTER:
-                what = (
-                    "was unavailable"
-                    if value in UNAVAILABLE
-                    else f"stayed at {code(value)} W"
-                )
-                yield (
-                    f"**History:** {code(column)} {what} from {code(since)} to "
-                    f"{code(until)}."
-                )
+            # Solar at night and an idle battery really stay at 0.
+            still_at_zero = value in ("0", "-0") and not register.never_zero
+            if not value or still_at_zero or until - since < FLAT_AFTER:
+                continue
+            what = (
+                "unavailable" if value in UNAVAILABLE else f"unchanged at {code(value)}"
+            )
+            period = f"{what} from {code(since)} to {code(until)}"
+            found.setdefault(period, []).append(column)
+    for period, columns in found.items():
+        yield f"**History:** {codes(columns)} {period}."
 
 
 def setup_findings(

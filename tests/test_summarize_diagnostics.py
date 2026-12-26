@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import (
+    MODBUS_REGISTERS,
     REGISTERS_BY_KEY,
     RegisterType,
     encode_register,
@@ -21,20 +22,10 @@ from custom_components.ef_powerocean_tcpmodbus.tools.history_export import COLUM
 SCRIPT = Path(__file__).parents[1] / "scripts" / "summarize_diagnostics.py"
 # What an inverter in use reports, as far as the summary judges it.
 HEALTHY = {
-    "house_power": 500,
-    "grid_power": 100,
-    "inverter_rated_power": 10000,
-    "limit_inv_max": 10000,
+    **{register.key: 50 for register in MODBUS_REGISTERS if register.never_zero},
     "battery_count": 2,
-    "battery_capacity": 10240,
-    "battery_voltage": 52,
-    "voltage_l1": 230,
-    "frequency": 50,
-    "solar_total": 1000,
-    "grid_import_total": 1000,
-    "grid_export_total": 1000,
-    "bat_charged_total": 1000,
-    "bat_discharged_total": 1000,
+    "grid_power": 100,
+    "limit_inv_max": 10000,
     "fault_1": 0,
 }
 
@@ -89,7 +80,7 @@ def test_a_healthy_inverter_has_no_findings(summarize: Any) -> None:
 
     assert "| Integration | `2.15.0` |" in summary
     assert "| Firmware | `3.0.21.24` |" in summary
-    assert "| house_power | `500` |" in summary
+    assert "| house_power | `50` |" in summary
     assert "Nothing unusual found" in summary
 
 
@@ -138,19 +129,19 @@ def test_findings(
 
 
 def test_values_that_stood_still_in_the_history_are_found(summarize: Any) -> None:
-    assert {"house_power", "grid_power"} <= COLUMNS.keys()
+    assert {"house_power", "grid_power", "solar_power"} <= COLUMNS.keys()
     history = {
         "start": "2026-12-24T17:00:00+01:00",
         "end": "2026-12-24T18:00:00+01:00",
         "csv": [
-            "time,house_power,grid_power",
-            "2026-12-24 17:00:00,500,100",
-            "2026-12-24 17:09:00,510,100",
-            "2026-12-24 17:18:00,520,100",
-            "2026-12-24 17:19:00,unavailable,110",
-            "2026-12-24 17:40:00,530,120",
-            "2026-12-24 17:49:00,540,130",
-            "2026-12-24 17:55:00,550,140",
+            "time,house_power,grid_power,solar_power,battery_soc",
+            "2026-12-24 17:00:00,500,100,0,80",
+            "2026-12-24 17:09:00,510,100,0,80",
+            "2026-12-24 17:18:00,520,100,0,80",
+            "2026-12-24 17:19:00,unavailable,unavailable,0,80",
+            "2026-12-24 17:40:00,0,120,0,80",
+            "2026-12-24 17:49:00,0,130,0,80",
+            "2026-12-24 17:55:00,550,140,0,80",
         ],
     }
     findings = [
@@ -160,12 +151,12 @@ def test_values_that_stood_still_in_the_history_are_found(summarize: Any) -> Non
     ]
 
     assert findings == [
-        "- **History:** `house_power` was unavailable from `2026-12-24 17:19:00` to "
-        "`2026-12-24 17:40:00`.",
-        "- **History:** `grid_power` stayed at `100` W from `2026-12-24 17:00:00` to "
+        "- **History:** `house_power`, `grid_power` unavailable from "
+        "`2026-12-24 17:19:00` to `2026-12-24 17:40:00`.",
+        "- **History:** `house_power` unchanged at `0` from `2026-12-24 17:40:00` to "
+        "`2026-12-24 17:55:00`.",
+        "- **History:** `grid_power` unchanged at `100` from `2026-12-24 17:00:00` to "
         "`2026-12-24 17:19:00`.",
-        "- **History:** `grid_power` stayed at `110` W from `2026-12-24 17:19:00` to "
-        "`2026-12-24 17:40:00`.",
     ]
 
 
