@@ -825,8 +825,8 @@ def test_raw_totals_echo_every_device_lifetime_counter() -> None:
     assert values["grid_export_total_raw"] is None
     assert "solar_today_raw" not in values
     assert "house_energy_total_raw" not in values
-    assert set(values) == {f"{key}_raw" for key in definitions.DEVICE_ENERGY_KEYS} - {
-        f"{s.key}_raw" for s in definitions.ENERGY_SENSOR_MAP if s.resets_daily
+    assert set(values) == {
+        f"{counter.total}_raw" for counter in definitions.DEVICE_COUNTERS
     }
 
 

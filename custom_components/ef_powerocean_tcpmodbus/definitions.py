@@ -81,6 +81,22 @@ class EcoflowSensorEntityDescription(SensorEntityDescription):
     attribute_keys: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EnergyCounter:
+    """One energy, and the rules the energy processor holds its counters to.
+
+    It is counted twice, over the inverter's lifetime and since midnight, so it has
+    two data keys and two sensors.
+    """
+
+    total: str
+    today: str
+    # Config key of the power that bounds how fast the energy can rise.
+    max_power: str
+    # Added up from other counters, rather than reported by the device.
+    calculated: bool = False
+
+
 @dataclass(frozen=True, kw_only=True)
 class EcoflowEnergySensorEntityDescription(SensorEntityDescription):
     """An energy counter, which the energy processor checks before it is shown."""
@@ -88,12 +104,6 @@ class EcoflowEnergySensorEntityDescription(SensorEntityDescription):
     native_unit_of_measurement: str | None = UnitOfEnergy.KILO_WATT_HOUR
     device_class: SensorDeviceClass | None = SensorDeviceClass.ENERGY
     state_class: SensorStateClass | None = SensorStateClass.TOTAL_INCREASING
-    is_calculated: bool = False
-    resets_daily: bool = False
-    # Config key of the power that bounds how fast the counter can rise.
-    max_power: str | None = None
-    # The lifetime counter a daily one is checked against.
-    total_source: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -155,8 +165,8 @@ def shown_keys(description: EntityDescription) -> frozenset[str]:
     match description:
         case EcoflowSensorEntityDescription():
             keys.update(description.attribute_keys)
-        case EcoflowEnergySensorEntityDescription(total_source=str() as total_source):
-            keys.add(total_source)
+        case EcoflowEnergySensorEntityDescription(key=key) if key in TOTAL_OF_DAILY:
+            keys.add(TOTAL_OF_DAILY[key])
         case EcoflowNumberEntityDescription():
             keys.add(description.read_key)
     return frozenset(keys)
@@ -573,96 +583,92 @@ SENSOR_MAP: list[EcoflowSensorEntityDescription] = [
 ]
 
 
+ENERGY_COUNTERS: Final = (
+    EnergyCounter(
+        total="grid_import_total",
+        today="grid_import_today",
+        max_power=CONF_MAX_GRID_POWER,
+    ),
+    EnergyCounter(
+        total="grid_export_total",
+        today="grid_export_today",
+        max_power=CONF_MAX_SOLAR_POWER,
+    ),
+    EnergyCounter(
+        total="bat_charged_total",
+        today="bat_charged_today",
+        max_power=CONF_MAX_BATTERY_CHARGED_POWER,
+    ),
+    EnergyCounter(
+        total="bat_discharged_total",
+        today="bat_discharged_today",
+        max_power=CONF_MAX_BATTERY_DISCHARGED_POWER,
+    ),
+    EnergyCounter(
+        total="solar_total",
+        today="solar_today",
+        max_power=CONF_MAX_SOLAR_POWER,
+    ),
+    EnergyCounter(
+        total="inverter_ac_in_total",
+        today="inverter_ac_in_today",
+        max_power=CONF_MAX_GRID_POWER,
+    ),
+    EnergyCounter(
+        total="inverter_ac_out_total",
+        today="inverter_ac_out_today",
+        max_power=CONF_MAX_GRID_POWER,
+    ),
+    EnergyCounter(
+        total="house_energy_total",
+        today="house_energy_today",
+        max_power=CONF_MAX_GRID_POWER,
+        calculated=True,
+    ),
+)
+
+# The counters the device reports, a register each for the lifetime and the day.
+DEVICE_COUNTERS: Final = tuple(
+    counter for counter in ENERGY_COUNTERS if not counter.calculated
+)
+CALCULATED_COUNTERS: Final = tuple(
+    counter for counter in ENERGY_COUNTERS if counter.calculated
+)
+
+ENERGY_KEYS: Final = frozenset(
+    key for counter in ENERGY_COUNTERS for key in (counter.total, counter.today)
+)
+# Those of the device arrive in kWh, or in Wh on a model whose traits say
+# energy_in_watt_hours.
+DEVICE_ENERGY_KEYS: Final = frozenset(
+    key for counter in DEVICE_COUNTERS for key in (counter.total, counter.today)
+)
+DEVICE_TOTAL_KEYS: Final = tuple(counter.total for counter in DEVICE_COUNTERS)
+
+# The device's daily counter for each lifetime total, and the other way round.
+DAILY_OF_TOTAL: Final = {counter.total: counter.today for counter in DEVICE_COUNTERS}
+TOTAL_OF_DAILY: Final = {counter.today: counter.total for counter in DEVICE_COUNTERS}
+
+# Of use to diagnose the inverter, not to follow the energy of the house.
+_DIAGNOSTIC_ENERGY_KEYS: Final = frozenset(
+    {
+        "inverter_ac_in_total",
+        "inverter_ac_in_today",
+        "inverter_ac_out_total",
+        "inverter_ac_out_today",
+    }
+)
+
 ENERGY_SENSOR_MAP: list[EcoflowEnergySensorEntityDescription] = [
     EcoflowEnergySensorEntityDescription(
-        key="grid_import_total", max_power=CONF_MAX_GRID_POWER
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="grid_import_today",
-        resets_daily=True,
-        max_power=CONF_MAX_GRID_POWER,
-        total_source="grid_import_total",
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="grid_export_total", max_power=CONF_MAX_SOLAR_POWER
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="grid_export_today",
-        resets_daily=True,
-        max_power=CONF_MAX_SOLAR_POWER,
-        total_source="grid_export_total",
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="bat_charged_total", max_power=CONF_MAX_BATTERY_CHARGED_POWER
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="bat_charged_today",
-        resets_daily=True,
-        max_power=CONF_MAX_BATTERY_CHARGED_POWER,
-        total_source="bat_charged_total",
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="bat_discharged_total", max_power=CONF_MAX_BATTERY_DISCHARGED_POWER
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="bat_discharged_today",
-        resets_daily=True,
-        max_power=CONF_MAX_BATTERY_DISCHARGED_POWER,
-        total_source="bat_discharged_total",
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="solar_total", max_power=CONF_MAX_SOLAR_POWER
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="solar_today",
-        resets_daily=True,
-        max_power=CONF_MAX_SOLAR_POWER,
-        total_source="solar_total",
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="inverter_ac_in_total",
-        max_power=CONF_MAX_GRID_POWER,
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="inverter_ac_in_today",
-        resets_daily=True,
-        max_power=CONF_MAX_GRID_POWER,
-        total_source="inverter_ac_in_total",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="inverter_ac_out_total",
-        max_power=CONF_MAX_GRID_POWER,
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="inverter_ac_out_today",
-        resets_daily=True,
-        max_power=CONF_MAX_GRID_POWER,
-        total_source="inverter_ac_out_total",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="house_energy_today",
-        is_calculated=True,
-        resets_daily=True,
-        max_power=CONF_MAX_GRID_POWER,
-    ),
-    EcoflowEnergySensorEntityDescription(
-        key="house_energy_total",
-        is_calculated=True,
-        max_power=CONF_MAX_GRID_POWER,
-    ),
+        key=key,
+        entity_category=(
+            EntityCategory.DIAGNOSTIC if key in _DIAGNOSTIC_ENERGY_KEYS else None
+        ),
+    )
+    for counter in ENERGY_COUNTERS
+    for key in (counter.total, counter.today)
 ]
-
-# The counters the device reports, as opposed to the calculated ones. They arrive in
-# kWh, or in Wh on a model whose traits say energy_in_watt_hours.
-DEVICE_ENERGY_KEYS: Final = frozenset(
-    energy_sensor.key
-    for energy_sensor in ENERGY_SENSOR_MAP
-    if not energy_sensor.is_calculated
-)
 
 
 # The daily sensors have been shown to not reliably reset at midnight. They are
@@ -671,14 +677,13 @@ DEVICE_ENERGY_KEYS: Final = frozenset(
 # snapshot when initializing the daily counters for the first time after installing.
 DAILY_ENERGY_SENSORS_DEVICE_RAW: list[EcoflowSensorEntityDescription] = [
     EcoflowSensorEntityDescription(
-        key=f"{energy_sensor.key}_raw",
+        key=f"{key}_raw",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
     )
-    for energy_sensor in ENERGY_SENSOR_MAP
-    if energy_sensor.total_source is not None
+    for key in TOTAL_OF_DAILY
 ]
 
 
@@ -688,14 +693,13 @@ DAILY_ENERGY_SENSORS_DEVICE_RAW: list[EcoflowSensorEntityDescription] = [
 # long-term statistics.
 TOTAL_ENERGY_SENSORS_DEVICE_RAW: list[EcoflowSensorEntityDescription] = [
     EcoflowSensorEntityDescription(
-        key=f"{energy_sensor.key}_raw",
+        key=f"{key}_raw",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=None,
         entity_category=EntityCategory.DIAGNOSTIC,
     )
-    for energy_sensor in ENERGY_SENSOR_MAP
-    if not energy_sensor.is_calculated and not energy_sensor.resets_daily
+    for key in DEVICE_TOTAL_KEYS
 ]
 
 

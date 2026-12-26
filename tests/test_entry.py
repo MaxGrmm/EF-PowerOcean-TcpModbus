@@ -391,9 +391,7 @@ async def test_diagnostics_show_every_energy_counter_at_every_stage(
     assert energy["published"]["solar_total"] == pytest.approx(4296.8)
     assert energy["device_totals"]["solar_total_raw"] == pytest.approx(4296.8)
     assert set(energy["device_totals"]) == {
-        f"{s.key}_raw"
-        for s in definitions.ENERGY_SENSOR_MAP
-        if not s.is_calculated and not s.resets_daily
+        f"{counter.total}_raw" for counter in definitions.DEVICE_COUNTERS
     }
     assert "solar_today_raw" in energy["device_daily"]
     assert energy["limits_w"][device_const.CONF_MAX_SOLAR_POWER] > 0
