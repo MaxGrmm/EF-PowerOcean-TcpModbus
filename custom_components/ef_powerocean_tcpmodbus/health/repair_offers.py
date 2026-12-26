@@ -50,10 +50,12 @@ class RepairOffer(ABC):
     def needed(self) -> bool:
         """Return whether the problem is there now."""
 
-    @property
-    def warning(self) -> str | None:
-        """Return what to log when the issue is raised, if anything."""
-        return None
+    def log_raised(self) -> None:  # noqa: B027 - an offer need not log
+        """Log what was found, when the issue is raised.
+
+        Pass values as arguments, not in the message: the watchdog tells an alert
+        the user ignored by the message without them.
+        """
 
 
 class ConfirmedOffer(RepairOffer):
@@ -136,13 +138,13 @@ class GridEnergyOffer(ConfirmedOffer):
             self.coordinator.grid_energy.registers_not_counting(dt.now())
         )
 
-    @property
-    def warning(self) -> str:
+    def log_raised(self) -> None:
         grid_energy = self.coordinator.grid_energy
-        return (
-            f"The grid energy registers have read 0 since {grid_energy.zero_since} "
-            f"while {grid_energy.kwh_while_zero:.2f} kWh went through the grid; grid "
-            "energy can be calculated from Grid Power instead"
+        _LOGGER.warning(
+            "The grid energy registers have read 0 since %s while %.2f kWh went "
+            "through the grid; grid energy can be calculated from Grid Power instead",
+            grid_energy.zero_since,
+            grid_energy.kwh_while_zero,
         )
 
     @callback
@@ -167,9 +169,8 @@ class EmulatedHoldOffer(ConfirmedOffer):
     def needed(self) -> bool:
         return self.coordinator.control.battery_switch_ignored
 
-    @property
-    def warning(self) -> str:
-        return (
+    def log_raised(self) -> None:
+        _LOGGER.warning(
             "The battery kept moving under Hold battery with the battery power "
             "switch; the inverter seems to ignore it, so the emulated Battery Hold "
             "is offered in repairs"
@@ -225,8 +226,7 @@ class RepairOffers:
             self._delete(offer)
             return
         self._raised.add(offer.kind)
-        if (warning := offer.warning) is not None:
-            _LOGGER.warning(warning)
+        offer.log_raised()
         entry = self._coordinator.config_entry
         ir.async_create_issue(
             self._coordinator.hass,

@@ -15,6 +15,7 @@ from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
     OFFERS,
     RepairOffers,
 )
+from custom_components.ef_powerocean_tcpmodbus.health.watchdog import log_alert
 
 KINDS = {
     "battery_switch_ignored",
@@ -130,6 +131,25 @@ def test_an_error_in_one_issue_neither_escapes_nor_stops_the_others(
     RepairOffers(coordinator).update()
 
     assert set(_ids(registry.created)) == {f"{kind}_entry" for kind in KINDS}
+
+
+@pytest.mark.usefixtures("registry")
+def test_an_ignored_warning_is_the_same_alert_with_other_values(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The watchdog tells alerts apart by the message without its values."""
+    alerts = set()
+    for kwh in (5.0, 5.4):
+        coordinator = _coordinator()
+        coordinator.grid_energy.kwh_while_zero = kwh
+        _start(coordinator, "grid_energy_not_counted")
+        caplog.clear()
+        RepairOffers(coordinator).update()
+        (record,) = caplog.records
+        assert f"{kwh:.2f} kWh" in record.getMessage()
+        alerts.add(log_alert(record.name, str(record.msg)))
+
+    assert len(alerts) == 1
 
 
 def test_unloading_takes_down_every_issue_of_the_entry(
