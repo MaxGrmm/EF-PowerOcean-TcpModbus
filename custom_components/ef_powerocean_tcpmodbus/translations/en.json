@@ -869,11 +869,7 @@
         },
         "device_id": {
           "name": "Inverter",
-          "description": "The inverter whose history to export. Leave out the inverter and the entity when only one inverter is set up."
-        },
-        "entity_id": {
-          "name": "Inverter entity",
-          "description": "Any entity of the inverter, such as its Battery Mode, instead of the inverter itself."
+          "description": "Only needed if you have more than one inverter."
         }
       }
     }

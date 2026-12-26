@@ -877,11 +877,7 @@
         },
         "device_id": {
           "name": "Wechselrichter",
-          "description": "Der Wechselrichter, dessen Verlauf exportiert werden soll. Wechselrichter und Entität können entfallen, wenn nur ein Wechselrichter eingerichtet ist."
-        },
-        "entity_id": {
-          "name": "Entität des Wechselrichters",
-          "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
+          "description": "Nur nötig, wenn mehrere Wechselrichter eingerichtet sind."
         }
       }
     }

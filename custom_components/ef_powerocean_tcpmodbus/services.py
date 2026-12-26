@@ -83,7 +83,7 @@ RUN_REGISTER_SCAN_SCHEMA: Final = vol.Schema(INVERTER_FIELDS)
 
 EXPORT_HISTORY_SCHEMA: Final = vol.Schema(
     {
-        **INVERTER_FIELDS,
+        vol.Optional(ATTR_DEVICE_ID): cv.string,
         vol.Optional(ATTR_START_TIME): cv.datetime,
         vol.Optional(ATTR_END_TIME): cv.datetime,
     }

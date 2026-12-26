@@ -105,7 +105,3 @@ export_history:
       selector:
         device:
           integration: ef_powerocean_tcpmodbus
-    entity_id:
-      selector:
-        entity:
-          integration: ef_powerocean_tcpmodbus
