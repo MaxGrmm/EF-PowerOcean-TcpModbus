@@ -869,11 +869,11 @@
       "fields": {
         "start_time": {
           "name": "Beginn",
-          "description": "Beginn des Zeitraums, der bis zu 24 Stunden lang sein kann. Ohne Beginn und Ende wird die letzte Stunde exportiert."
+          "description": "Beginn des Zeitraums, der bis zu 24 Stunden lang sein kann. Standard: letzte Stunde."
         },
         "end_time": {
           "name": "Ende",
-          "description": "Ende des Zeitraums. Ohne Angabe eine Stunde nach dem Beginn."
+          "description": "Ende des Zeitraums. Standard: 1 Stunde nach dem Beginn."
         },
         "device_id": {
           "name": "Wechselrichter",

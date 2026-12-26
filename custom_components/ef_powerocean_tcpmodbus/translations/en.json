@@ -861,11 +861,11 @@
       "fields": {
         "start_time": {
           "name": "Start",
-          "description": "Start of the period, up to 24 hours. Leave out the start and the end for the last hour."
+          "description": "Start of the period, which can be up to 24 hours long. Default: last 1 hour."
         },
         "end_time": {
           "name": "End",
-          "description": "End of the period. One hour after the start if left out."
+          "description": "End of the period. Default: 1 hour after the start."
         },
         "device_id": {
           "name": "Inverter",
