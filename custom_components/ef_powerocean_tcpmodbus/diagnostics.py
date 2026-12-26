@@ -107,6 +107,8 @@ async def async_get_config_entry_diagnostics(
                 "state": str(coordinator.register_scan.state),
                 "last_report": coordinator.register_scan.last_report,
             },
+            # The last history exported here, as the lines of a CSV file.
+            "history_export": coordinator.history_export.last_report,
             # The readings each time a reading check started failing, kept across
             # restarts, so a report filed later still shows what the inverter sent.
             "reading_check_snapshots": [

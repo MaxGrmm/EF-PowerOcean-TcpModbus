@@ -25,10 +25,13 @@ SERVICE_SET_BATTERY_COMMAND: Final = "set_battery_command"
 SERVICE_RUN_CONTROL_TEST: Final = "run_control_test"
 SERVICE_CANCEL_CONTROL_TEST: Final = "cancel_control_test"
 SERVICE_RUN_REGISTER_SCAN: Final = "run_register_scan"
+SERVICE_EXPORT_HISTORY: Final = "export_history"
 ATTR_CONFIRM: Final = "confirm"
 ATTR_POWER: Final = "power"
 ATTR_CHARGE_LIMIT_SOC: Final = "charge_limit_soc"
 ATTR_EXPIRE_IN: Final = "expire_in"
+ATTR_START_TIME: Final = "start_time"
+ATTR_END_TIME: Final = "end_time"
 
 # Numbers are coerced because external controllers such as Predbat send templated
 # strings.
@@ -77,6 +80,14 @@ CANCEL_CONTROL_TEST_SCHEMA: Final = vol.Schema(INVERTER_FIELDS)
 
 # Read-only, so it needs no confirmation.
 RUN_REGISTER_SCAN_SCHEMA: Final = vol.Schema(INVERTER_FIELDS)
+
+EXPORT_HISTORY_SCHEMA: Final = vol.Schema(
+    {
+        vol.Optional(ATTR_DEVICE_ID): cv.string,
+        vol.Optional(ATTR_START_TIME): cv.datetime,
+        vol.Optional(ATTR_END_TIME): cv.datetime,
+    }
+)
 
 
 def async_setup_services(hass: HomeAssistant) -> None:
@@ -171,6 +182,18 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_RUN_REGISTER_SCAN,
         async_run_register_scan,
         schema=RUN_REGISTER_SCAN_SCHEMA,
+    )
+
+    async def async_export_history(call: ServiceCall) -> None:
+        await _coordinator_for(hass, call.data).history_export.async_run(
+            call.data.get(ATTR_START_TIME), call.data.get(ATTR_END_TIME)
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_EXPORT_HISTORY,
+        async_export_history,
+        schema=EXPORT_HISTORY_SCHEMA,
     )
 
 

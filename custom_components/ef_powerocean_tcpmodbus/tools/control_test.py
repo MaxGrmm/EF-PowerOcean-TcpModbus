@@ -37,7 +37,6 @@ from homeassistant.components import persistent_notification
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import device_registry
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt
 
@@ -91,6 +90,7 @@ from ..powerocean.models import (
     deviation_state,
 )
 from ..powerocean.registers import REGISTERS_BY_KEY, RegisterType, encode_register
+from . import device_id, device_page
 
 if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator
@@ -1046,17 +1046,9 @@ class ControlTest:
         ]
         if self._report_path:
             lines.append(f"The report is saved as `{self._report_path}`.")
-        # The diagnostics download itself needs a signed URL that expires within
-        # a minute, so the link goes to the device page, whose menu offers it.
-        device_id = self._device_id()
-        device_page = (
-            f"[device page](/config/devices/device/{device_id})"
-            if device_id
-            else "device page"
-        )
         lines.append(
-            f"To share it, open the inverter's {device_page}, choose **Download "
-            "diagnostics** from its ⋮ menu, and attach the file to a "
+            f"To share it, open the inverter's {device_page(self._coordinator)}, "
+            "choose **Download diagnostics** from its ⋮ menu, and attach the file to a "
             "[Control test report](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus"
             "/issues/new?template=control_test_report.yml) issue."
         )
@@ -1067,17 +1059,9 @@ class ControlTest:
             notification_id=self._notification_id(),
         )
 
-    def _device_id(self) -> str | None:
-        coordinator = self._coordinator
-        devices = device_registry.async_entries_for_config_entry(
-            device_registry.async_get(coordinator.hass),
-            coordinator.config_entry.entry_id,
-        )
-        return devices[0].id if devices else None
-
     def _fire(self, event: str, data: dict[str, Any]) -> None:
         self._coordinator.hass.bus.async_fire(
-            event, {"device_id": self._device_id(), **data}
+            event, {"device_id": device_id(self._coordinator), **data}
         )
 
     async def _save(self, report: ControlTestReport) -> None:

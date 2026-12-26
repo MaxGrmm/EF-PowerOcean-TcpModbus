@@ -854,6 +854,24 @@
           "description": "Any entity of the inverter, such as its Battery Mode, instead of the inverter itself."
         }
       }
+    },
+    "export_history": {
+      "name": "Export history",
+      "description": "Collects the power, state of charge and battery control values of a period from Home Assistant's history, to show what led to a problem. The export is added to the diagnostics download, ready to attach to a GitHub issue.",
+      "fields": {
+        "start_time": {
+          "name": "Start",
+          "description": "Start of the period, which can be up to 24 hours long. Default: last 1 hour."
+        },
+        "end_time": {
+          "name": "End",
+          "description": "End of the period. Default: 1 hour after the start."
+        },
+        "device_id": {
+          "name": "Inverter",
+          "description": "Only needed if you have more than one inverter."
+        }
+      }
     }
   },
   "exceptions": {
@@ -961,6 +979,15 @@
     },
     "read_failed": {
       "message": "Could not read the inverter. The entities stay unavailable until the next read is successful."
+    },
+    "history_unavailable": {
+      "message": "Home Assistant's history is not available, as the Recorder integration is not running."
+    },
+    "history_period": {
+      "message": "The start must be in the past and before the end, and the period at most {hours} hours long."
+    },
+    "history_empty": {
+      "message": "There is no history between {start} and {end}. Home Assistant may have deleted it already."
     }
   },
   "device_automation": {

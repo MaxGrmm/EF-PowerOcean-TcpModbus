@@ -93,3 +93,15 @@ run_register_scan:
       selector:
         entity:
           integration: ef_powerocean_tcpmodbus
+export_history:
+  fields:
+    start_time:
+      selector:
+        datetime:
+    end_time:
+      selector:
+        datetime:
+    device_id:
+      selector:
+        device:
+          integration: ef_powerocean_tcpmodbus

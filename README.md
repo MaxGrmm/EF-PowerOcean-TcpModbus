@@ -439,6 +439,17 @@ To enable debug logging without editing `configuration.yaml`:
 When reporting a problem, attach the log and the diagnostics download from the device
 page, after checking it for anything you would rather not share.
 
+To show what led to the problem, run the [**Export history** action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.export_history) first. It adds the
+powers, the state of charge and the battery control of a period of up to 24 hours to the
+diagnostics download. Without times, it takes the last hour:
+
+```yaml
+action: ef_powerocean_tcpmodbus.export_history
+data:
+  start_time: "2026-12-24 17:00:00"
+  end_time: "2026-12-24 18:00:00"
+```
+
 #### Alert verbosity
 
 **Alert verbosity** in the integration's settings sets how much the integration
