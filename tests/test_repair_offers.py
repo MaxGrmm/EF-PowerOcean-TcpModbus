@@ -13,6 +13,9 @@ from custom_components.ef_powerocean_tcpmodbus.const import DOMAIN
 from custom_components.ef_powerocean_tcpmodbus.health import issues
 from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
     OFFERS,
+    ConfirmedOffer,
+    HeldTotalsOffer,
+    RepairOffer,
     RepairOffers,
 )
 from custom_components.ef_powerocean_tcpmodbus.health.watchdog import log_alert
@@ -150,6 +153,14 @@ def test_an_ignored_warning_is_the_same_alert_with_other_values(
         alerts.add(log_alert(record.name, str(record.msg)))
 
     assert len(alerts) == 1
+
+
+def test_only_an_offer_with_a_dialog_is_fixable() -> None:
+    """Without one, its issue would open the held totals dialog."""
+    for offer in OFFERS:
+        has_dialog = offer is HeldTotalsOffer or issubclass(offer, ConfirmedOffer)
+        assert offer.fixable is has_dialog, offer.kind
+    assert not RepairOffer.fixable
 
 
 def test_unloading_takes_down_every_issue_of_the_entry(

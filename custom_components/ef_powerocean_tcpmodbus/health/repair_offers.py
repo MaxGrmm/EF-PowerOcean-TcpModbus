@@ -38,7 +38,8 @@ class RepairOffer(ABC):
 
     # Names the issue and its texts in the translations.
     kind: ClassVar[str]
-    fixable: ClassVar[bool] = True
+    # Only with a dialog in repairs.py, which every ConfirmedOffer has.
+    fixable: ClassVar[bool] = False
     severity: ClassVar[ir.IssueSeverity] = ir.IssueSeverity.WARNING
     learn_more_url: ClassVar[str | None] = None
 
@@ -61,6 +62,8 @@ class RepairOffer(ABC):
 class ConfirmedOffer(RepairOffer):
     """A problem with one fix, made once the user has read what it does."""
 
+    fixable = True
+
     @property
     def placeholders(self) -> dict[str, str]:
         """Return what the dialog's text fills in."""
@@ -82,7 +85,6 @@ class ModbusDisabled(RepairOffer):
     """The telemetry looks like Modbus is off, which only the installer can change."""
 
     kind = "modbus_disabled"
-    fixable = False
     severity = ir.IssueSeverity.ERROR
     learn_more_url = "https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#prerequisites"
 
@@ -95,6 +97,7 @@ class HeldTotalsOffer(RepairOffer):
     """Energy totals held for over a day: keep them, or take the inverter's."""
 
     kind = "energy_totals_held"
+    fixable = True
 
     @property
     def needed(self) -> bool:
