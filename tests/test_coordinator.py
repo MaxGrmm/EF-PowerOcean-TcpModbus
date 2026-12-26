@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 import itertools
 import struct
-from collections import deque
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Protocol
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -23,14 +22,10 @@ from homeassistant.util import dt as dt_util
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, models
 from custom_components.ef_powerocean_tcpmodbus import coordinator as coordinator_module
 from custom_components.ef_powerocean_tcpmodbus import modbus as modbus_module
-from custom_components.ef_powerocean_tcpmodbus.control import ControlManager
-from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowConfigEntry
+from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
 from custom_components.ef_powerocean_tcpmodbus.energy_processor import EnergyProcessor
 from custom_components.ef_powerocean_tcpmodbus.health import outage
-from custom_components.ef_powerocean_tcpmodbus.health.announcer import Announcer
-from custom_components.ef_powerocean_tcpmodbus.identity import IdentityGuard
 from custom_components.ef_powerocean_tcpmodbus.modbus import (
-    ModbusClient,
     ModbusError,
     ModbusReadRejected,
 )
@@ -39,11 +34,8 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import models as devic
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
-from custom_components.ef_powerocean_tcpmodbus.powerocean.grid_energy import (
-    GridEnergyIntegrator,
-)
 from custom_components.ef_powerocean_tcpmodbus.powerocean.telemetry import TelemetryData
-from tests.harness import MockConfigEntry, emulated_traits
+from tests.harness import MockConfigEntry
 
 
 def _set_verified(coordinator: Any, verified: bool) -> None:
@@ -51,17 +43,35 @@ def _set_verified(coordinator: Any, verified: bool) -> None:
     coordinator.identity_guard._verified = verified
 
 
+SERIAL = "HJ31ZAS2TEST0001"
+
+
+class Build(Protocol):
+    """Makes a coordinator, as Home Assistant does when the entry loads."""
+
+    def __call__(
+        self,
+        stored: dict[str, Any] | None = None,
+        *,
+        unique_id: str = SERIAL,
+        **options: Any,
+    ) -> Any: ...
+
+
 @pytest.fixture
-def coordinator():
-    instance = coordinator_module.EcoflowCoordinator.__new__(
-        coordinator_module.EcoflowCoordinator
-    )
-    instance._last_checked_data = {}
-    instance._last_checked_time = None
-    instance.data = cast(dict[str, Any], None)
-    instance._modbus_client = cast(
-        ModbusClient,
-        SimpleNamespace(
+def build(monkeypatch: pytest.MonkeyPatch) -> Build:
+    """Return a function that makes a coordinator on a client and a store to script.
+
+    *stored* is the state the last run saved, and *options* are the entry's.
+    """
+
+    def make(
+        stored: dict[str, Any] | None = None,
+        *,
+        unique_id: str = SERIAL,
+        **options: Any,
+    ) -> EcoflowCoordinator:
+        client = SimpleNamespace(
             connected=True,
             reachable=True,
             answers=0,
@@ -70,62 +80,32 @@ def coordinator():
             close=Mock(),
             block_writes=Mock(),
             allow_writes=Mock(),
-        ),
-    )
-    instance.hass = Mock()
-    instance.host = "192.0.2.10"
-    instance.port = 502
-    instance.config_entry = cast(
-        EcoflowConfigEntry,
-        SimpleNamespace(entry_id="entry", unique_id="R371ZD1AZH3X0450", options={}),
-    )
-    instance.identity_guard = IdentityGuard(
-        instance.hass, instance.config_entry, instance._modbus_client, instance.host
-    )
-    _set_verified(instance, True)
-    instance._status = None
-    instance._store = None
-    instance.identity = device_models.DeviceIdentity()
-    instance._consecutive_modbus_disabled_reads = 0
-    instance._announcer = Announcer()
-    instance._optional_stalls = {}
-    instance._battery_capacity_wh = None
-    instance._raw_blocks = {}
-    instance._check_snapshots = deque(maxlen=const.READING_CHECK_SNAPSHOTS)
-    instance._ena_calc_solar_power = False
-    instance._ena_calc_grid_energy = False
-    instance._grid_energy = GridEnergyIntegrator()
-    instance.inverter_model = const.DEFAULT_INVERTER_MODEL
-    instance._register_blocks = register_map.register_blocks_for(
-        instance.inverter_model
-    )
-    instance._registers_by_key = {
-        register.key: register
-        for block in instance._register_blocks
-        for register in block.registers
-    }
-    instance.limits = {
-        device_const.CONF_MAX_GRID_POWER: 15_000,
-        device_const.CONF_MAX_SOLAR_POWER: 12_000,
-        device_const.CONF_MAX_BATTERY_CHARGED_POWER: 5_000,
-        device_const.CONF_MAX_BATTERY_DISCHARGED_POWER: 6_600,
-    }
-    instance.control = ControlManager(
-        instance._modbus_client,
-        registers_by_key=instance._registers_by_key,
-        limits=instance.limits,
-        inverter_model=instance.inverter_model,
-        enabled=False,
-        scan_interval_s=const.DEFAULT_SCAN_INTERVAL_S,
-        on_update=Mock(),
-        on_refresh=AsyncMock(),
-        write_setting=instance._async_write_register,
-        on_command_expired=Mock(),
-        traits=emulated_traits(instance.inverter_model),
-    )
-    instance._energy_processor = EnergyProcessor(instance.limits)
-    instance._energy_offsets = {}
-    return instance
+        )
+        store = SimpleNamespace(
+            async_load=AsyncMock(return_value=stored), async_delay_save=Mock()
+        )
+        monkeypatch.setattr(coordinator_module, "create_client", lambda *_: client)
+        monkeypatch.setattr(coordinator_module, "state_store", lambda *_: store)
+        entry = MockConfigEntry(
+            domain=const.DOMAIN,
+            entry_id="entry",
+            unique_id=unique_id,
+            minor_version=3,
+            data={const.CONF_HOST: "192.0.2.10", const.CONF_PORT: 502},
+            options={const.CONF_BATTERY_COUNT: 1, **options},
+        )
+        instance = EcoflowCoordinator(Mock(data={}), entry)
+        # As after a first connect that showed the entry's serial.
+        _set_verified(instance, True)
+        client.block_writes.reset_mock()
+        return instance
+
+    return make
+
+
+@pytest.fixture
+def coordinator(build: Build) -> Any:
+    return build()
 
 
 def validate_totals(
@@ -183,8 +163,8 @@ async def test_modbus_control_enablement_comes_from_config_entry(
     ("capacity_wh", "charge_w", "discharge_w"),
     (
         (10_000, 5_106, 8_160),  # 10000 Wh, as two old 5 kWh modules read
-        (0, 5_000, 6_600),  # a zero reading keeps the module-count limits
-        (589_824_000, 5_000, 6_600),  # an absurd reading too
+        (0, 4_100, 6_552),  # a zero reading keeps the module-count limits
+        (589_824_000, 4_100, 6_552),  # an absurd reading too
     ),
 )
 def test_battery_limits_follow_the_reported_capacity(
@@ -246,17 +226,14 @@ def test_an_implausible_first_capacity_is_unknown(
 
 
 def test_the_kept_capacity_survives_a_restart(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A battery still asleep after a restart is not of unknown size."""
     now = datetime(2026, 10, 23, 22, tzinfo=UTC)
+    coordinator = build()
     run_update(coordinator, {"battery_capacity": 10_000.0}, now, monkeypatch)
-    stored = coordinator._persisted_state()
 
-    coordinator._battery_capacity_wh = None
-    coordinator._store = SimpleNamespace(
-        async_load=AsyncMock(return_value=stored), async_delay_save=Mock()
-    )
+    coordinator = build(coordinator._persisted_state())
     asyncio.run(coordinator.async_load_persisted_state())
     asleep = run_update(
         coordinator,
@@ -310,12 +287,12 @@ def test_reports_modbus_disabled_after_consecutive_read_threshold(
     assert coordinator.is_modbus_disabled is expected
 
 
-def test_seeds_baseline_from_legacy_persisted_state(coordinator) -> None:
+def test_seeds_baseline_from_legacy_persisted_state(build: Build) -> None:
     stored = {
         "last_checked_data": {"grid_import_total": 12.5},
         "last_checked_time": "2026-08-07T12:00:00+00:00",
     }
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
+    coordinator = build(stored)
 
     asyncio.run(coordinator.async_load_persisted_state())
 
@@ -325,7 +302,8 @@ def test_seeds_baseline_from_legacy_persisted_state(coordinator) -> None:
     assert coordinator._energy_processor.last_rollover is None
 
 
-def test_persisted_state_round_trips(coordinator) -> None:
+def test_persisted_state_round_trips(build: Build) -> None:
+    coordinator = build()
     coordinator._last_checked_data = {"grid_import_total": 12.5}
     coordinator._last_checked_time = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
     coordinator._energy_processor.accepted_at = {
@@ -334,15 +312,7 @@ def test_persisted_state_round_trips(coordinator) -> None:
     coordinator._energy_processor.daily_snapshots = {"grid_import_today": 10.0}
     coordinator._energy_processor.last_rollover = datetime(2026, 8, 7, 0, 0, tzinfo=UTC)
 
-    stored = coordinator._persisted_state()
-
-    coordinator._last_checked_data = {}
-    coordinator._last_checked_time = None
-    coordinator._energy_processor.accepted_at = {}
-    coordinator._energy_processor.daily_snapshots = {}
-    coordinator._energy_processor.last_rollover = None
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
-
+    coordinator = build(coordinator._persisted_state())
     asyncio.run(coordinator.async_load_persisted_state())
 
     assert coordinator._last_checked_data == {"grid_import_total": 12.5}
@@ -356,15 +326,12 @@ def test_persisted_state_round_trips(coordinator) -> None:
 
 
 @pytest.mark.parametrize("model", list(device_models.InverterModel))
-def test_state_saved_at_the_current_revision_is_kept(coordinator, model) -> None:
-    coordinator.inverter_model = model
+def test_state_saved_at_the_current_revision_is_kept(build: Build, model) -> None:
+    coordinator = build(inverter_model=model)
     coordinator._last_checked_data = {"grid_import_total": 12.5}
     coordinator._energy_processor.daily_snapshots = {"grid_import_today": 10.0}
-    stored = coordinator._persisted_state()
-    coordinator._last_checked_data = {}
-    coordinator._energy_processor.daily_snapshots = {}
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
 
+    coordinator = build(coordinator._persisted_state(), inverter_model=model)
     asyncio.run(coordinator.async_load_persisted_state())
 
     assert coordinator._last_checked_data == {"grid_import_total": 12.5}
@@ -379,13 +346,12 @@ def test_state_saved_at_the_current_revision_is_kept(coordinator, model) -> None
         if model.traits.energy_state_revision == 0
     ],
 )
-def test_state_saved_without_a_revision_is_kept(coordinator, model) -> None:
-    coordinator.inverter_model = model
+def test_state_saved_without_a_revision_is_kept(build: Build, model) -> None:
     stored = {
         "last_checked_data": {"grid_import_total": 12.5},
         "daily_energy_snapshots": {"grid_import_today": 10.0},
     }
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
+    coordinator = build(stored, inverter_model=model)
 
     asyncio.run(coordinator.async_load_persisted_state())
 
@@ -394,10 +360,11 @@ def test_state_saved_without_a_revision_is_kept(coordinator, model) -> None:
 
 
 def test_ocean_2_plus_energy_state_from_beta_2_is_dropped(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Counters 1000x too large would read as a decrease and be held forever."""
-    coordinator.inverter_model = device_models.InverterModel.OCEAN_2_PLUS_SINGLE_PHASE
+    model = device_models.InverterModel.OCEAN_2_PLUS_SINGLE_PHASE
+    coordinator = build(inverter_model=model)
     coordinator.control._sender.battery_saver = True
     stored = {
         **coordinator._persisted_state(),
@@ -406,10 +373,7 @@ def test_ocean_2_plus_energy_state_from_beta_2_is_dropped(
         "daily_energy_snapshots": {"grid_import_today": 10000.0},
     }
     del stored["energy_state_revision"]
-    coordinator.control._sender.battery_saver = False
-    coordinator._store = SimpleNamespace(
-        async_load=AsyncMock(return_value=stored), async_delay_save=Mock()
-    )
+    coordinator = build(stored, inverter_model=model)
 
     asyncio.run(coordinator.async_load_persisted_state())
 
@@ -430,13 +394,12 @@ def test_ocean_2_plus_energy_state_from_beta_2_is_dropped(
     assert result["grid_import_today"] == 2.5
 
 
-def test_control_state_is_persisted_with_the_coordinators(coordinator) -> None:
+def test_control_state_is_persisted_with_the_coordinators(build: Build) -> None:
     """The manager owns the values; the coordinator only carries them to the store."""
+    coordinator = build()
     coordinator.control._sender.battery_saver = True
 
-    stored = coordinator._persisted_state()
-    coordinator.control._sender.battery_saver = False
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
+    coordinator = build(coordinator._persisted_state())
 
     asyncio.run(coordinator.async_load_persisted_state())
 
@@ -476,8 +439,6 @@ def _accept_updates(coordinator, monkeypatch: pytest.MonkeyPatch) -> None:
     coordinator._energy_processor.clamp_calculated = Mock(
         side_effect=lambda data, _prev, **_: data
     )
-    coordinator._ena_calc_solar_power = False
-    coordinator._store = None
     monkeypatch.setattr(dt_util, "now", lambda: now)
     monkeypatch.setattr(
         TelemetryData,
@@ -532,7 +493,6 @@ def test_control_sees_the_derived_solar_power_not_the_raw_register(
     coordinator._energy_processor.clamp_calculated = Mock(
         side_effect=lambda data, _prev, **_: data
     )
-    coordinator._ena_calc_solar_power = True
     coordinator.control.async_poll = AsyncMock()
     monkeypatch.setattr(dt_util, "now", lambda: now)
     monkeypatch.setattr(TelemetryData, "from_mapping", Mock(return_value=object()))
@@ -706,13 +666,13 @@ def test_a_bug_while_reading_is_raised_not_published_as_partial_data(
 
 
 def test_persisted_state_after_reload_clamps_total_reset(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stored = {
         "last_checked_data": {"grid_import_total": 10.0},
         "last_checked_time": "2026-08-07T11:59:30+00:00",
     }
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
+    coordinator = build(stored)
     asyncio.run(coordinator.async_load_persisted_state())
 
     now = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
@@ -864,7 +824,6 @@ def test_clamps_derived_house_energy_rounding_jitter(
     }
     coordinator._last_checked_time = now - timedelta(seconds=5)
     coordinator._last_checked_data = previous
-    coordinator._ena_calc_solar_power = False
     coordinator._energy_processor.daily_snapshots = {
         "solar_today": 100.0,
         "grid_import_today": 100.0,
@@ -905,7 +864,6 @@ def test_clamps_derived_house_energy_jitter_during_raw_counter_reset(
     }
     coordinator._last_checked_time = now - timedelta(seconds=5)
     coordinator._last_checked_data = previous
-    coordinator._ena_calc_solar_power = False
     coordinator._energy_processor.daily_snapshots = {
         "solar_today": 100.0,
         "grid_import_today": 100.0,
@@ -1055,7 +1013,6 @@ def test_floors_derived_house_energy_at_zero_without_baseline(
     }
     coordinator._last_checked_time = None
     coordinator._last_checked_data = {}
-    coordinator._ena_calc_solar_power = False
     coordinator._energy_processor.daily_snapshots = {
         "solar_today": 100.0,
         "grid_import_today": 100.0,
@@ -1102,9 +1059,9 @@ def _float_words(value: float, high_word_first: bool) -> list[int]:
 
 
 def _read_energy_and_power(
-    coordinator, model: device_models.InverterModel, energy, power
+    build: Build, model: device_models.InverterModel, energy, power
 ):
-    coordinator.inverter_model = model
+    coordinator = build(inverter_model=model)
     coordinator._register_blocks = (
         register_map.RegisterBlock(
             (
@@ -1124,18 +1081,18 @@ def _read_energy_and_power(
     return asyncio.run(coordinator.async_get_raw_data())
 
 
-def test_reads_ocean_2_energy_counters_as_kilowatt_hours(coordinator) -> None:
+def test_reads_ocean_2_energy_counters_as_kilowatt_hours(build: Build) -> None:
     """The three-phase Ocean 2 reports its energy counters in Wh."""
     result = _read_energy_and_power(
-        coordinator, device_models.InverterModel.OCEAN_2_THREE_PHASE, 11840.0, 517.0
+        build, device_models.InverterModel.OCEAN_2_THREE_PHASE, 11840.0, 517.0
     )
 
     assert result == {"solar_today": 11.84, "grid_power": 517.0}
 
 
-def test_other_models_report_energy_counters_in_kilowatt_hours(coordinator) -> None:
+def test_other_models_report_energy_counters_in_kilowatt_hours(build: Build) -> None:
     result = _read_energy_and_power(
-        coordinator, device_models.InverterModel.POWEROCEAN_PLUS, 11.84, 517.0
+        build, device_models.InverterModel.POWEROCEAN_PLUS, 11.84, 517.0
     )
 
     assert result == {"solar_today": 11.84, "grid_power": 517.0}
@@ -1312,7 +1269,7 @@ def test_enum_sensors_declare_their_options() -> None:
 
 
 def _device_info_registers(
-    serial: str = "R371ZD1AZH3X0450",
+    serial: str = "HJ31ZAS2TEST0001",
     product_number: int = 3,
     product_category: int = 1,
     firmware: int = 0x03001313,
@@ -1336,8 +1293,8 @@ def _device_info_registers(
     return registers
 
 
-def test_reads_the_device_info_block_then_the_extra_registers(coordinator) -> None:
-    coordinator.inverter_model = device_models.InverterModel.POWEROCEAN_PLUS
+def test_reads_the_device_info_block_then_the_extra_registers(build: Build) -> None:
+    coordinator = build(inverter_model=device_models.InverterModel.POWEROCEAN_PLUS)
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=[_device_info_registers(), [0x0001], [1]]
     )
@@ -1345,7 +1302,7 @@ def test_reads_the_device_info_block_then_the_extra_registers(coordinator) -> No
     asyncio.run(coordinator.async_read_device_info())
 
     assert coordinator.identity == device_models.DeviceIdentity(
-        serial_number="R371ZD1AZH3X0450",
+        serial_number="HJ31ZAS2TEST0001",
         firmware_version="3.0.19.19",
         product_number=3,
         product_category=1,
@@ -1357,14 +1314,14 @@ def test_reads_the_device_info_block_then_the_extra_registers(coordinator) -> No
     assert [call.args for call in reads] == [(40002, 12), (40001, 1), (40014, 1)]
 
 
-def test_reads_device_info_of_a_three_phase_ocean_2(coordinator) -> None:
+def test_reads_device_info_of_a_three_phase_ocean_2(build: Build) -> None:
     """A configured Ocean 2 is read high word first."""
     registers = _device_info_registers(product_number=4, product_category=1)
     firmware_index = register_map.DEVICE_INFO_BLOCK.index_of(
         register_map.FIRMWARE_VERSION
     )
     registers[firmware_index], registers[firmware_index + 1] = 0x0100, 0x034F
-    coordinator.inverter_model = device_models.InverterModel.OCEAN_2_THREE_PHASE
+    coordinator = build(inverter_model=device_models.InverterModel.OCEAN_2_THREE_PHASE)
     coordinator._modbus_client.async_read = AsyncMock(return_value=registers)
 
     asyncio.run(coordinator.async_read_device_info())
@@ -1372,7 +1329,7 @@ def test_reads_device_info_of_a_three_phase_ocean_2(coordinator) -> None:
     assert coordinator.identity.firmware_version == "1.0.3.79"
 
 
-def test_the_configured_model_decides_how_the_device_is_read(coordinator) -> None:
+def test_the_configured_model_decides_how_the_device_is_read(build: Build) -> None:
     """What the device reports only pre-fills the config flow.
 
     A PowerOcean configured by hand stays a PowerOcean even when the product
@@ -1383,7 +1340,7 @@ def test_the_configured_model_decides_how_the_device_is_read(coordinator) -> Non
         register_map.FIRMWARE_VERSION
     )
     registers[firmware_index], registers[firmware_index + 1] = 0x034F, 0x0100
-    coordinator.inverter_model = device_models.InverterModel.POWEROCEAN_PLUS
+    coordinator = build(inverter_model=device_models.InverterModel.POWEROCEAN_PLUS)
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=[registers, [0x0100], [1]]
     )
@@ -1406,7 +1363,7 @@ def test_a_failed_device_info_read_leaves_the_connection_to_the_poll(
 
 
 def test_a_failed_device_info_read_keeps_what_was_known(coordinator) -> None:
-    coordinator.identity.serial_number = "R371ZD1AZH3X0450"
+    coordinator.identity.serial_number = "HJ31ZAS2TEST0001"
     coordinator.identity.firmware_version = "3.0.19.19"
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=ModbusError("timeout")
@@ -1414,7 +1371,7 @@ def test_a_failed_device_info_read_keeps_what_was_known(coordinator) -> None:
 
     asyncio.run(coordinator.async_read_device_info())
 
-    assert coordinator.identity.serial_number == "R371ZD1AZH3X0450"
+    assert coordinator.identity.serial_number == "HJ31ZAS2TEST0001"
     assert coordinator.identity.firmware_version == "3.0.19.19"
 
 
@@ -1431,7 +1388,7 @@ def test_a_refused_protocol_version_leaves_the_rest_of_the_device_info(
 
     asyncio.run(coordinator.async_read_device_info())
 
-    assert coordinator.identity.serial_number == "R371ZD1AZH3X0450"
+    assert coordinator.identity.serial_number == "HJ31ZAS2TEST0001"
     assert coordinator.identity.protocol_version is None
     assert coordinator._device_info_values() == {
         "protocol_version": None,
@@ -1557,9 +1514,9 @@ def test_raw_data_raises_when_reconnect_fails(coordinator) -> None:
 # ── Optional registers ────────────────────────────────────────────────────────
 
 
-def _optional_block_coordinator(coordinator):
+def _optional_block_coordinator(build: Build) -> Any:
     """A coordinator on an Ocean 2, with one required and one optional block."""
-    coordinator.inverter_model = device_models.InverterModel.OCEAN_2_THREE_PHASE
+    coordinator = build(inverter_model=device_models.InverterModel.OCEAN_2_THREE_PHASE)
     coordinator._modbus_client.connected = True
     coordinator._register_blocks = (
         register_map.RegisterBlock(
@@ -1589,9 +1546,9 @@ def _optional_block_coordinator(coordinator):
     return coordinator
 
 
-def test_a_refused_optional_block_is_probed_register_by_register(coordinator) -> None:
+def test_a_refused_optional_block_is_probed_register_by_register(build: Build) -> None:
     """One register the firmware lacks must not blank the rest of the poll."""
-    _optional_block_coordinator(coordinator)
+    coordinator = _optional_block_coordinator(build)
     rejected = ModbusReadRejected("illegal", exception_code=2)
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=[[55], rejected, rejected, [30]]
@@ -1614,9 +1571,9 @@ def test_a_refused_optional_block_is_probed_register_by_register(coordinator) ->
     coordinator._modbus_client.close.assert_not_called()
 
 
-def test_a_busy_optional_block_is_skipped_for_one_poll_only(coordinator) -> None:
+def test_a_busy_optional_block_is_skipped_for_one_poll_only(build: Build) -> None:
     """Device busy says nothing about whether the register exists."""
-    _optional_block_coordinator(coordinator)
+    coordinator = _optional_block_coordinator(build)
     busy = ModbusReadRejected("busy", exception_code=6)
     coordinator._modbus_client.async_read = AsyncMock(side_effect=[[55], busy])
 
@@ -1631,8 +1588,8 @@ def test_a_busy_optional_block_is_skipped_for_one_poll_only(coordinator) -> None
     coordinator._modbus_client.close.assert_not_called()
 
 
-def test_a_refused_required_block_still_fails_the_poll(coordinator) -> None:
-    _optional_block_coordinator(coordinator)
+def test_a_refused_required_block_still_fails_the_poll(build: Build) -> None:
+    coordinator = _optional_block_coordinator(build)
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=ModbusReadRejected("illegal", exception_code=2)
     )
@@ -1699,7 +1656,7 @@ def test_the_expected_serial_verifies_the_device_and_allows_writes(
     coordinator, issues
 ) -> None:
     _set_verified(coordinator, False)
-    coordinator._modbus_client.async_read = _device_info_reads("R371ZD1AZH3X0450")
+    coordinator._modbus_client.async_read = _device_info_reads("HJ31ZAS2TEST0001")
 
     asyncio.run(coordinator.async_read_device_info())
 
@@ -1711,16 +1668,16 @@ def test_the_expected_serial_verifies_the_device_and_allows_writes(
 def test_another_serial_blocks_writes_and_keeps_the_known_identity(
     coordinator, issues
 ) -> None:
-    coordinator.identity.serial_number = "R371ZD1AZH3X0450"
-    coordinator._modbus_client.async_read = _device_info_reads("R371ZD1AZH3X9999")
+    coordinator.identity.serial_number = "HJ31ZAS2TEST0001"
+    coordinator._modbus_client.async_read = _device_info_reads("HJ31ZAS2OTHER002")
 
     asyncio.run(coordinator.async_read_device_info())
 
     assert not coordinator.identity_verified
-    assert coordinator.identity.serial_number == "R371ZD1AZH3X0450"
+    assert coordinator.identity.serial_number == "HJ31ZAS2TEST0001"
     key, placeholders = coordinator._modbus_client.block_writes.call_args.args
     assert key == "identity_mismatch"
-    assert placeholders["found"] == "R371ZD1AZH3X9999"
+    assert placeholders["found"] == "HJ31ZAS2OTHER002"
     coordinator._modbus_client.allow_writes.assert_not_called()
     issues.created.assert_called_once()
     assert issues.created.call_args.kwargs["translation_key"] == "identity_mismatch"
@@ -1731,7 +1688,7 @@ def test_a_poll_against_another_device_fails_without_reading_telemetry(
     coordinator,
 ) -> None:
     _set_verified(coordinator, False)
-    coordinator._modbus_client.async_read = _device_info_reads("R371ZD1AZH3X9999")
+    coordinator._modbus_client.async_read = _device_info_reads("HJ31ZAS2OTHER002")
 
     with pytest.raises(coordinator_module.IdentityMismatch):
         asyncio.run(coordinator._async_update_data())
@@ -1742,10 +1699,10 @@ def test_a_poll_against_another_device_fails_without_reading_telemetry(
 
 
 def test_the_right_device_coming_back_clears_the_mismatch(coordinator, issues) -> None:
-    coordinator._modbus_client.async_read = _device_info_reads("R371ZD1AZH3X9999")
+    coordinator._modbus_client.async_read = _device_info_reads("HJ31ZAS2OTHER002")
     asyncio.run(coordinator.async_read_device_info())
 
-    coordinator._modbus_client.async_read = _device_info_reads("R371ZD1AZH3X0450")
+    coordinator._modbus_client.async_read = _device_info_reads("HJ31ZAS2TEST0001")
     asyncio.run(coordinator.async_read_device_info())
 
     assert coordinator.identity_verified
@@ -1765,22 +1722,22 @@ def test_an_unreadable_serial_keeps_a_known_device_unverified(coordinator) -> No
 
 
 @pytest.mark.usefixtures("issues")
-def test_an_entry_without_a_known_serial_pins_the_first_one_seen(coordinator) -> None:
-    coordinator.config_entry.unique_id = "192.0.2.10:502"
-    coordinator._modbus_client.async_read = _device_info_reads("R371ZD1AZH3X0450")
+def test_an_entry_without_a_known_serial_pins_the_first_one_seen(build: Build) -> None:
+    coordinator = build(unique_id="192.0.2.10:502")
+    coordinator._modbus_client.async_read = _device_info_reads("HJ31ZAS2TEST0001")
     asyncio.run(coordinator.async_read_device_info())
     assert coordinator.identity_verified
 
-    coordinator._modbus_client.async_read = _device_info_reads("R371ZD1AZH3X9999")
+    coordinator._modbus_client.async_read = _device_info_reads("HJ31ZAS2OTHER002")
     asyncio.run(coordinator.async_read_device_info())
     assert not coordinator.identity_verified
 
 
 @pytest.mark.usefixtures("issues")
 def test_an_entry_without_a_known_serial_stays_usable_when_none_is_readable(
-    coordinator,
+    build: Build,
 ) -> None:
-    coordinator.config_entry.unique_id = "192.0.2.10:502"
+    coordinator = build(unique_id="192.0.2.10:502")
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=ModbusError("timeout")
     )
@@ -1838,7 +1795,7 @@ def test_a_bogus_zero_on_the_first_poll_does_not_hold_back_the_real_total(
 
 
 def test_a_counter_from_a_2_4_0_state_file_is_not_stuck_after_upgrade(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A state file from 2.4.0 has no energy_accepted_at.
 
@@ -1847,16 +1804,13 @@ def test_a_counter_from_a_2_4_0_state_file_is_not_stuck_after_upgrade(
     accept the device's counters again.
     """
     saved = datetime(2026, 8, 20, 12, 0, tzinfo=UTC)
-    coordinator._store = SimpleNamespace(
-        async_load=AsyncMock(
-            return_value={
-                "last_checked_data": {"solar_total": 19903.49},
-                "last_checked_time": saved.isoformat(),
-            }
-        )
+    coordinator = build(
+        {
+            "last_checked_data": {"solar_total": 19903.49},
+            "last_checked_time": saved.isoformat(),
+        }
     )
     asyncio.run(coordinator.async_load_persisted_state())
-    coordinator._store = None
 
     now = saved + timedelta(minutes=10)
     result = run_update(coordinator, {"battery_soc": 50.0}, now, monkeypatch)
@@ -1983,10 +1937,10 @@ def test_an_error_in_the_held_totals_issue_never_fails_the_poll(
 
 
 def test_an_optional_read_that_stalls_the_poll_is_dropped_after_a_few(
-    coordinator,
+    build: Build,
 ) -> None:
     """A model that times out on an address, rather than refusing it, recovers."""
-    _optional_block_coordinator(coordinator)
+    coordinator = _optional_block_coordinator(build)
     stalls = const.OPTIONAL_STALLS_TO_DROP
     coordinator._modbus_client.async_read = AsyncMock(
         side_effect=[[55], TimeoutError()] * stalls
@@ -2011,10 +1965,10 @@ def test_an_optional_read_that_stalls_the_poll_is_dropped_after_a_few(
 
 
 def test_a_lost_link_on_a_required_read_does_not_count_against_optional_ones(
-    coordinator,
+    build: Build,
 ) -> None:
     """The optional block is never reached, so a dead link drops nothing."""
-    _optional_block_coordinator(coordinator)
+    coordinator = _optional_block_coordinator(build)
     coordinator._modbus_client.async_read = AsyncMock(side_effect=TimeoutError())
 
     for _ in range(const.OPTIONAL_STALLS_TO_DROP + 1):
@@ -2024,8 +1978,8 @@ def test_a_lost_link_on_a_required_read_does_not_count_against_optional_ones(
     assert coordinator.unsupported_registers == frozenset()
 
 
-def test_an_optional_read_that_recovers_starts_counting_again(coordinator) -> None:
-    _optional_block_coordinator(coordinator)
+def test_an_optional_read_that_recovers_starts_counting_again(build: Build) -> None:
+    coordinator = _optional_block_coordinator(build)
     reads = [[55], TimeoutError()] * (const.OPTIONAL_STALLS_TO_DROP - 1)
     reads += [[55], [1, 2]]
     reads += [[55], TimeoutError()] * (const.OPTIONAL_STALLS_TO_DROP - 1)
@@ -2066,16 +2020,16 @@ def _saved_before_a_correction(coordinator) -> dict[str, Any]:
     return coordinator._persisted_state()
 
 
-def _load(coordinator, stored: dict[str, Any], offsets: dict[str, float]) -> None:
-    coordinator._energy_offsets = offsets
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
+def _load(build: Build, stored: dict[str, Any], offsets: dict[str, float]) -> Any:
+    coordinator = build(stored, energy_offsets=offsets)
     asyncio.run(coordinator.async_load_persisted_state())
+    return coordinator
 
 
-def test_a_new_offset_moves_its_total_when_the_entry_loads(coordinator) -> None:
-    stored = _saved_before_a_correction(coordinator)
+def test_a_new_offset_moves_its_total_when_the_entry_loads(build: Build) -> None:
+    stored = _saved_before_a_correction(build())
 
-    _load(coordinator, stored, {"solar_total": 103.2})
+    coordinator = _load(build, stored, {"solar_total": 103.2})
 
     assert coordinator._last_checked_data["solar_total"] == pytest.approx(4400.0)
     assert coordinator._last_checked_data["grid_import_total"] == 80.0
@@ -2084,18 +2038,19 @@ def test_a_new_offset_moves_its_total_when_the_entry_loads(coordinator) -> None:
     )
 
 
-def test_an_offset_moves_its_total_only_once(coordinator) -> None:
-    _load(coordinator, _saved_before_a_correction(coordinator), {"solar_total": 103.2})
+def test_an_offset_moves_its_total_only_once(build: Build) -> None:
+    offsets = {"solar_total": 103.2}
+    coordinator = _load(build, _saved_before_a_correction(build()), offsets)
 
-    _load(coordinator, coordinator._persisted_state(), {"solar_total": 103.2})
+    coordinator = _load(build, coordinator._persisted_state(), offsets)
 
     assert coordinator._last_checked_data["solar_total"] == pytest.approx(4400.0)
 
 
 def test_offsets_for_entered_totals_are_worked_out_from_the_device(
-    coordinator,
+    build: Build,
 ) -> None:
-    coordinator._energy_offsets = {"grid_export_total": 1041.23}
+    coordinator = build(energy_offsets={"grid_export_total": 1041.23})
     coordinator.data = {
         "solar_total": 4296.8,
         "solar_total_raw": 4296.8,
@@ -2127,11 +2082,12 @@ def _grid_frame(power: float, **registers: float) -> dict[str, float]:
 
 
 def test_calculated_grid_energy_continues_from_the_totals_shown(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     start = datetime(2026, 11, 19, 10, tzinfo=UTC)
-    coordinator._ena_calc_grid_energy = True
-    coordinator._energy_offsets = {"grid_import_total": 100.0}
+    coordinator = build(
+        calc_grid_energy=True, energy_offsets={"grid_import_total": 100.0}
+    )
     coordinator._energy_processor.offsets = {"grid_import_total": 100.0}
     coordinator._last_checked_data = {
         "grid_import_total": 12.0,
@@ -2188,10 +2144,10 @@ def test_a_grid_catch_up_that_grid_power_measured_shows_at_once(
 
 
 def test_calculated_grid_energy_is_not_checked_against_grid_power(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     start = datetime(2026, 12, 16, 7, tzinfo=UTC)
-    coordinator._ena_calc_grid_energy = True
+    coordinator = build(calc_grid_energy=True)
     coordinator._last_checked_data = {"grid_import_total": 12.0}
     coordinator._last_checked_time = start - timedelta(seconds=5)
 
@@ -2207,11 +2163,11 @@ def test_calculated_grid_energy_is_not_checked_against_grid_power(
 
 
 def test_a_distrusted_grid_power_counts_no_grid_energy(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A stalled inverter can show a Grid Power frozen at some value (#227)."""
     start = datetime(2026, 11, 19, 10, tzinfo=UTC)
-    coordinator._ena_calc_grid_energy = True
+    coordinator = build(calc_grid_energy=True)
     coordinator._last_checked_data = {
         "grid_import_total": 12.0,
         "grid_export_total": 3.0,
@@ -2309,10 +2265,10 @@ def test_a_grid_register_that_counts_again_clears_the_offer(
 
 
 def test_nothing_is_offered_while_grid_energy_is_calculated(
-    coordinator, issues, monkeypatch: pytest.MonkeyPatch
+    build: Build, issues, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    coordinator = build(calc_grid_energy=True)
     start = _zero_for_a_day(coordinator)
-    coordinator._ena_calc_grid_energy = True
     for poll in range(3):
         run_update(
             coordinator,
@@ -2324,25 +2280,23 @@ def test_nothing_is_offered_while_grid_energy_is_calculated(
     issues.created.assert_not_called()
 
 
-def test_enabling_the_calculation_saves_it_to_the_entry(coordinator) -> None:
-    coordinator.config_entry = cast(
-        EcoflowConfigEntry,
-        SimpleNamespace(entry_id="entry", options={const.CONF_SCAN_INTERVAL: 5}),
-    )
+def test_enabling_the_calculation_saves_it_to_the_entry(build: Build) -> None:
+    coordinator = build(scan_interval=5)
+    options = dict(coordinator.config_entry.options)
 
     coordinator.async_enable_grid_energy_calculation()
 
     coordinator.hass.config_entries.async_update_entry.assert_called_once_with(
         coordinator.config_entry,
-        options={const.CONF_SCAN_INTERVAL: 5, const.CONF_CALC_GRID_ENERGY: True},
+        options={**options, const.CONF_CALC_GRID_ENERGY: True},
     )
 
 
 def test_calculated_grid_energy_survives_a_restart(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     start = datetime(2026, 11, 19, 10, tzinfo=UTC)
-    coordinator._ena_calc_grid_energy = True
+    coordinator = build(calc_grid_energy=True)
     for poll in range(3):
         run_update(
             coordinator,
@@ -2350,10 +2304,9 @@ def test_calculated_grid_energy_survives_a_restart(
             start + poll * timedelta(seconds=10),
             monkeypatch,
         )
-    saved = coordinator._persisted_state()
 
-    coordinator._grid_energy = GridEnergyIntegrator()
-    coordinator._load_stored_state(saved)
+    coordinator = build(coordinator._persisted_state(), calc_grid_energy=True)
+    asyncio.run(coordinator.async_load_persisted_state())
 
     assert coordinator._grid_energy.active
     assert coordinator._grid_energy.totals() == {
@@ -2410,13 +2363,12 @@ def test_an_external_meter_stays_known_when_it_reads_zero(
 
 
 def test_an_external_meter_survives_a_restart(
-    coordinator, monkeypatch: pytest.MonkeyPatch
+    build: Build, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    coordinator = build()
     _poll(coordinator, monkeypatch, {**NO_METER, "grid_current_l2": 3.4})
-    stored = coordinator._persisted_state()
 
-    coordinator._has_external_meter = False
-    coordinator._store = SimpleNamespace(async_load=AsyncMock(return_value=stored))
+    coordinator = build(coordinator._persisted_state())
     asyncio.run(coordinator.async_load_persisted_state())
 
     assert coordinator.has_external_meter

@@ -29,9 +29,7 @@ USER = er.RegistryEntryDisabler.USER
 def _sync(
     hass: HomeAssistant, entry: MockConfigEntry, *, has_external_meter: bool
 ) -> None:
-    coordinator = EcoflowCoordinator.__new__(EcoflowCoordinator)
-    coordinator.hass = hass
-    coordinator.config_entry = cast(EcoflowConfigEntry, entry)
+    coordinator = EcoflowCoordinator(hass, cast(EcoflowConfigEntry, entry))
     coordinator._has_external_meter = has_external_meter
     coordinator.async_sync_external_meter_entities()
 
@@ -65,7 +63,9 @@ def _disabled_by(
 
 @pytest.fixture
 def entry(hass: HomeAssistant) -> MockConfigEntry:
-    entry = MockConfigEntry(domain=const.DOMAIN, entry_id="entry")
+    entry = MockConfigEntry(
+        domain=const.DOMAIN, entry_id="entry", data={const.CONF_HOST: "192.0.2.10"}
+    )
     entry.add_to_hass(hass)
     return entry
 

@@ -154,27 +154,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     config_entry: EcoflowConfigEntry
 
-    # Optional registers the device refused to read, which are no longer polled.
-    _unsupported_keys: frozenset[str] = frozenset()
-    # The data keys something asks for, which decide the registers polled. None
-    # reads everything, which the poll does until the entities have all been
-    # added: a poll in between would leave out what they have yet to ask for.
-    _wanted_keys: frozenset[str] | None = None
-    _on_demand: bool = False
-    # The totals the held-totals issue was last raised for.
-    _held_issue_keys: frozenset[str] = frozenset()
-    # Tells the user about the reading checks' findings.
-    _announcer: Announcer
-    _grid_energy_issue_raised: bool = False
-    _battery_hold_issue_raised: bool = False
-    # The checks the last poll failed and the words it read, to tell when one
-    # starts failing and to show what came before.
-    _failing_before: frozenset[str] = frozenset()
-    _raw_before: dict[int, list[int]] | None = None
-    # Whether an external meter has ever reported, kept across restarts so a grid
-    # that is down at a restart does not disable its sensors.
-    _has_external_meter: bool = False
-
     def __init__(
         self,
         hass: HomeAssistant,
@@ -218,6 +197,13 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             config_entry.options.get(CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL)
         )
         self._register_blocks = register_blocks_for(self.inverter_model)
+        # Optional registers the device refused to read, which are no longer polled.
+        self._unsupported_keys: frozenset[str] = frozenset()
+        # The data keys something asks for, which decide the registers polled. None
+        # reads everything, which the poll does until the entities have all been
+        # added: a poll in between would leave out what they have yet to ask for.
+        self._wanted_keys: frozenset[str] | None = None
+        self._on_demand = False
         # The words the last poll read, by the address each read started at.
         self._raw_blocks: dict[int, list[int]] = {}
         self._registers_by_key = {
@@ -243,7 +229,15 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.identity_guard.mark_unverified()
         self._last_checked_data: dict[str, Any] = {}
         self._last_checked_time: datetime | None = None
+        # Tells the user about the reading checks' findings.
         self._announcer = Announcer()
+        # The totals the held-totals issue was last raised for.
+        self._held_issue_keys: frozenset[str] = frozenset()
+        self._grid_energy_issue_raised = False
+        self._battery_hold_issue_raised = False
+        # Whether an external meter has ever reported, kept across restarts so a grid
+        # that is down at a restart does not disable its sensors.
+        self._has_external_meter = False
 
         self.control = ControlManager(
             self._modbus_client,
@@ -275,12 +269,14 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             config_entry.options.get(CONF_ENERGY_OFFSETS), ECOFLOW_PORTAL_TOTALS
         )
         self._status: CoordinatorStatus | None = None
-        self._store: Store[dict[str, Any]] | None = state_store(
-            hass, config_entry.entry_id
-        )
+        self._store = state_store(hass, config_entry.entry_id)
         # Not saved until loaded: a setup that fails before then would otherwise
         # overwrite the saved totals with empty ones.
         self._state_loaded = False
+        # The checks the last poll failed and the words it read, to tell when one
+        # starts failing and to show what came before.
+        self._failing_before: frozenset[str] = frozenset()
+        self._raw_before: dict[int, list[int]] | None = None
         # The readings when a check last started failing, newest last.
         self._check_snapshots: deque[dict[str, Any]] = deque(
             maxlen=READING_CHECK_SNAPSHOTS
@@ -378,7 +374,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_load_persisted_state(self) -> None:
         """Seed the state from disk so the first poll is validated."""
-        stored = await self._store.async_load() if self._store is not None else None
+        stored = await self._store.async_load()
         if stored is not None:
             self._load_stored_state(stored)
         # Offsets changed since the state was saved move their totals here, once.
@@ -449,7 +445,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # First, while the connection is still open to hand control back.
         await self.control_test.async_cancel()
         await self.register_scan.async_cancel()
-        if self._store is not None and self._state_loaded:
+        if self._state_loaded:
             await self._store.async_save(self._persisted_state())
         await self.control.async_stop()
         await self._modbus_client.async_close()
@@ -921,8 +917,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning(
                 "Took the inverter's %s of %s kWh, as confirmed in repairs", key, value
             )
-        if self._store is not None:
-            self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
+        self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
         self._async_update_held_totals_issue()
         await self.async_request_refresh()
         return taken
@@ -1311,8 +1306,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if self.control.reading_checks.stale
                 else CoordinatorStatus.SUCCESS
             )
-            if self._store is not None:
-                self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
+            self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
             self._async_update_held_totals_issue_safely()
             self._async_update_grid_energy_issue_safely()
             self._async_update_battery_hold_issue()
