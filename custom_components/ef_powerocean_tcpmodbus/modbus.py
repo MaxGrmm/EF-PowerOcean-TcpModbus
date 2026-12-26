@@ -406,6 +406,14 @@ class SharedLink:
             await self._unit.write_registers(address, values)
 
 
+class WriteDone(Protocol):
+    """Takes note of a write that has ended, however it ended."""
+
+    def __call__(
+        self, address: int, words: Sequence[int], what: str, outcome: str
+    ) -> None: ...
+
+
 class ModbusClient:
     """The modbus client talking to the inverter over *link*."""
 
@@ -421,6 +429,8 @@ class ModbusClient:
         # Writes sent, by address, and reconnects started, for the alerts.
         self.writes: Counter[int] = Counter()
         self.reconnects = 0
+        # Told of every write and how it went.
+        self.on_write: WriteDone | None = None
 
     @property
     def connected(self) -> bool:
@@ -538,6 +548,24 @@ class ModbusClient:
         ModbusRejected if the device refused it and HomeAssistantError if it never
         arrived.
         """
+        outcome = "interrupted"
+        try:
+            await self._async_write(address, words, what=what)
+            outcome = "ok"
+        except ModbusRejected as err:
+            outcome = f"refused (exception {err.exception_code})"
+            raise
+        except HomeAssistantError as err:
+            # The key alone: the message can hold the inverter's address.
+            outcome = f"not sent ({err.translation_key})"
+            raise
+        finally:
+            if self.on_write is not None:
+                self.on_write(address, words, what, outcome)
+
+    async def _async_write(
+        self, address: int, words: Sequence[int], *, what: str
+    ) -> None:
         if self._write_block is not None:
             key, placeholders = self._write_block
             raise HomeAssistantError(

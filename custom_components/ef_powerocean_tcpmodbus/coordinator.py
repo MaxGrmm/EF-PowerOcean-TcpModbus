@@ -8,7 +8,7 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from datetime import timedelta
 from functools import partial
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID, Platform
@@ -47,7 +47,7 @@ from .const import (
     STATE_SAVE_DELAY_S,
     STORAGE_VERSION,
 )
-from .control import ControlManager
+from .control import ControlInputs, ControlManager
 from .definitions import (
     BATTERY_MODE_SELECT,
     DEVICE_ENERGY_KEYS,
@@ -121,10 +121,20 @@ from .powerocean.telemetry import (
     is_modbus_disabled,
 )
 from .powerocean.util import parse_datetime
+from .recorder import KEY_READINGS, FlightRecorder
 from .tools.control_test import ControlTest
 from .tools.register_scan import RegisterScan
 
 _LOGGER = logging.getLogger(__name__)
+
+# What the flight recorder keeps of a poll: what control acts on, and what the
+# inverter says it is doing. Never the serial number.
+RECORDED_READINGS: Final = (
+    *KEY_READINGS,
+    *sorted(ControlInputs.keys().difference(KEY_READINGS)),
+    "active_control_mode",
+    "operating_mode",
+)
 
 
 def battery_power_limits(capacity_wh: float) -> tuple[int, int]:
@@ -221,6 +231,9 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_inverter_temperature: float | None = None
         self._consecutive_modbus_disabled_reads = 0
         self._modbus_client = create_client(hass, config_entry, self.host, self.port)
+        # The last minutes of polls and writes, for the diagnostics.
+        self.recorder = FlightRecorder()
+        self._modbus_client.on_write = self.recorder.record_write
         self.identity_guard = IdentityGuard(
             hass, config_entry, self._modbus_client, self.host
         )
@@ -1096,6 +1109,41 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return value
 
     async def _async_update_data(self) -> dict[str, Any]:
+        """Poll the inverter once, and keep how it went for the diagnostics."""
+        try:
+            data = await self._async_poll()
+        except Exception:
+            self._record_poll({})
+            raise
+        self._record_poll(data)
+        return data
+
+    def _record_poll(self, data: Mapping[str, Any]) -> None:
+        """Record a poll without ever failing it. *data* is empty if it failed."""
+        control = self.control
+        try:
+            self.recorder.record_poll(
+                str(self._status),
+                {
+                    **{key: data[key] for key in RECORDED_READINGS if key in data},
+                    "failing_checks": ",".join(sorted(self.reading_checks.failing)),
+                    "reconnects": self._modbus_client.reconnects,
+                    "modbus_control": control.enabled,
+                    "in_control": control.in_control,
+                    "battery_mode": control.selected_feature,
+                    "expires_at": control.expires_at,
+                    "control_status": control.status,
+                    "guard": control.active_guard,
+                    "charge_limit": control.charge_limit_soc,
+                    "battery_reserve": control.battery_reserve_soc,
+                    "command": f"0x{control.command:08X}",
+                    "command_power": control.power,
+                },
+            )
+        except Exception:
+            _LOGGER.exception("Could not record a poll")
+
+    async def _async_poll(self) -> dict[str, Any]:
         """Poll the inverter once.
 
         Raising here makes every entity unavailable, so only an inverter that is

@@ -30,7 +30,7 @@ ISSUE_MODULES = ("health/", "identity.py")
 FAILING_FUNCTIONS = {
     ("coordinator.py", "_async_setup"),
     ("coordinator.py", "async_get_raw_data"),
-    ("coordinator.py", "_async_update_data"),
+    ("coordinator.py", "_async_poll"),
 }
 POLL_FAILURES = {"UpdateFailed", "IdentityMismatch"}
 

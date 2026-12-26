@@ -148,6 +148,10 @@ bug on a model you do not own can be reproduced in a test from the reporter's
 download. Trim the download to what the test needs and replace any identifiers
 with placeholders before committing it.
 
+The `recording` section shows what led up to it: a line for each poll and write of the
+last 15 minutes. The first poll shows every recorded value, the later ones the powers,
+the state of charge and whatever changed. [recorder.py](custom_components/ef_powerocean_tcpmodbus/recorder.py) keeps it.
+
 ### Fault Names
 
 The Fault Event registers hold one code each, and EcoFlow's protocol refers to a

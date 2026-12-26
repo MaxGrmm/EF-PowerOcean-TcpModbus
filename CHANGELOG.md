@@ -5,6 +5,7 @@
 ### Added
 
 - Home Assistant lists the integration under its solar and battery category.
+- The diagnostics download shows the last 15 minutes of readings, control decisions and writes.
 
 ### Changed
 

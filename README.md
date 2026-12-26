@@ -437,7 +437,8 @@ To enable debug logging without editing `configuration.yaml`:
 - Settings → Devices & Services → EF-PowerOcean-TcpModbus → Enable debug logging
 
 When reporting a problem, attach the log and the diagnostics download from the device
-page, after checking it for anything you would rather not share.
+page, after checking it for anything you would rather not share. The download includes
+the last 15 minutes, so get it soon after the problem and before a reload or restart.
 
 #### Alert verbosity
 
