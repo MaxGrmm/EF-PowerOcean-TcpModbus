@@ -304,7 +304,11 @@ def calculate_derived_values(
     startup_voltage: int,
     reports_effective_feed_cap: bool = True,
 ) -> dict[str, float | bool | str | None]:
-    """Calculate values derived from raw PowerOcean telemetry."""
+    """Calculate values derived from raw PowerOcean telemetry.
+
+    A value whose reading is missing is None, never 0 or a default. See "Reporting
+    a Problem" in CONTRIBUTING.md.
+    """
     calculated: dict[str, float | bool | str | None] = {}
 
     # The cap the export ceiling follows. A model that does not report the effective

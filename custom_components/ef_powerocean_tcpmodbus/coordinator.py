@@ -1094,6 +1094,12 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return value
 
     async def _async_update_data(self) -> dict[str, Any]:
+        """Poll the inverter once.
+
+        Raising here makes every entity unavailable, so only an inverter that is
+        away does. How to report a missing or wrong value, or a problem the user
+        can solve, is under "Reporting a Problem" in CONTRIBUTING.md.
+        """
         answers = self._modbus_client.answers
         try:
             raw_data = await self.async_get_raw_data()
