@@ -341,7 +341,7 @@ When Grid Feed-in is off:
 
 The **Run register scan** action reads all registers that the integration knows for your model. It also reads the registers from EcoFlow's newer point table that the integration does not poll yet, and the address ranges near them. It does not write to the inverter. Use it to help add support for an untested model.
 
-1. Run the action:
+1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_register_scan):
 
    ```yaml
    action: ef_powerocean_tcpmodbus.run_register_scan

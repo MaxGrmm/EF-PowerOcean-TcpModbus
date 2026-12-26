@@ -250,7 +250,7 @@ EcoFlow firmware updates can change how the inverter follows Modbus control. The
 **Run control test** action checks this and writes a report that you can attach to an
 issue. Then a change in behaviour shows before it surprises an automation.
 
-1. Run the action, with **Confirm** on. Select a **Mode** (the default is `methods`):
+1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_control_test), with **Confirm** on. Select a **Mode** (the default is `methods`):
 
    ```yaml
    action: ef_powerocean_tcpmodbus.run_control_test
