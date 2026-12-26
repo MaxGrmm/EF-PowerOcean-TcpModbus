@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 from datetime import datetime, timedelta
 from enum import Enum, auto
-from typing import Any, NamedTuple, Protocol
+from typing import Any, Final, NamedTuple, Protocol
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt
@@ -85,7 +85,7 @@ _STEPPED_ASIDE = frozenset(
 )
 
 # Polls in a row that may crash before the inverter is handed back.
-CRASHES_TO_PAUSE = 3
+CRASHES_TO_PAUSE: Final = 3
 
 # The statuses of the state-of-charge guards, as opposed to a mode's own.
 _GUARDS = frozenset(
