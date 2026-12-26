@@ -84,10 +84,6 @@ _STEPPED_ASIDE = frozenset(
     }
 )
 
-# Latches the next frame alone could bring back wrong, kept across a restart under
-# these names: each is its attribute without the leading underscore.
-_LATCHES = ("charge_guard", "reserve_guard", "charge_stopped", "reserve_stopped")
-
 # The statuses of the state-of-charge guards, as opposed to a mode's own.
 _GUARDS = frozenset(
     {
@@ -214,6 +210,40 @@ def _configured_feed_cap(inputs: ControlInputs) -> float | None:
     return inputs.feed_in_power_max_setting
 
 
+@dataclass
+class SocGuard:
+    """A state of charge the battery may not be moved past, one way."""
+
+    # The way it forbids: charging past the Charge Limit, discharging past the reserve.
+    way: Way
+    limit: float
+    # On from the limit until the battery is well clear of it.
+    on: bool = False
+    # Whether the battery is stopped at the limit (see ControlManager._at_limit).
+    stopped: bool = False
+
+    def update(self, soc: float) -> None:
+        """Latch the guard, releasing it well clear of where it engaged.
+
+        A ceiling of 100 and a floor of 0 mean the guard is off, so an untouched
+        install never takes control away from the app.
+        """
+        if self.way is CHARGE:
+            off, past = self.limit >= 100.0, soc - self.limit
+        else:
+            off, past = self.limit <= 0.0, self.limit - soc
+
+        if off or past <= -GUARD_SOC_HYSTERESIS:
+            self.on = False
+        elif past >= 0.0:
+            self.on = True
+
+        if not self.on or past <= -GUARD_RETURN_SOC:
+            self.stopped = False
+        elif past >= 0.0:
+            self.stopped = True
+
+
 class HandbackPhase(Enum):
     """Who runs self-consumption while a guard is on."""
 
@@ -295,8 +325,8 @@ class ControlManager:
         self._on_refresh = on_refresh
         self._write_setting = write_setting
         self._on_command_expired = on_command_expired
-        # Where the reserve is native, the inverter keeps it and _battery_reserve_soc
-        # mirrors its register; otherwise the reserve guard keeps it.
+        # Where the reserve is native, the inverter keeps it and _reserve mirrors
+        # its register; otherwise the reserve guard keeps it.
         self._reserve_native = traits.battery_reserve is ReserveSupport.NATIVE
 
         self._enabled = enabled
@@ -324,13 +354,8 @@ class ControlManager:
             for feature, definition in CONTROL_FEATURES.items()
             if definition.default_power is not None
         }
-        self._charge_limit_soc = DEFAULT_CHARGE_LIMIT_SOC
-        self._battery_reserve_soc = DEFAULT_BATTERY_RESERVE_SOC
-        self._charge_guard = False
-        self._reserve_guard = False
-        # Whether the battery is stopped at a guard's limit (see _at_limit).
-        self._charge_stopped = False
-        self._reserve_stopped = False
+        self._charge_limit = SocGuard(CHARGE, DEFAULT_CHARGE_LIMIT_SOC)
+        self._reserve = SocGuard(DISCHARGE, DEFAULT_BATTERY_RESERVE_SOC)
         # Whether the Battery Reserve also charges from the grid up to it, as the
         # app's backup reserve does, and whether it is doing so now.
         self._reserve_charge = False
@@ -497,11 +522,11 @@ class ControlManager:
 
     @property
     def charge_limit_soc(self) -> float:
-        return self._charge_limit_soc
+        return self._charge_limit.limit
 
     @property
     def battery_reserve_soc(self) -> float:
-        return self._battery_reserve_soc
+        return self._reserve.limit
 
     @property
     def reserve_native(self) -> bool:
@@ -532,7 +557,7 @@ class ControlManager:
         inverter = (app_reserve, None if app_reserve is None else ReserveSource.APP)
         if not self.in_control:
             return inverter
-        ours = self._battery_reserve_soc
+        ours = self._reserve.limit
         if self._sender.commanded.feature is not ControlFeature.AUTOMATIC:
             return ours, ReserveSource.BATTERY_RESERVE
         if self._reserve_native or ours <= 0.0:
@@ -664,13 +689,19 @@ class ControlManager:
             "feature_power": {
                 str(feature): power for feature, power in self._feature_power.items()
             },
-            "charge_limit_soc": self._charge_limit_soc,
-            "battery_reserve_soc": self._battery_reserve_soc,
+            "charge_limit_soc": self._charge_limit.limit,
+            "battery_reserve_soc": self._reserve.limit,
             "reserve_charge": self._reserve_charge,
             "battery_saver": self._sender.battery_saver,
             "grid_feed_restore": self._grid_feed_restore,
             "grid_feed_stopped": self._grid_feed_stopped,
-            "latches": {name: getattr(self, f"_{name}") for name in _LATCHES},
+            # Latches the next frame alone could bring back wrong.
+            "latches": {
+                "charge_guard": self._charge_limit.on,
+                "charge_stopped": self._charge_limit.stopped,
+                "reserve_guard": self._reserve.on,
+                "reserve_stopped": self._reserve.stopped,
+            },
             "switch_may_be_set": self._sender.switch_may_be_set,
         }
 
@@ -688,9 +719,9 @@ class ControlManager:
             ) is not None:
                 self._feature_power[feature] = float(power)
         if (charge := stored.get("charge_limit_soc")) is not None:
-            self._charge_limit_soc = float(charge)
+            self._charge_limit.limit = float(charge)
         if (reserve := stored.get("battery_reserve_soc")) is not None:
-            self._battery_reserve_soc = float(reserve)
+            self._reserve.limit = float(reserve)
         self._reserve_charge = bool(stored.get("reserve_charge"))
         # A restart does not turn battery saver off on the inverter, so reporting it
         # off would be a lie until the user toggled it twice.
@@ -707,9 +738,11 @@ class ControlManager:
         self._grid_feed_stopped = bool(stored.get("grid_feed_stopped"))
         # Inside a guard's band the next frame cannot tell whether it was on, so it
         # comes back as it was; outside it, the next frame decides as ever.
-        for name, latched in (stored.get("latches") or {}).items():
-            if name in _LATCHES:
-                setattr(self, f"_{name}", bool(latched))
+        latches = stored.get("latches") or {}
+        self._charge_limit.on = bool(latches.get("charge_guard"))
+        self._charge_limit.stopped = bool(latches.get("charge_stopped"))
+        self._reserve.on = bool(latches.get("reserve_guard"))
+        self._reserve.stopped = bool(latches.get("reserve_stopped"))
 
     def start(self) -> None:
         """Begin holding control authority, if the user switched control on."""
@@ -814,7 +847,7 @@ class ControlManager:
         if power is not None:
             self._feature_power[feature] = self._clamp_power(power, feature, live=False)
         if charge_limit_soc is not None:
-            self._update_limits(charge_limit_soc, self._battery_reserve_soc)
+            self._update_limits(charge_limit_soc, self._reserve.limit)
         if feature is not self._feature:
             self._feature = feature
             self._handback = GuardHandback()
@@ -835,7 +868,7 @@ class ControlManager:
 
     async def async_set_charge_limit_soc(self, soc: float) -> None:
         """Set the state of charge above which the battery must not be charged."""
-        if self._update_limits(soc, self._battery_reserve_soc):
+        if self._update_limits(soc, self._reserve.limit):
             await self.async_apply(force=True)
 
     async def async_set_battery_reserve_soc(self, soc: float) -> None:
@@ -851,7 +884,7 @@ class ControlManager:
                 self._registers_by_key[BATTERY_RESERVE_REGISTER_KEY], soc
             )
             self._inputs = replace(self._inputs, min_soc_limit=soc)
-        if self._update_limits(self._charge_limit_soc, soc):
+        if self._update_limits(self._charge_limit.limit, soc):
             await self.async_apply(force=True)
 
     async def async_set_reserve_charge(self, enabled: bool) -> None:
@@ -883,21 +916,21 @@ class ControlManager:
         charge_limit_soc = max(0.0, min(100.0, charge_limit_soc))
         battery_reserve_soc = max(0.0, min(100.0, battery_reserve_soc))
         if (charge_limit_soc, battery_reserve_soc) == (
-            self._charge_limit_soc,
-            self._battery_reserve_soc,
+            self._charge_limit.limit,
+            self._reserve.limit,
         ):
             return False
 
-        latched = (self._charge_guard, self._reserve_guard)
+        latched = (self._charge_limit.on, self._reserve.on)
         if self._inputs.battery_soc is not None:
-            if charge_limit_soc != self._charge_limit_soc:
-                self._charge_guard = False
-            if battery_reserve_soc != self._battery_reserve_soc:
-                self._reserve_guard = False
-        self._charge_limit_soc = charge_limit_soc
-        self._battery_reserve_soc = battery_reserve_soc
+            if charge_limit_soc != self._charge_limit.limit:
+                self._charge_limit.on = False
+            if battery_reserve_soc != self._reserve.limit:
+                self._reserve.on = False
+        self._charge_limit.limit = charge_limit_soc
+        self._reserve.limit = battery_reserve_soc
         self._update_guards(self._inputs)
-        if (self._charge_guard, self._reserve_guard) != latched:
+        if (self._charge_limit.on, self._reserve.on) != latched:
             self._handback = GuardHandback()
         return True
 
@@ -1041,41 +1074,14 @@ class ControlManager:
         return max(0.0, min(float(watts), ceiling))
 
     def _update_guards(self, inputs: ControlInputs) -> None:
-        """Latch both guards, each releasing well clear of where it engaged.
-
-        A ceiling of 100 and a floor of 0 mean the guard is off, so an untouched
-        install never takes control away from the app.
-        """
+        """Latch both guards, and tell whether to charge up to the reserve."""
         soc = inputs.battery_soc
         if soc is None:
             return
         soc = float(soc)
 
-        if self._charge_limit_soc >= 100.0:
-            self._charge_guard = False
-        elif soc >= self._charge_limit_soc:
-            self._charge_guard = True
-        elif soc <= self._charge_limit_soc - GUARD_SOC_HYSTERESIS:
-            self._charge_guard = False
-
-        if self._battery_reserve_soc <= 0.0:
-            self._reserve_guard = False
-        elif soc <= self._battery_reserve_soc:
-            self._reserve_guard = True
-        elif soc >= self._battery_reserve_soc + GUARD_SOC_HYSTERESIS:
-            self._reserve_guard = False
-
-        if not self._charge_guard or soc <= self._charge_limit_soc - GUARD_RETURN_SOC:
-            self._charge_stopped = False
-        elif soc >= self._charge_limit_soc:
-            self._charge_stopped = True
-        if (
-            not self._reserve_guard
-            or soc >= self._battery_reserve_soc + GUARD_RETURN_SOC
-        ):
-            self._reserve_stopped = False
-        elif soc <= self._battery_reserve_soc:
-            self._reserve_stopped = True
+        self._charge_limit.update(soc)
+        self._reserve.update(soc)
 
         # Charging stops at the reserve itself, where the reserve guard's floor
         # takes over, as the app does. The Charge Limit outranks it.
@@ -1092,14 +1098,14 @@ class ControlManager:
         inverter_charges = (
             self._feature is ControlFeature.AUTOMATIC
             and app_reserve is not None
-            and float(app_reserve) >= self._battery_reserve_soc
+            and float(app_reserve) >= self._reserve.limit
         )
         self._reserve_charging = (
             (self._reserve_charge or self._app_reserve_charges)
             and not self._reserve_native
-            and not self._charge_guard
+            and not self._charge_limit.on
             and not inverter_charges
-            and soc < self._battery_reserve_soc
+            and soc < self._reserve.limit
         )
 
     def _follow_native_reserve(self, inputs: ControlInputs) -> None:
@@ -1108,14 +1114,14 @@ class ControlManager:
             return
         if (reserve := inputs.min_soc_limit) is None:
             return
-        if float(reserve) == self._battery_reserve_soc:
+        if float(reserve) == self._reserve.limit:
             return
         _LOGGER.debug(
             "Battery Reserve follows the inverter's: %s%% -> %s%%",
-            self._battery_reserve_soc,
+            self._reserve.limit,
             reserve,
         )
-        self._update_limits(self._charge_limit_soc, float(reserve))
+        self._update_limits(self._charge_limit.limit, float(reserve))
 
     def _natural_battery_power(self, inputs: ControlInputs) -> float | None:
         """Estimate the battery power the inverter would reach without us.
@@ -1456,7 +1462,7 @@ class ControlManager:
         way = self._forbidden_way_moved(step, surplus, power, forbidden)
         if (
             way is CHARGE
-            and not self._charge_guard
+            and not self._charge_limit.on
             and self._grid_cannot_take(inputs, surplus)
         ):
             # A step's own never only keeps a surplus for the grid, so it gives way
@@ -1478,7 +1484,7 @@ class ControlManager:
         forbidden: dict[Way, ControlStatus | None] = {}
         if step.never is not None:
             forbidden[step.never] = step.status
-        if self._charge_guard:
+        if self._charge_limit.on:
             forbidden[CHARGE] = ControlStatus.CHARGE_LIMIT_REACHED
         if self._reserve_guards(step):
             forbidden[DISCHARGE] = ControlStatus.RESERVE_REACHED
@@ -1509,7 +1515,7 @@ class ControlManager:
         only may again after moving GUARD_RETURN_SOC away, so a state of charge
         flickering by a percent does not charge and discharge it in turn.
         """
-        return self._charge_stopped if way is CHARGE else self._reserve_stopped
+        return (self._charge_limit if way is CHARGE else self._reserve).stopped
 
     def _reserve_guards(self, step: Step) -> bool:
         """Return whether the reserve guard has to hold *step* back.
@@ -1520,7 +1526,7 @@ class ControlManager:
         the same way. A manual command outranks it there, as a hold outranks the
         reserve on the PowerOcean Plus, so the guard still keeps it under one.
         """
-        if not self._reserve_guard:
+        if not self._reserve.on:
             return False
         if step.command is not ControlFeature.AUTOMATIC:
             return True
@@ -1538,12 +1544,10 @@ class ControlManager:
         Not while the Charge Limit is on too: Automatic is then reproduced on the
         battery setpoint, and a commanded discharge outranks the app's reserve.
         """
-        if self._charge_guard:
+        if self._charge_limit.on:
             return False
         app_reserve = self._inputs.min_soc_limit
-        return app_reserve is not None and self._battery_reserve_soc <= float(
-            app_reserve
-        )
+        return app_reserve is not None and self._reserve.limit <= float(app_reserve)
 
     def _grid_cannot_take(self, inputs: ControlInputs, surplus: float | None) -> bool:
         """Return whether holding the battery would export more than the device lets
@@ -1567,7 +1571,7 @@ class ControlManager:
 
     def _engaged_guard(self, step: Step) -> ControlStatus | None:
         """Return the guard that is on for *step*, the Charge Limit first."""
-        if self._charge_guard:
+        if self._charge_limit.on:
             return ControlStatus.CHARGE_LIMIT_REACHED
         if self._reserve_guards(step):
             return ControlStatus.RESERVE_REACHED
@@ -1628,7 +1632,7 @@ class ControlManager:
             inputs,
             definition,
             self._sender.commanded.power,
-            reserve_soc=self._battery_reserve_soc,
+            reserve_soc=self._reserve.limit,
             exporting_at_limit=self._exporting_at_limit(inputs),
         )
 
