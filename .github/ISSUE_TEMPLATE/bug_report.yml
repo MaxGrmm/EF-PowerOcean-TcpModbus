@@ -82,7 +82,9 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: If possible, run the integration's "Export history" action for the time of the problem, then download the integration diagnostics and drag the file in here.
+      description: |
+        1. If possible, run the [Export history action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.export_history) for the time of the problem.
+        2. Open the [integration](https://my.home-assistant.io/redirect/integration/?domain=ef_powerocean_tcpmodbus), choose **Download diagnostics** from its ⋮ menu, and drag the file in here.
     validations:
       required: false
 
