@@ -20,11 +20,11 @@ from custom_components.ef_powerocean_tcpmodbus import const, definitions
 from custom_components.ef_powerocean_tcpmodbus.control import ControlInputs
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
 from custom_components.ef_powerocean_tcpmodbus.definitions import (
+    ENERGY_KEYS,
     EcoflowEnergySensorEntityDescription,
     EcoflowSensorEntityDescription,
     shown_keys,
 )
-from custom_components.ef_powerocean_tcpmodbus.energy_processor import ENERGY_KEYS
 from custom_components.ef_powerocean_tcpmodbus.entity import EcoFlowBaseEntity
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
 from custom_components.ef_powerocean_tcpmodbus.powerocean import models as device_models
@@ -194,9 +194,7 @@ async def test_a_refused_register_stays_out_whatever_is_asked(coordinator) -> No
             {"fault_count", "system_state_2_hex"},
         ),
         (
-            EcoflowEnergySensorEntityDescription(
-                key="solar_today", total_source="solar_total"
-            ),
+            EcoflowEnergySensorEntityDescription(key="solar_today"),
             {"solar_today", "solar_total"},
         ),
         (

@@ -51,12 +51,12 @@ from .control import ControlManager
 from .definitions import (
     BATTERY_MODE_SELECT,
     DEVICE_ENERGY_KEYS,
+    DEVICE_TOTAL_KEYS,
+    ENERGY_KEYS,
     ENERGY_SENSOR_MAP,
     EcoflowNumberEntityDescription,
 )
 from .energy_processor import (
-    DEVICE_TOTAL_KEYS,
-    ENERGY_KEYS,
     EnergyProcessor,
     HeldTotal,
     offsets_from,

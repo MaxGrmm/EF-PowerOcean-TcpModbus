@@ -11,36 +11,18 @@ from typing import Any, Final, TypeIs
 
 from homeassistant.util import dt
 
-from .definitions import ENERGY_SENSOR_MAP, EcoflowEnergySensorEntityDescription
+from .definitions import (
+    CALCULATED_COUNTERS,
+    DAILY_OF_TOTAL,
+    DEVICE_COUNTERS,
+    DEVICE_TOTAL_KEYS,
+    EnergyCounter,
+)
 from .powerocean.const import DEFAULT_MAX_POWER, ENERGY_RESOLUTION_KWH
 from .powerocean.util import parse_datetime
 
 _LOGGER = logging.getLogger(__name__)
 
-
-# The counters the processor validates and derives the daily values from.
-ENERGY_KEYS: Final = frozenset(
-    key
-    for energy_sensor in ENERGY_SENSOR_MAP
-    for key in (energy_sensor.key, energy_sensor.total_source)
-    if key is not None
-)
-
-
-# The lifetime counters the device reports, as opposed to the calculated ones.
-DEVICE_TOTAL_KEYS: Final = tuple(
-    energy_sensor.key
-    for energy_sensor in ENERGY_SENSOR_MAP
-    if not energy_sensor.is_calculated and not energy_sensor.resets_daily
-)
-
-
-# The device's daily counter for each lifetime total, a separate register.
-DAILY_OF_TOTAL: Final = {
-    energy_sensor.total_source: energy_sensor.key
-    for energy_sensor in ENERGY_SENSOR_MAP
-    if energy_sensor.total_source is not None
-}
 
 # A 0 baseline held against a large device total gives way once the device's total
 # has risen in step with its daily counter by this much, over this many reads.
@@ -259,11 +241,8 @@ class EnergyProcessor:
         for key, kwh in (measured or {}).items():
             self.measured[key] = self.measured.get(key, 0.0) + kwh
 
-        for energy_sensor in ENERGY_SENSOR_MAP:
-            if energy_sensor.is_calculated or energy_sensor.resets_daily:
-                continue
-
-            key = energy_sensor.key
+        for counter in DEVICE_COUNTERS:
+            key = counter.total
             current_energy = result.get(key)
             baseline = previous_data.get(key)
             # A 0 that was read first and never followed by a real value has no
@@ -301,7 +280,7 @@ class EnergyProcessor:
 
             if unconfirmed_zero:
                 if current_energy > 0 and self._confirms_first_read(
-                    energy_sensor, current_energy, now
+                    counter, current_energy, now
                 ):
                     self.accepted_at[key] = now
                     self._restart_daily_from_device(key)
@@ -316,7 +295,7 @@ class EnergyProcessor:
 
             energy_delta = current_energy - baseline
             max_believable_delta = self._max_believable_energy_delta(
-                energy_sensor, accepted_at, now
+                counter, accepted_at, now
             )
             # The PowerOcean can keep a total flat for hours and then catch up:
             # what its power measured in that time is believable too.
@@ -332,7 +311,7 @@ class EnergyProcessor:
                     baseline == 0
                     and energy_delta > 0
                     and self._daily_confirms(
-                        energy_sensor,
+                        counter,
                         current_energy,
                         raw_data.get(DAILY_OF_TOTAL.get(key, "")),
                         now,
@@ -376,7 +355,7 @@ class EnergyProcessor:
 
     def _daily_confirms(
         self,
-        energy_sensor: EcoflowEnergySensorEntityDescription,
+        counter: EnergyCounter,
         total: float,
         daily: Any,
         now: datetime,
@@ -389,7 +368,7 @@ class EnergyProcessor:
         run must agree too, so a spike, a repeating garbage value or a misscaled
         counter is never taken for the counter.
         """
-        key = energy_sensor.key
+        key = counter.total
         if not isinstance(daily, (int, float)) or not math.isfinite(daily):
             self.witness_runs.pop(key, None)
             return False
@@ -398,7 +377,7 @@ class EnergyProcessor:
             run is not None
             and 0
             <= total - run.last_total
-            <= self._max_believable_energy_delta(energy_sensor, run.last_seen, now)
+            <= self._max_believable_energy_delta(counter, run.last_seen, now)
             and _rises_agree(total - run.last_total, daily - run.last_daily)
         ):
             run.last_total, run.last_daily = total, daily
@@ -436,7 +415,7 @@ class EnergyProcessor:
 
     def _confirms_first_read(
         self,
-        energy_sensor: EcoflowEnergySensorEntityDescription,
+        counter: EnergyCounter,
         value: float,
         now: datetime,
     ) -> bool:
@@ -446,14 +425,14 @@ class EnergyProcessor:
         higher than the configured power allows for the time between them.
         Otherwise this read becomes the one waiting for confirmation.
         """
-        key = energy_sensor.key
+        key = counter.total
         earlier = self.first_reads.get(key)
         if earlier is not None:
             earlier_value, earlier_time = earlier
             if (
                 0
                 <= value - earlier_value
-                <= self._max_believable_energy_delta(energy_sensor, earlier_time, now)
+                <= self._max_believable_energy_delta(counter, earlier_time, now)
             ):
                 del self.first_reads[key]
                 return True
@@ -466,22 +445,17 @@ class EnergyProcessor:
         Their snapshot was taken from a 0 that turned out not to be the counter,
         so today would otherwise count the whole lifetime total.
         """
-        for energy_sensor in ENERGY_SENSOR_MAP:
-            if energy_sensor.total_source == total_key:
-                self.daily_snapshots.pop(energy_sensor.key, None)
+        if (daily_key := DAILY_OF_TOTAL.get(total_key)) is not None:
+            self.daily_snapshots.pop(daily_key, None)
 
     def _max_believable_energy_delta(
         self,
-        energy_sensor: EcoflowEnergySensorEntityDescription,
+        counter: EnergyCounter,
         accepted_at: datetime,
         now: datetime,
     ) -> float:
         """Largest believable rise in kWh since the last accepted value."""
-        limit = (
-            self.limits.get(energy_sensor.max_power, DEFAULT_MAX_POWER)
-            if energy_sensor.max_power
-            else DEFAULT_MAX_POWER
-        )
+        limit: float = self.limits.get(counter.max_power, DEFAULT_MAX_POWER)
         elapsed_hours = max((now - accepted_at).total_seconds(), 0) / 3600
         return limit * elapsed_hours / 1000 + ENERGY_RESOLUTION_KWH
 
@@ -491,27 +465,25 @@ class EnergyProcessor:
         result = dict(data)
         is_daily_reset = self._should_roll_daily_snapshots()
 
-        for energy_sensor in ENERGY_SENSOR_MAP:
-            if energy_sensor.total_source is None:
-                continue
-
-            total_energy = result.get(energy_sensor.total_source)
+        for counter in DEVICE_COUNTERS:
+            key = counter.today
+            total_energy = result.get(counter.total)
             if total_energy is None:
                 # Avoid publishing raw daily data or yesterday's snapshot
-                result.pop(energy_sensor.key, None)
+                result.pop(key, None)
                 if is_daily_reset:
-                    self.daily_snapshots.pop(energy_sensor.key, None)
+                    self.daily_snapshots.pop(key, None)
                 continue
 
-            snapshot = self.daily_snapshots.get(energy_sensor.key)
+            snapshot = self.daily_snapshots.get(key)
             if is_daily_reset or snapshot is None:
-                raw_sensor_key = f"{energy_sensor.key}_raw"
+                raw_sensor_key = f"{key}_raw"
                 raw_daily = result.get(raw_sensor_key)
-                if self._is_valid_raw_daily(energy_sensor, raw_daily, total_energy):
+                if self._is_valid_raw_daily(counter, raw_daily, total_energy):
                     snapshot = total_energy - raw_daily
                     _LOGGER.debug(
                         "Snapshot %s set to %s using %s (total: %s reset: %s)",
-                        energy_sensor.key,
+                        key,
                         snapshot,
                         raw_sensor_key,
                         total_energy,
@@ -521,20 +493,20 @@ class EnergyProcessor:
                     snapshot = total_energy
                     _LOGGER.debug(
                         "Snapshot %s set to %s (total: %s reset: %s)",
-                        energy_sensor.key,
+                        key,
                         snapshot,
                         total_energy,
                         is_daily_reset,
                     )
 
             snapshot = min(snapshot, total_energy)
-            self.daily_snapshots[energy_sensor.key] = snapshot
-            result[energy_sensor.key] = round(total_energy - snapshot, 2)
+            self.daily_snapshots[key] = snapshot
+            result[key] = round(total_energy - snapshot, 2)
 
         return result, is_daily_reset
 
     def _is_valid_raw_daily(
-        self, energy_sensor: Any, raw_daily: Any, total_energy: float
+        self, counter: EnergyCounter, raw_daily: Any, total_energy: float
     ) -> bool:
         """Return whether a device daily value can safely reconstruct a snapshot."""
         if not isinstance(raw_daily, (int, float)) or not math.isfinite(raw_daily):
@@ -544,13 +516,11 @@ class EnergyProcessor:
 
         now = dt.now()
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        max_believable_daily = self._max_believable_energy_delta(
-            energy_sensor, midnight, now
-        )
+        max_believable_daily = self._max_believable_energy_delta(counter, midnight, now)
         if raw_daily > max_believable_daily:
             _LOGGER.debug(
                 "Ignore implausible raw daily %s %s (max: %s)",
-                energy_sensor.key,
+                counter.today,
                 raw_daily,
                 round(max_believable_daily, 2),
             )
@@ -575,9 +545,8 @@ class EnergyProcessor:
         reading so it can be compared against the derived value in the UI.
         """
         return {
-            f"{energy_sensor.key}_raw": raw_data.get(energy_sensor.key)
-            for energy_sensor in ENERGY_SENSOR_MAP
-            if energy_sensor.total_source is not None
+            f"{counter.today}_raw": raw_data.get(counter.today)
+            for counter in DEVICE_COUNTERS
         }
 
     def _should_roll_daily_snapshots(self) -> bool:
@@ -612,17 +581,19 @@ class EnergyProcessor:
         """
         result = dict(data)
 
-        for energy_sensor in ENERGY_SENSOR_MAP:
-            if not energy_sensor.is_calculated:
-                continue
-
-            current_energy = result.get(energy_sensor.key)
+        calculated = (
+            (key, resets_daily)
+            for counter in CALCULATED_COUNTERS
+            for key, resets_daily in ((counter.total, False), (counter.today, True))
+        )
+        for key, resets_daily in calculated:
+            current_energy = result.get(key)
             if current_energy is None:
                 continue
 
-            last_energy = previous_data.get(energy_sensor.key)
+            last_energy = previous_data.get(key)
 
-            accepts_decrease = energy_sensor.resets_daily and is_daily_reset
+            accepts_decrease = resets_daily and is_daily_reset
             # guarded_energy is the value we publish after enforcing the invariants
             guarded_energy = current_energy
             if (
@@ -637,7 +608,7 @@ class EnergyProcessor:
                 _LOGGER.warning(
                     "Calculated %s came out negative (%s); guarded to %s. "
                     "(last: %s daily_reset: %s)",
-                    energy_sensor.key,
+                    key,
                     current_energy,
                     guarded_energy,
                     last_energy,
@@ -646,13 +617,13 @@ class EnergyProcessor:
             elif guarded_energy - current_energy > ENERGY_RESOLUTION_KWH:
                 _LOGGER.debug(
                     "Keep last calculated %s %s (raw: %s last: %s daily_reset: %s)",
-                    energy_sensor.key,
+                    key,
                     guarded_energy,
                     current_energy,
                     last_energy,
                     accepts_decrease,
                 )
 
-            result[energy_sensor.key] = guarded_energy
+            result[key] = guarded_energy
 
         return result
