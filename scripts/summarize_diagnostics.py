@@ -40,8 +40,8 @@ def _load(name: str) -> types.ModuleType:
     return importlib.import_module(f"summarized.powerocean.{name}")
 
 
-const = _load("const")
 models = _load("models")
+reading_checks = _load("reading_checks")
 registers = _load("registers")
 telemetry = _load("telemetry")
 
@@ -63,15 +63,7 @@ NEVER_ZERO: Final = (
 LIVE_POWERS: Final = ("house_power", "grid_power")
 FLAT_AFTER: Final = timedelta(minutes=10)
 UNAVAILABLE: Final = ("unavailable", "unknown")
-CHECKS: Final = {
-    "off_grid": "the inverter reported running off-grid",
-    "grid_voltage": "the grid voltage was gone while the inverter reported on-grid",
-    "bms": "the inverter reported the battery disconnected",
-    "telemetry_stalled": "the inverter answered, but its readings stopped updating",
-    "soc_out_of_range": "a state of charge was outside 0 to 100 %",
-    "battery_soc": "the state of charge dropped to 0 at once",
-    "frozen": "most voltages stopped changing",
-}
+CHECKS: Final = {check.name: check.meaning for check in reading_checks.CHECKS}
 
 
 def code(value: object) -> str:
@@ -93,32 +85,19 @@ def section(data: Any, key: str) -> Mapping[str, Any]:
 def decode(
     raw: Mapping[str, Any], model: models.InverterModel
 ) -> dict[str, float | None]:
-    """Return the readings in the words of the last poll, as the integration does."""
+    """Return the readings in the words of the last poll."""
     words = {
         int(start) + offset: word
         for start, block in raw.items()
         for offset, word in enumerate(block)
     }
-    traits = model.traits
     readings: dict[str, float | None] = {}
     for register in registers.MODBUS_REGISTERS:
         at = register.for_model(model)
         found = [words.get(address) for address in range(at.address, at.end)]
         if None in found:
             continue
-        if at.key in const.POWER_SETPOINT_KEYS:
-            value = telemetry.decode_power_setpoint(found, traits.high_word_first)
-        else:
-            value = telemetry.decode_register(
-                found, at.data_type, traits.high_word_first
-            )
-        if (
-            value is not None
-            and traits.energy_in_watt_hours
-            and at.signal is registers.Signal.COUNTER
-        ):
-            value = round(value / 1000, 3)
-        readings[at.key] = value
+        readings[at.key] = telemetry.decode_reading(found, at, model.traits)
     return readings
 
 
