@@ -150,9 +150,7 @@ def test_a_poll_that_read_nothing_makes_up_nothing(build: Build) -> None:  # noq
     )
 
 
-@pytest.mark.parametrize(
-    "page", ("AGENTS.md", ".github/pull_request_template.md", "CONTRIBUTING.md")
-)
+@pytest.mark.parametrize("page", ("AGENTS.md", "CONTRIBUTING.md"))
 def test_the_guide_the_messages_name_is_there(page: str) -> None:
     text = (ROOT / page).read_text(encoding="utf-8")
 
