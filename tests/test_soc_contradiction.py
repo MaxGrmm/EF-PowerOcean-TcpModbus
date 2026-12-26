@@ -76,8 +76,8 @@ async def _poll(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     in flight, which pymodbus 3.11 trips over when the clock jumps.
     """
     coordinator = entry.runtime_data
-    if coordinator._last_checked_time is not None:
-        coordinator._last_checked_time -= timedelta(
+    if coordinator._energy_processor.last_time is not None:
+        coordinator._energy_processor.last_time -= timedelta(
             seconds=const.DEFAULT_SCAN_INTERVAL_S
         )
     await coordinator.async_refresh()

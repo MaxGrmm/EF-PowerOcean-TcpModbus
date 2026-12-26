@@ -119,9 +119,7 @@ def validate_totals(
     monkeypatch: pytest.MonkeyPatch,
 ) -> dict[str, float]:
     monkeypatch.setattr(dt_util, "now", lambda: now)
-    return coordinator._energy_processor.validate_totals(
-        data, coordinator._last_checked_data, coordinator._last_checked_time
-    )
+    return coordinator._energy_processor.validate_totals(data)
 
 
 def run_update(
@@ -300,16 +298,18 @@ def test_seeds_baseline_from_legacy_persisted_state(build: Build) -> None:
 
     asyncio.run(coordinator.async_load_persisted_state())
 
-    assert coordinator._last_checked_data == {"grid_import_total": 12.5}
-    assert coordinator._last_checked_time == datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
+    assert coordinator._energy_processor.last_data == {"grid_import_total": 12.5}
+    assert coordinator._energy_processor.last_time == datetime(
+        2026, 8, 7, 12, 0, tzinfo=UTC
+    )
     assert coordinator._energy_processor.daily_snapshots == {}
     assert coordinator._energy_processor.last_rollover is None
 
 
 def test_persisted_state_round_trips(build: Build) -> None:
     coordinator = build()
-    coordinator._last_checked_data = {"grid_import_total": 12.5}
-    coordinator._last_checked_time = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
+    coordinator._energy_processor.last_data = {"grid_import_total": 12.5}
+    coordinator._energy_processor.last_time = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
     coordinator._energy_processor.accepted_at = {
         "grid_import_total": datetime(2026, 8, 7, 11, 0, tzinfo=UTC)
     }
@@ -319,7 +319,7 @@ def test_persisted_state_round_trips(build: Build) -> None:
     coordinator = build(coordinator._persisted_state())
     asyncio.run(coordinator.async_load_persisted_state())
 
-    assert coordinator._last_checked_data == {"grid_import_total": 12.5}
+    assert coordinator._energy_processor.last_data == {"grid_import_total": 12.5}
     assert coordinator._energy_processor.accepted_at == {
         "grid_import_total": datetime(2026, 8, 7, 11, 0, tzinfo=UTC)
     }
@@ -332,13 +332,13 @@ def test_persisted_state_round_trips(build: Build) -> None:
 @pytest.mark.parametrize("model", list(device_models.InverterModel))
 def test_state_saved_at_the_current_revision_is_kept(build: Build, model) -> None:
     coordinator = build(inverter_model=model)
-    coordinator._last_checked_data = {"grid_import_total": 12.5}
+    coordinator._energy_processor.last_data = {"grid_import_total": 12.5}
     coordinator._energy_processor.daily_snapshots = {"grid_import_today": 10.0}
 
     coordinator = build(coordinator._persisted_state(), inverter_model=model)
     asyncio.run(coordinator.async_load_persisted_state())
 
-    assert coordinator._last_checked_data == {"grid_import_total": 12.5}
+    assert coordinator._energy_processor.last_data == {"grid_import_total": 12.5}
     assert coordinator._energy_processor.daily_snapshots == {"grid_import_today": 10.0}
 
 
@@ -359,7 +359,7 @@ def test_state_saved_without_a_revision_is_kept(build: Build, model) -> None:
 
     asyncio.run(coordinator.async_load_persisted_state())
 
-    assert coordinator._last_checked_data == {"grid_import_total": 12.5}
+    assert coordinator._energy_processor.last_data == {"grid_import_total": 12.5}
     assert coordinator._energy_processor.daily_snapshots == {"grid_import_today": 10.0}
 
 
@@ -381,8 +381,8 @@ def test_ocean_2_plus_energy_state_from_beta_2_is_dropped(
 
     asyncio.run(coordinator.async_load_persisted_state())
 
-    assert coordinator._last_checked_data == {}
-    assert coordinator._last_checked_time is None
+    assert coordinator._energy_processor.last_data == {}
+    assert coordinator._energy_processor.last_time is None
     assert coordinator._energy_processor.daily_snapshots == {}
     assert coordinator.control.battery_saver_commanded is True
 
@@ -441,7 +441,7 @@ def _accept_updates(coordinator, monkeypatch: pytest.MonkeyPatch) -> None:
         side_effect=lambda data: (data, False)
     )
     coordinator._energy_processor.clamp_calculated = Mock(
-        side_effect=lambda data, _prev, **_: data
+        side_effect=lambda data, **_: data
     )
     monkeypatch.setattr(dt_util, "now", lambda: now)
     monkeypatch.setattr(
@@ -462,7 +462,7 @@ def test_accepted_update_publishes_successful_coordinator_status(
     asyncio.run(coordinator._async_update_data())
 
     assert coordinator.status == models.CoordinatorStatus.SUCCESS
-    assert "coordinator_status" not in coordinator._last_checked_data
+    assert "coordinator_status" not in coordinator._energy_processor.last_data
 
 
 def test_a_poll_of_readings_the_inverter_stopped_updating_is_not_a_success(
@@ -495,7 +495,7 @@ def test_control_sees_the_derived_solar_power_not_the_raw_register(
         side_effect=lambda data: (data, False)
     )
     coordinator._energy_processor.clamp_calculated = Mock(
-        side_effect=lambda data, _prev, **_: data
+        side_effect=lambda data, **_: data
     )
     coordinator.control.async_poll = AsyncMock()
     monkeypatch.setattr(dt_util, "now", lambda: now)
@@ -513,7 +513,7 @@ def test_control_sees_the_derived_solar_power_not_the_raw_register(
 
 
 def test_read_failure_raises_to_show_gap(coordinator) -> None:
-    coordinator._last_checked_data = {"grid_import_total": 10.0}
+    coordinator._energy_processor.last_data = {"grid_import_total": 10.0}
     coordinator.async_get_raw_data = AsyncMock(return_value=None)
 
     with pytest.raises(UpdateFailed) as err:
@@ -522,7 +522,7 @@ def test_read_failure_raises_to_show_gap(coordinator) -> None:
     assert err.value.translation_key == "read_failed"
     assert coordinator.status == models.CoordinatorStatus.READ_FAILED
     # The stale frame is not republished; entities go unavailable instead.
-    assert coordinator._last_checked_data == {"grid_import_total": 10.0}
+    assert coordinator._energy_processor.last_data == {"grid_import_total": 10.0}
 
 
 def test_reconnect_failure_updates_coordinator_status(coordinator) -> None:
@@ -826,8 +826,8 @@ def test_clamps_derived_house_energy_rounding_jitter(
         "bat_charged_today": 1.35,
         "house_energy_today": 5.15,
     }
-    coordinator._last_checked_time = now - timedelta(seconds=5)
-    coordinator._last_checked_data = previous
+    coordinator._energy_processor.last_time = now - timedelta(seconds=5)
+    coordinator._energy_processor.last_data = previous
     coordinator._energy_processor.daily_snapshots = {
         "solar_today": 100.0,
         "grid_import_today": 100.0,
@@ -866,8 +866,8 @@ def test_clamps_derived_house_energy_jitter_during_raw_counter_reset(
         "bat_charged_today": 0.0,
         "house_energy_today": 5.63,
     }
-    coordinator._last_checked_time = now - timedelta(seconds=5)
-    coordinator._last_checked_data = previous
+    coordinator._energy_processor.last_time = now - timedelta(seconds=5)
+    coordinator._energy_processor.last_data = previous
     coordinator._energy_processor.daily_snapshots = {
         "solar_today": 100.0,
         "grid_import_today": 100.0,
@@ -1015,8 +1015,8 @@ def test_floors_derived_house_energy_at_zero_without_baseline(
         "grid_export_today": 0.01,
         "bat_charged_today": 7.75,
     }
-    coordinator._last_checked_time = None
-    coordinator._last_checked_data = {}
+    coordinator._energy_processor.last_time = None
+    coordinator._energy_processor.last_data = {}
     coordinator._energy_processor.daily_snapshots = {
         "solar_today": 100.0,
         "grid_import_today": 100.0,
@@ -1840,8 +1840,8 @@ def held_for_a_month(coordinator) -> datetime:
     accepted = datetime(2026, 9, 16, 21, 48, tzinfo=UTC)
     now = accepted + timedelta(days=30)
     coordinator._energy_processor.accepted_at = {"grid_export_total": accepted}
-    coordinator._last_checked_data = {"grid_export_total": 1548.73}
-    coordinator._last_checked_time = now - timedelta(seconds=5)
+    coordinator._energy_processor.last_data = {"grid_export_total": 1548.73}
+    coordinator._energy_processor.last_time = now - timedelta(seconds=5)
     coordinator.async_request_refresh = AsyncMock()
     return now
 
@@ -1868,8 +1868,8 @@ def test_a_total_held_for_less_than_a_day_raises_nothing(
     coordinator._energy_processor.accepted_at = {
         "grid_export_total": now - timedelta(hours=23)
     }
-    coordinator._last_checked_data = {"grid_export_total": 1548.73}
-    coordinator._last_checked_time = now - timedelta(seconds=5)
+    coordinator._energy_processor.last_data = {"grid_export_total": 1548.73}
+    coordinator._energy_processor.last_time = now - timedelta(seconds=5)
 
     _hold_export(coordinator, monkeypatch, now)
 
@@ -2013,13 +2013,13 @@ def test_an_offset_corrects_the_total_but_not_its_device_sensor(
 
 
 def _saved_before_a_correction(coordinator) -> dict[str, Any]:
-    coordinator._last_checked_data = {
+    coordinator._energy_processor.last_data = {
         "solar_total": 4296.8,
         "solar_total_raw": 4296.8,
         "grid_import_total": 80.0,
         "grid_import_total_raw": 80.0,
     }
-    coordinator._last_checked_time = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
+    coordinator._energy_processor.last_time = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
     coordinator._energy_processor.daily_snapshots = {"solar_today": 4290.0}
     return coordinator._persisted_state()
 
@@ -2035,8 +2035,10 @@ def test_a_new_offset_moves_its_total_when_the_entry_loads(build: Build) -> None
 
     coordinator = _load(build, stored, {"solar_total": 103.2})
 
-    assert coordinator._last_checked_data["solar_total"] == pytest.approx(4400.0)
-    assert coordinator._last_checked_data["grid_import_total"] == 80.0
+    assert coordinator._energy_processor.last_data["solar_total"] == pytest.approx(
+        4400.0
+    )
+    assert coordinator._energy_processor.last_data["grid_import_total"] == 80.0
     assert coordinator._energy_processor.daily_snapshots["solar_today"] == (
         pytest.approx(4393.2)
     )
@@ -2048,7 +2050,9 @@ def test_an_offset_moves_its_total_only_once(build: Build) -> None:
 
     coordinator = _load(build, coordinator._persisted_state(), offsets)
 
-    assert coordinator._last_checked_data["solar_total"] == pytest.approx(4400.0)
+    assert coordinator._energy_processor.last_data["solar_total"] == pytest.approx(
+        4400.0
+    )
 
 
 def test_offsets_for_entered_totals_are_worked_out_from_the_device(
@@ -2093,11 +2097,11 @@ def test_calculated_grid_energy_continues_from_the_totals_shown(
         calc_grid_energy=True, energy_offsets={"grid_import_total": 100.0}
     )
     coordinator._energy_processor.offsets = {"grid_import_total": 100.0}
-    coordinator._last_checked_data = {
+    coordinator._energy_processor.last_data = {
         "grid_import_total": 12.0,
         "grid_export_total": 3.0,
     }
-    coordinator._last_checked_time = start - timedelta(seconds=5)
+    coordinator._energy_processor.last_time = start - timedelta(seconds=5)
     coordinator._energy_processor.accepted_at = dict.fromkeys(
         ("grid_import_total", "grid_export_total"), start - timedelta(seconds=5)
     )
@@ -2123,11 +2127,11 @@ def test_a_grid_catch_up_that_grid_power_measured_shows_at_once(
     """Replay: the inverter keeps grid import flat for an hour, then catches up."""
     start = datetime(2026, 12, 16, 7, tzinfo=UTC)
     flat = _grid_frame(3200.0, grid_import_total=2709.39, grid_export_total=2.39)
-    coordinator._last_checked_data = {
+    coordinator._energy_processor.last_data = {
         "grid_import_total": 2709.39,
         "grid_export_total": 2.39,
     }
-    coordinator._last_checked_time = start - timedelta(seconds=5)
+    coordinator._energy_processor.last_time = start - timedelta(seconds=5)
     coordinator._energy_processor.accepted_at = dict.fromkeys(
         ("grid_import_total", "grid_export_total"), start - timedelta(seconds=5)
     )
@@ -2152,8 +2156,8 @@ def test_calculated_grid_energy_is_not_checked_against_grid_power(
 ) -> None:
     start = datetime(2026, 12, 16, 7, tzinfo=UTC)
     coordinator = build(calc_grid_energy=True)
-    coordinator._last_checked_data = {"grid_import_total": 12.0}
-    coordinator._last_checked_time = start - timedelta(seconds=5)
+    coordinator._energy_processor.last_data = {"grid_import_total": 12.0}
+    coordinator._energy_processor.last_time = start - timedelta(seconds=5)
 
     for poll in range(13):
         run_update(
@@ -2172,11 +2176,11 @@ def test_a_distrusted_grid_power_counts_no_grid_energy(
     """A stalled inverter can show a Grid Power frozen at some value (#227)."""
     start = datetime(2026, 11, 19, 10, tzinfo=UTC)
     coordinator = build(calc_grid_energy=True)
-    coordinator._last_checked_data = {
+    coordinator._energy_processor.last_data = {
         "grid_import_total": 12.0,
         "grid_export_total": 3.0,
     }
-    coordinator._last_checked_time = start - timedelta(seconds=5)
+    coordinator._energy_processor.last_time = start - timedelta(seconds=5)
     coordinator._energy_processor.accepted_at = dict.fromkeys(
         ("grid_import_total", "grid_export_total"), start - timedelta(seconds=5)
     )

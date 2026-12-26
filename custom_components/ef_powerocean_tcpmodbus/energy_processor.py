@@ -116,6 +116,9 @@ class EnergyProcessor:
 
     def __init__(self, limits: dict[str, Any]) -> None:
         self.limits = limits
+        # The values of the last poll and its time, which the next is checked against.
+        self.last_data: dict[str, Any] = {}
+        self.last_time: datetime | None = None
         # The offsets the saved totals include, by total.
         self.offsets: dict[str, float] = {}
         self.accepted_at: dict[str, datetime] = {}
@@ -136,6 +139,10 @@ class EnergyProcessor:
     def dump_state(self) -> dict[str, Any]:
         """Return the processor state in a JSON-serializable form."""
         return {
+            "last_checked_data": self.last_data,
+            "last_checked_time": self.last_time.isoformat()
+            if self.last_time is not None
+            else None,
             "energy_accepted_at": {
                 key: value.isoformat() for key, value in self.accepted_at.items()
             },
@@ -148,6 +155,8 @@ class EnergyProcessor:
 
     def load_state(self, stored: dict[str, Any]) -> None:
         """Restore the processor state from persisted storage."""
+        self.last_data = stored.get("last_checked_data") or {}
+        self.last_time = parse_datetime(stored.get("last_checked_time"))
         self.accepted_at = {
             key: parsed
             for key, raw in (stored.get("energy_accepted_at") or {}).items()
@@ -156,6 +165,11 @@ class EnergyProcessor:
         self.daily_snapshots = stored.get("daily_energy_snapshots") or {}
         self.last_rollover = parse_datetime(stored.get("last_daily_rollover"))
         self.offsets = offsets_from(stored.get("energy_offsets"))
+
+    def remember(self, data: Mapping[str, Any]) -> None:
+        """Keep a poll's values, for the next to be checked against."""
+        self.last_data = dict(data)
+        self.last_time = dt.now()
 
     def apply_offsets(self, raw_data: Mapping[str, Any]) -> dict[str, Any]:
         """Add each total's offset to what the device reports for it.
@@ -169,28 +183,25 @@ class EnergyProcessor:
                 result[key] = round(value + offset, 3)
         return result
 
-    def change_offsets(
-        self, offsets: Mapping[str, float], last_data: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        """Switch to new offsets; return the last data with their totals moved.
+    def change_offsets(self, offsets: Mapping[str, float]) -> None:
+        """Switch to new offsets, moving their totals.
 
         A total whose offset changed moves to its last device read plus the new
         offset and is accepted there, so the correction is not held as a jump.
         That also keeps a held total at its published value when its offset was
         worked out from it. Today's value stays as it was.
         """
-        result = dict(last_data)
         now = dt.now()
         for key in DEVICE_TOTAL_KEYS:
             old, new = self.offsets.get(key, 0.0), offsets.get(key, 0.0)
-            baseline = result.get(key)
+            baseline = self.last_data.get(key)
             if new == old or not isinstance(baseline, (int, float)):
                 continue
-            device = result.get(f"{key}_raw")
+            device = self.last_data.get(f"{key}_raw")
             moved = round(
                 device + new if _is_reading(device) else baseline + new - old, 3
             )
-            result[key] = moved
+            self.last_data[key] = moved
             daily_key = DAILY_OF_TOTAL.get(key)
             if daily_key in self.daily_snapshots:
                 self.daily_snapshots[daily_key] = round(
@@ -209,13 +220,10 @@ class EnergyProcessor:
                 moved,
             )
         self.offsets = dict(offsets)
-        return result
 
     def validate_totals(
         self,
         raw_data: Mapping[str, Any],
-        previous_data: Mapping[str, Any],
-        previous_time: datetime | None,
         measured: Mapping[str, float] | None = None,
     ) -> dict[str, Any]:
         """Validate lifetime energy counters against physical plausibility.
@@ -227,6 +235,7 @@ class EnergyProcessor:
         replaced with the last validated value.
         """
         result: dict[str, Any] = dict(raw_data)
+        previous_data, previous_time = self.last_data, self.last_time
 
         now = dt.now()
         if previous_time is not None:
@@ -397,8 +406,8 @@ class EnergyProcessor:
     def take_device_totals(self, keys: Iterable[str]) -> dict[str, float]:
         """Accept what the device reports for held totals, as the user asked.
 
-        Returns the totals taken, for the caller to use as their new baseline. A
-        device value of 0 is never taken: it is the glitch these holds exist for.
+        Returns the totals taken. A device value of 0 is never taken: it is the
+        glitch these holds exist for.
         """
         now = dt.now()
         taken: dict[str, float] = {}
@@ -410,7 +419,7 @@ class EnergyProcessor:
             self.witness_runs.pop(key, None)
             self.measured.pop(key, None)
             self._restart_daily_from_device(key)
-            taken[key] = held.device
+            self.last_data[key] = taken[key] = held.device
         return taken
 
     def _confirms_first_read(
@@ -567,7 +576,6 @@ class EnergyProcessor:
     def clamp_calculated(
         self,
         data: dict[str, Any],
-        previous_data: dict[str, Any],
         *,
         is_daily_reset: bool,
     ) -> dict[str, Any]:
@@ -591,7 +599,7 @@ class EnergyProcessor:
             if current_energy is None:
                 continue
 
-            last_energy = previous_data.get(key)
+            last_energy = self.last_data.get(key)
 
             accepts_decrease = resets_daily and is_daily_reset
             # guarded_energy is the value we publish after enforcing the invariants

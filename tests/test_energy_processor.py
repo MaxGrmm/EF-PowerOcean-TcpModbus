@@ -38,7 +38,8 @@ def validate_totals(
     monkeypatch: pytest.MonkeyPatch,
 ) -> dict[str, float]:
     monkeypatch.setattr(dt_util, "now", lambda: now)
-    return processor.validate_totals(current, previous_data, previous_time)
+    processor.last_data, processor.last_time = dict(previous_data), previous_time
+    return processor.validate_totals(current)
 
 
 def _poll_flat(
@@ -54,7 +55,8 @@ def _poll_flat(
     for _ in range(polls):
         previous, now = now, now + timedelta(seconds=10)
         monkeypatch.setattr(dt_util, "now", lambda now=now: now)
-        processor.validate_totals(totals, totals, previous, measured_per_poll)
+        processor.last_data, processor.last_time = dict(totals), previous
+        processor.validate_totals(totals, measured_per_poll)
     return now
 
 
@@ -965,6 +967,8 @@ def test_taking_device_totals_accepts_them_and_rebuilds_today(
     taken = processor.take_device_totals(["grid_export_total", "solar_total"])
 
     assert taken == {"grid_export_total": 507.5}
+    # The next poll is checked against it, or the total would be held again.
+    assert processor.last_data["grid_export_total"] == 507.5
     assert processor.accepted_at["grid_export_total"] == START + POLL
     assert processor.held == {}
     assert "grid_export_today" not in processor.daily_snapshots
@@ -1045,12 +1049,15 @@ def test_a_held_total_keeps_its_published_value(
     )
     held = processor.held["grid_export_total"]
 
-    last = processor.change_offsets(
-        {"grid_export_total": held.published - held.device}, last
-    )
+    processor.last_data = last
+    processor.change_offsets({"grid_export_total": held.published - held.device})
     now += POLL
     result = corrected_poll(
-        processor, {"grid_export_total": 507.52}, last, now, monkeypatch
+        processor,
+        {"grid_export_total": 507.52},
+        processor.last_data,
+        now,
+        monkeypatch,
     )
 
     assert result["grid_export_total"] == pytest.approx(1548.75)
@@ -1070,9 +1077,12 @@ def test_a_total_set_to_a_new_value_keeps_todays_energy(
         processor, {"solar_total": 4296.8}, {"solar_total": 4296.8}, now, monkeypatch
     )
 
-    last = processor.change_offsets({"solar_total": 4400.0 - 4296.8}, last)
+    processor.last_data = last
+    processor.change_offsets({"solar_total": 4400.0 - 4296.8})
     now += POLL
-    result = corrected_poll(processor, {"solar_total": 4296.8}, last, now, monkeypatch)
+    result = corrected_poll(
+        processor, {"solar_total": 4296.8}, processor.last_data, now, monkeypatch
+    )
     daily, _ = derive_daily(processor, result, now, monkeypatch)
 
     assert result["solar_total"] == pytest.approx(4400.0)
@@ -1090,9 +1100,14 @@ def test_removing_an_offset_returns_the_total_to_the_device_value(
         processor, {"solar_total": 50.0}, {"solar_total": 150.0}, now, monkeypatch
     )
 
-    last = processor.change_offsets({}, last)
+    processor.last_data = last
+    processor.change_offsets({})
     result = corrected_poll(
-        processor, {"solar_total": 50.0}, last, now + POLL, monkeypatch
+        processor,
+        {"solar_total": 50.0},
+        processor.last_data,
+        now + POLL,
+        monkeypatch,
     )
 
     assert result["solar_total"] == pytest.approx(50.0)
@@ -1102,8 +1117,11 @@ def test_removing_an_offset_returns_the_total_to_the_device_value(
 def test_unchanged_offsets_leave_the_totals_alone(processor: EnergyProcessor) -> None:
     processor.offsets = {"solar_total": 100.0}
     last = {"solar_total": 150.0, "solar_total_raw": 49.0}
+    processor.last_data = dict(last)
 
-    assert processor.change_offsets({"solar_total": 100.0}, last) == last
+    processor.change_offsets({"solar_total": 100.0})
+
+    assert processor.last_data == last
     assert processor.accepted_at == {}
 
 

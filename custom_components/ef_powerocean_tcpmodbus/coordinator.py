@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections import deque
 from collections.abc import Callable, Mapping
-from datetime import datetime, timedelta
+from datetime import timedelta
 from functools import partial
 from typing import Any
 
@@ -225,8 +225,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, config_entry, self._modbus_client, self.host
         )
         self.identity_guard.mark_unverified()
-        self._last_checked_data: dict[str, Any] = {}
-        self._last_checked_time: datetime | None = None
         # Tells the user about the reading checks' findings.
         self._announcer = Announcer()
         self.repair_offers = RepairOffers(self)
@@ -358,10 +356,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return the state in a JSON-serializable form."""
         return {
             "energy_state_revision": self.traits.energy_state_revision,
-            "last_checked_data": self._last_checked_data,
-            "last_checked_time": self._last_checked_time.isoformat()
-            if self._last_checked_time is not None
-            else None,
             "battery_capacity_wh": self._battery_capacity_wh,
             "has_external_meter": self._has_external_meter,
             "reading_check_snapshots": list(self._check_snapshots),
@@ -378,9 +372,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if stored is not None:
             self._load_stored_state(stored)
         # Offsets changed since the state was saved move their totals here, once.
-        self._last_checked_data = self._energy_processor.change_offsets(
-            self._energy_offsets, self._last_checked_data
-        )
+        self._energy_processor.change_offsets(self._energy_offsets)
         self._state_loaded = True
 
     def _load_stored_state(self, stored: dict[str, Any]) -> None:
@@ -409,8 +401,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             return
 
-        self._last_checked_data = stored.get("last_checked_data") or {}
-        self._last_checked_time = parse_datetime(stored.get("last_checked_time"))
         self._energy_processor.load_state(stored)
         self._grid_energy.load_state(stored.get("grid_energy"))
 
@@ -695,7 +685,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             key for key in self._held_over_a_day() if key not in ECOFLOW_PORTAL_TOTALS
         ]
         for key, value in self._energy_processor.take_device_totals(held).items():
-            self._last_checked_data[key] = value
             _LOGGER.warning(
                 "Took the inverter's %s of %s kWh after holding it for a day",
                 key,
@@ -764,7 +753,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         taken = self._energy_processor.take_device_totals(self.long_held_totals)
         for key, value in taken.items():
-            self._last_checked_data[key] = value
             _LOGGER.warning(
                 "Took the inverter's %s of %s kWh, as confirmed in repairs", key, value
             )
@@ -842,9 +830,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data = self.data or {}
         processor = self._energy_processor
         return {
-            "last_checked_time": self._last_checked_time.isoformat()
-            if self._last_checked_time is not None
-            else None,
             "limits_w": dict(processor.limits),
             "published": {
                 energy_sensor.key: data.get(energy_sensor.key)
@@ -864,7 +849,12 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 }
                 for key, held in processor.held.items()
             },
-            **processor.dump_state(),
+            # The last data repeats every reading, which diagnostics hold already.
+            **{
+                key: value
+                for key, value in processor.dump_state().items()
+                if key != "last_checked_data"
+            },
             "grid_energy": {
                 "calculated": self._ena_calc_grid_energy,
                 **self._grid_energy.dump_state(),
@@ -1156,8 +1146,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 self._has_external_meter = True
                 self.async_sync_external_meter_entities()
-            self._last_checked_data = dict(result)
-            self._last_checked_time = dt.now()
             self._take_long_held_inverter_only_totals()
             # A poll that ran fine can still bring readings the inverter no
             # longer updates (#227), which "success" would hide.
@@ -1189,12 +1177,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         self._size_battery_limits(raw_data.get("battery_capacity"))
         with_grid_energy, measured = self._with_grid_energy(raw_data)
-        result = self._energy_processor.validate_totals(
-            with_grid_energy,
-            self._last_checked_data,
-            self._last_checked_time,
-            measured,
-        )
+        result = self._energy_processor.validate_totals(with_grid_energy, measured)
         result.update(self._energy_processor.raw_daily_values(raw_data))
         result.update(self._energy_processor.raw_total_values(raw_data))
         result.update(self._device_info_values())
@@ -1206,9 +1189,11 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             reports_effective_feed_cap=(self.traits.reports_effective_feed_cap),
         )
         result.update(calculated_results)
-        return self._energy_processor.clamp_calculated(
-            result, self._last_checked_data, is_daily_reset=is_daily_reset
+        result = self._energy_processor.clamp_calculated(
+            result, is_daily_reset=is_daily_reset
         )
+        self._energy_processor.remember(result)
+        return result
 
     def _with_grid_energy(
         self, raw_data: Mapping[str, Any]
@@ -1225,7 +1210,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self._ena_calc_grid_energy:
             integrator.stop()
         elif not integrator.active:
-            integrator.start(self._last_checked_data)
+            integrator.start(self._energy_processor.last_data)
             _LOGGER.info(
                 "Calculating grid energy from Grid Power, from %s",
                 integrator.totals(),
