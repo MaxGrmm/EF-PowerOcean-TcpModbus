@@ -359,6 +359,18 @@ class Simulation:
     ) -> Run:
         return asyncio.run(self._async_run(polls, solar, house, reachable))
 
+    def advance(self, solar: float, house: float) -> None:
+        """Let the inverter follow its command until the next poll is due."""
+        self.inverter.solar, self.inverter.house = solar, house
+        if not self.heartbeat.in_control:
+            # Past its deadline the inverter drops the command and runs itself.
+            self.inverter.method, self.inverter.setpoint = 0, 0
+            self.inverter.switch = 0
+        self.inverter.settle()
+
+        self.now += timedelta(seconds=POLL_S)
+        self.heartbeat.beat()
+
     async def _async_run(
         self,
         polls: int,
@@ -373,16 +385,7 @@ class Simulation:
 
         run = Run()
         for step in range(polls):
-            self.inverter.solar, self.inverter.house = at(solar, step), at(house, step)
-            if not self.control.in_control:
-                # Past its deadline the inverter drops the command and runs itself.
-                self.inverter.method, self.inverter.setpoint = 0, 0
-                self.inverter.switch = 0
-            self.inverter.settle()
-
-            self.now += timedelta(seconds=POLL_S)
-            self.heartbeat.beat()
-
+            self.advance(at(solar, step), at(house, step))
             frame = self.inverter.frame()
             await self._async_poll(frame)
 
