@@ -76,7 +76,7 @@ from .powerocean.registers import RegisterDef
 _LOGGER = logging.getLogger(__name__)
 
 # Device states in which control steps aside and leaves the inverter to itself.
-_STEPPED_ASIDE = frozenset(
+_STEPPED_ASIDE: Final = frozenset(
     {
         ControlStatus.OFF_GRID,
         ControlStatus.BATTERY_DISCONNECTED,
@@ -88,7 +88,7 @@ _STEPPED_ASIDE = frozenset(
 CRASHES_TO_PAUSE: Final = 3
 
 # The statuses of the state-of-charge guards, as opposed to a mode's own.
-_GUARDS = frozenset(
+_GUARDS: Final = frozenset(
     {
         ControlStatus.CHARGE_LIMIT_REACHED,
         ControlStatus.RESERVE_REACHED,

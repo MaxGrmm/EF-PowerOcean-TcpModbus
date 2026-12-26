@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.components.logbook import (
     LOGBOOK_ENTRY_ENTITY_ID,
@@ -28,8 +28,8 @@ from .const import (
     EVENT_READING_CHECK_FAILED,
 )
 
-CONTROL_TEST_NAME = "Control test"
-INVERTER_NAME = "Inverter"
+CONTROL_TEST_NAME: Final = "Control test"
+INVERTER_NAME: Final = "Inverter"
 
 
 @callback

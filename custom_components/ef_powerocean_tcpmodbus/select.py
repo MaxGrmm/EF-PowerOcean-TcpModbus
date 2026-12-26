@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
@@ -15,7 +15,7 @@ from .entity import EcoFlowBaseEntity
 from .powerocean.models import ControlFeature
 
 # One write to the inverter at a time.
-PARALLEL_UPDATES = 1
+PARALLEL_UPDATES: Final = 1
 
 
 async def async_setup_entry(

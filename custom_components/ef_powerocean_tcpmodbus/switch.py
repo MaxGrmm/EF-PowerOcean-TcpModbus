@@ -16,7 +16,7 @@ from .entity import EcoFlowBaseEntity, async_remove_entity
 from .powerocean.models import requires_modbus_control
 
 # One write to the inverter at a time.
-PARALLEL_UPDATES = 1
+PARALLEL_UPDATES: Final = 1
 
 
 MODBUS_CONTROL_SWITCH: Final = EcoflowSwitchEntityDescription(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
@@ -14,10 +14,10 @@ from .modbus import is_shared
 from .powerocean.const import CONTROL_FEATURES
 from .powerocean.registers import SERIAL_NUMBER
 
-TO_REDACT = (CONF_HOST, "title", "unique_id")
+TO_REDACT: Final = (CONF_HOST, "title", "unique_id")
 
 # Raw readings worth having in a model report, to compare how each model fills them.
-PROTOCOL_REPORT_KEYS = (
+PROTOCOL_REPORT_KEYS: Final = (
     "system_modes_hex",
     "system_state_2_hex",
     "system_alerts",

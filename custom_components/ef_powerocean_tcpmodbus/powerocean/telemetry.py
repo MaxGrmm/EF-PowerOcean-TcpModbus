@@ -6,6 +6,7 @@ import math
 import struct
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
+from typing import Final
 
 from .const import DEFAULT_MAX_POWER
 from .models import (
@@ -19,22 +20,22 @@ from .models import (
 from .registers import REGISTER_SIZES, RegisterType
 
 # Bits 4-6 of the System Status (40530): one enumeration, not three flags.
-_OPERATING_MODE_SHIFT = 4
-_OPERATING_MODE_MASK = 0b111
-_SELF_USE_MODE = 1
-_INTELLIGENT_MODE = 2
-_FOLLOWING_SETPOINT_MODE = 7
+_OPERATING_MODE_SHIFT: Final = 4
+_OPERATING_MODE_MASK: Final = 0b111
+_SELF_USE_MODE: Final = 1
+_INTELLIGENT_MODE: Final = 2
+_FOLLOWING_SETPOINT_MODE: Final = 7
 
-SYSTEM_ALERTS_NONE = "none"
+SYSTEM_ALERTS_NONE: Final = "none"
 # Home Assistant shows a longer state as unknown; all 23 codes run to 463.
-_STATE_MAX_LEN = 255
+_STATE_MAX_LEN: Final = 255
 
 # Bit layout of the System Status (40530) beyond the low flags.
-_CONTROL_MODE_SHIFT = 7
-_CONTROL_MODE_MASK = 0xF
+_CONTROL_MODE_SHIFT: Final = 7
+_CONTROL_MODE_MASK: Final = 0xF
 # Set on the PowerOcean Plus while Modbus has control.
-_MODBUS_CONTROL_BIT = 11
-_BMS_CONNECTED_BIT = 12
+_MODBUS_CONTROL_BIT: Final = 11
+_BMS_CONNECTED_BIT: Final = 12
 
 
 def _order_words(registers: list[int], high_word_first: bool) -> tuple[int, int]:
@@ -148,7 +149,7 @@ class TelemetryData:
         }
 
 
-_FAULT_PREFIX = "fault_"
+_FAULT_PREFIX: Final = "fault_"
 
 
 def is_fault_key(key: str) -> bool:
@@ -248,7 +249,7 @@ def _calculate_pv_power(
     return round(current * voltage, 1)
 
 
-_OPERATING_MODES = {
+_OPERATING_MODES: Final = {
     0: OperatingMode.STANDBY,
     1: OperatingMode.SELF_CONSUMPTION,
     2: OperatingMode.AI,

@@ -67,7 +67,9 @@ HOLD_P95_W: Final = 50.0
 # Charge below the second, discharge above the first and clear of the reserve.
 SOC_RANGE: Final = (10.0, 90.0)
 
-CHARGED, DISCHARGED, BLOCKED = "charged", "discharged", "blocked"
+CHARGED: Final = "charged"
+DISCHARGED: Final = "discharged"
+BLOCKED: Final = "blocked"
 
 
 def settled(samples: Sequence[Mapping[str, Any]], settle_s: float) -> list[float]:

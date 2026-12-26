@@ -51,7 +51,7 @@ from .powerocean.const import (
 from .powerocean.telemetry import active_fault_codes
 
 # The coordinator polls for every entity, so updates need no limit.
-PARALLEL_UPDATES = 0
+PARALLEL_UPDATES: Final = 0
 
 type SensorValue = StateType | date | datetime | Decimal
 

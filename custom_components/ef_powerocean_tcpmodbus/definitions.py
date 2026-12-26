@@ -189,7 +189,7 @@ ACTIVE_CONTROL_MODE_OPTIONS: Final = (
     UNKNOWN_STATE,
 )
 
-SENSOR_MAP: list[EcoflowSensorEntityDescription] = [
+SENSOR_MAP: Final[list[EcoflowSensorEntityDescription]] = [
     EcoflowSensorEntityDescription(
         key="system_modes",
         native_unit_of_measurement=None,
@@ -629,7 +629,7 @@ TOTAL_OF_DAILY: Final = {counter.today: counter.total for counter in DEVICE_COUN
 # Of use to diagnose the inverter, not to follow the energy of the house.
 _DIAGNOSTIC_ENERGIES: Final = frozenset({"inverter_ac_in", "inverter_ac_out"})
 
-ENERGY_SENSOR_MAP: list[EcoflowEnergySensorEntityDescription] = [
+ENERGY_SENSOR_MAP: Final[list[EcoflowEnergySensorEntityDescription]] = [
     EcoflowEnergySensorEntityDescription(
         key=key,
         entity_category=(
@@ -645,7 +645,7 @@ ENERGY_SENSOR_MAP: list[EcoflowEnergySensorEntityDescription] = [
 # therefore calculated using the respective total sensor, but we still expose the
 # device raw values under a *_raw diagnostic key. This is also used for the initial
 # snapshot when initializing the daily counters for the first time after installing.
-DAILY_ENERGY_SENSORS_DEVICE_RAW: list[EcoflowSensorEntityDescription] = [
+DAILY_ENERGY_SENSORS_DEVICE_RAW: Final[list[EcoflowSensorEntityDescription]] = [
     EcoflowSensorEntityDescription(
         key=f"{key}_raw",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
@@ -661,7 +661,7 @@ DAILY_ENERGY_SENSORS_DEVICE_RAW: list[EcoflowSensorEntityDescription] = [
 # can be told apart from a device that reports the same. No state class: a raw
 # counter can glitch or reset, and must never feed the Energy dashboard or its
 # long-term statistics.
-TOTAL_ENERGY_SENSORS_DEVICE_RAW: list[EcoflowSensorEntityDescription] = [
+TOTAL_ENERGY_SENSORS_DEVICE_RAW: Final[list[EcoflowSensorEntityDescription]] = [
     EcoflowSensorEntityDescription(
         key=f"{key}_raw",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
@@ -673,7 +673,7 @@ TOTAL_ENERGY_SENSORS_DEVICE_RAW: list[EcoflowSensorEntityDescription] = [
 ]
 
 
-BINARY_SENSOR_MAP: list[BinarySensorEntityDescription] = [
+BINARY_SENSOR_MAP: Final[list[BinarySensorEntityDescription]] = [
     BinarySensorEntityDescription(key="self_use_mode_ena"),
     BinarySensorEntityDescription(key="intelligent_mode_ena"),
     BinarySensorEntityDescription(
@@ -765,7 +765,7 @@ CONTROL_TEST_SENSOR: Final = EcoflowSensorEntityDescription(
 
 
 # Map of all modbus registers available for writing operations.
-WRITABLE_NUMBERS_MAP: list[EcoflowNumberEntityDescription] = [
+WRITABLE_NUMBERS_MAP: Final[list[EcoflowNumberEntityDescription]] = [
     EcoflowNumberEntityDescription(
         key="device_led_brightness_control",
         read_key="device_led_brightness",
