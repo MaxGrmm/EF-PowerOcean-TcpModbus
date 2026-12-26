@@ -24,7 +24,7 @@ Feature = device_models.ControlFeature
 Status = device_models.ControlStatus
 
 # Polls until the inverter, no longer hearing from us, is back on its app settings.
-HANDED_BACK = int(device_const.HEARTBEAT_WINDOW_S / POLL_S) + 2
+HANDED_BACK = int(device_const.HEARTBEAT_WINDOW_S / POLL_S) + 3
 
 
 @contextmanager
