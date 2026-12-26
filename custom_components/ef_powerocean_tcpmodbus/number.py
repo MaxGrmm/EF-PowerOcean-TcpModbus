@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.components.number import (
     NumberDeviceClass,
@@ -31,12 +31,12 @@ from .powerocean.const import CONTROL_FEATURES
 from .powerocean.models import ControlFeature, requires_modbus_control
 
 # One write to the inverter at a time.
-PARALLEL_UPDATES = 1
+PARALLEL_UPDATES: Final = 1
 
 _LOGGER = logging.getLogger(__name__)
 
 # Ranges wider than this get a text box; a slider over tens of kilowatts is unusable.
-SLIDER_MAX_RANGE = 1000
+SLIDER_MAX_RANGE: Final = 1000
 
 
 async def async_setup_entry(

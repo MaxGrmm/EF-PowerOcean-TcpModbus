@@ -172,7 +172,7 @@ async def test_active_faults_are_named_where_the_code_is_known(
     inverter.registers[register_map.REGISTERS_BY_KEY["fault_2"].address] = 9999
     coordinator = entry.runtime_data
     # A poll within a second of the last one returns the last frame.
-    coordinator._last_checked_time = dt_util.now() - timedelta(seconds=5)
+    coordinator._energy_processor.last_time = dt_util.now() - timedelta(seconds=5)
     await coordinator.async_refresh()
     await hass.async_block_till_done()
 
@@ -394,6 +394,8 @@ async def test_diagnostics_show_every_energy_counter_at_every_stage(
         f"{counter.total}_raw" for counter in definitions.DEVICE_COUNTERS
     }
     assert "solar_today_raw" in energy["device_daily"]
+    assert energy["last_checked_time"] is not None
+    assert "last_checked_data" not in energy
     assert energy["limits_w"][device_const.CONF_MAX_SOLAR_POWER] > 0
     assert energy["last_checked_time"] is not None
     assert "solar_total" in energy["energy_accepted_at"]
@@ -412,11 +414,11 @@ async def _held_export_issue(
     )
     entry = await set_up()
     coordinator = entry.runtime_data
-    coordinator._last_checked_data["grid_export_total"] = 1548.73
+    coordinator._energy_processor.last_data["grid_export_total"] = 1548.73
     coordinator._energy_processor.accepted_at["grid_export_total"] = (
         dt_util.now() - timedelta(days=30)
     )
-    coordinator._last_checked_time = dt_util.now() - timedelta(minutes=1)
+    coordinator._energy_processor.last_time = dt_util.now() - timedelta(minutes=1)
     await coordinator.async_refresh()
     await hass.async_block_till_done()
 
@@ -429,7 +431,7 @@ async def _held_export_issue(
 
 async def _poll_a_minute_later(entry: MockConfigEntry) -> None:
     coordinator = entry.runtime_data
-    coordinator._last_checked_time = dt_util.now() - timedelta(minutes=1)
+    coordinator._energy_processor.last_time = dt_util.now() - timedelta(minutes=1)
     await coordinator.async_refresh()
 
 
@@ -612,7 +614,7 @@ async def test_a_total_not_in_the_portal_takes_the_inverters_value_after_a_day(
     )
     entry = await set_up()
     coordinator = entry.runtime_data
-    coordinator._last_checked_data["inverter_ac_in_total"] = 2000.0
+    coordinator._energy_processor.last_data["inverter_ac_in_total"] = 2000.0
     coordinator._energy_processor.accepted_at["inverter_ac_in_total"] = (
         dt_util.now() - timedelta(days=30)
     )

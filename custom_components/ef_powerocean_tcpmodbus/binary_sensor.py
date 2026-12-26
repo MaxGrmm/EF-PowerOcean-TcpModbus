@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
@@ -24,7 +24,7 @@ from .powerocean.models import ControlStatus
 from .powerocean.reading_checks import Finding
 
 # The coordinator polls for every entity, so updates need no limit.
-PARALLEL_UPDATES = 0
+PARALLEL_UPDATES: Final = 0
 
 
 async def async_setup_entry(

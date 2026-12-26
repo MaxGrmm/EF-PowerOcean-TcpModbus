@@ -442,7 +442,7 @@ def test_import_from_grid_holds_once_the_charge_limit_is_reached(
     control, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     allow_writes(control, monkeypatch)
-    control._charge_limit_soc = 80.0
+    control._charge_limit.limit = 80.0
     control._inputs = control_module.ControlInputs.from_mapping(
         {"battery_soc": 80.0, "grid_power": 400.0}
     )
@@ -925,8 +925,21 @@ def test_setting_a_limit_keeps_the_latch_when_the_state_of_charge_is_unknown(
 
     asyncio.run(control.async_set_charge_limit_soc(70))
 
-    assert control._charge_guard is True
+    assert control._charge_limit.on is True
     assert control.status is Status.CHARGE_LIMIT_REACHED
+
+
+@pytest.mark.parametrize("flag", ("on", "stopped"))
+@pytest.mark.parametrize("guard", ("_charge_limit", "_reserve"))
+def test_each_latch_of_a_guard_survives_a_restart(control, guard, flag) -> None:
+    setattr(getattr(control, guard), flag, True)
+    stored = control.dump_state()
+    setattr(getattr(control, guard), flag, False)
+
+    control.load_state(stored)
+
+    assert getattr(getattr(control, guard), flag) is True
+    assert control.dump_state()["latches"] == stored["latches"]
 
 
 def test_writing_the_same_limit_again_changes_nothing(
@@ -942,7 +955,7 @@ def test_writing_the_same_limit_again_changes_nothing(
 
     asyncio.run(control.async_set_charge_limit_soc(60))
 
-    assert control._charge_guard is True
+    assert control._charge_limit.on is True
     write.assert_not_awaited()
 
 
@@ -1334,7 +1347,7 @@ def test_the_parameters_survive_a_restart_but_the_selected_mode_does_not(
 ) -> None:
     """Re-arming a mode the user cannot see would command the inverter silently."""
     control._feature_power[Feature.CHARGE_BATTERY] = 4000.0
-    control._charge_limit_soc = 80.0
+    control._charge_limit.limit = 80.0
     # A restart does not clear battery saver on the device, so it must not lie.
     control._sender.battery_saver = True
     control._grid_feed_restore = {"mode": 1, "power": 9000}

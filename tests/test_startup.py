@@ -370,8 +370,8 @@ async def _poll(
     # A poll within a second of the last is answered from it. Moving the last
     # back rather than freezing the clock, which stalls the Modbus stack of some
     # Home Assistant versions.
-    if coordinator._last_checked_time is not None:
-        coordinator._last_checked_time -= timedelta(seconds=6)
+    if coordinator._energy_processor.last_time is not None:
+        coordinator._energy_processor.last_time -= timedelta(seconds=6)
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     if everything:
