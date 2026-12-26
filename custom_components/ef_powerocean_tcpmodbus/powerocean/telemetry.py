@@ -8,16 +8,17 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 from typing import Final
 
-from .const import DEFAULT_MAX_POWER
+from .const import DEFAULT_MAX_POWER, POWER_SETPOINT_KEYS
 from .models import (
     UNKNOWN_STATE,
     ControlMode,
     GridFeedMode,
     GridMode,
+    ModelTraits,
     OperatingMode,
     SystemAlert,
 )
-from .registers import REGISTER_SIZES, RegisterType
+from .registers import REGISTER_SIZES, RegisterDef, RegisterType, Signal
 
 # Bits 4-6 of the System Status (40530): one enumeration, not three flags.
 _OPERATING_MODE_SHIFT: Final = 4
@@ -235,6 +236,22 @@ def decode_power_setpoint(
     if swapped is not None and abs(swapped) <= DEFAULT_MAX_POWER:
         return swapped
     return None
+
+
+def decode_reading(
+    registers: list[int], register: RegisterDef, traits: ModelTraits
+) -> float | None:
+    """Decode a polled register as this model sends it, energy counters in kWh."""
+    if register.key in POWER_SETPOINT_KEYS:
+        return decode_power_setpoint(registers, traits.high_word_first)
+    value = decode_register(registers, register.data_type, traits.high_word_first)
+    if (
+        value is not None
+        and traits.energy_in_watt_hours
+        and register.signal is Signal.COUNTER
+    ):
+        value = round(value / 1000, 3)
+    return value
 
 
 def _calculate_pv_power(

@@ -50,7 +50,6 @@ from .const import (
 from .control import ControlManager
 from .definitions import (
     BATTERY_MODE_SELECT,
-    DEVICE_ENERGY_KEYS,
     DEVICE_TOTAL_KEYS,
     ENERGY_KEYS,
     ENERGY_SENSOR_MAP,
@@ -87,7 +86,6 @@ from .powerocean.const import (
     EXTERNAL_METER_KEYS,
     HELD_TOTAL_ISSUE_AFTER_S,
     MAX_BATTERY_CAPACITY_WH,
-    POWER_SETPOINT_KEYS,
 )
 from .powerocean.grid_energy import GridEnergyIntegrator
 from .powerocean.models import (
@@ -115,7 +113,7 @@ from .powerocean.telemetry import (
     TelemetryData,
     calculate_derived_values,
     decode_firmware_version,
-    decode_power_setpoint,
+    decode_reading,
     decode_register,
     decode_serial_number,
     is_modbus_disabled,
@@ -1039,8 +1037,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._raw_blocks[register_block.start] = list(raw)
         for register in register_block.registers:
-            data[register.key] = self._decode(
-                register_block.registers_for(raw, register), register
+            data[register.key] = decode_reading(
+                register_block.registers_for(raw, register), register, self.traits
             )
 
     def _note_optional_stall(self, register_block: RegisterBlock) -> None:
@@ -1074,7 +1072,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data[register.key] = None
                 continue
             self._raw_blocks[register.address] = list(raw)
-            data[register.key] = self._decode(list(raw), register)
+            data[register.key] = decode_reading(list(raw), register, self.traits)
 
         if refused:
             _LOGGER.info(
@@ -1083,19 +1081,6 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             self._unsupported_keys = self._unsupported_keys | refused
             self._plan_reads()
-
-    def _decode(self, words: list[int], register: RegisterDef) -> float | None:
-        traits = self.traits
-        if register.key in POWER_SETPOINT_KEYS:
-            return decode_power_setpoint(words, traits.high_word_first)
-        value = decode_register(words, register.data_type, traits.high_word_first)
-        if (
-            value is not None
-            and traits.energy_in_watt_hours
-            and register.key in DEVICE_ENERGY_KEYS
-        ):
-            value = round(value / 1000, 3)
-        return value
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Poll the inverter once.
