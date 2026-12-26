@@ -286,8 +286,13 @@ def active_fault_codes(fault_codes: Iterable[float | None]) -> list[int]:
     return [int(code) for code in fault_codes if code]
 
 
-def _format_active_faults(fault_codes: tuple[float | None, ...]) -> str:
-    """Return the codes in decimal, as the EcoFlow app and portal show them."""
+def _format_active_faults(fault_codes: tuple[float | None, ...]) -> str | None:
+    """Return the codes in decimal, as the EcoFlow app and portal show them.
+
+    Unread is not the same as no faults.
+    """
+    if all(code is None for code in fault_codes):
+        return None
     active = [str(code) for code in active_fault_codes(fault_codes)]
     return ", ".join(active) if active else "none"
 
