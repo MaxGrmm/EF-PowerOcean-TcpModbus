@@ -89,12 +89,22 @@ class EnergyCounter:
     two data keys and two sensors.
     """
 
-    total: str
-    today: str
+    # What both data keys start with, such as "solar".
+    name: str
     # Config key of the power that bounds how fast the energy can rise.
     max_power: str
     # Added up from other counters, rather than reported by the device.
     calculated: bool = False
+
+    @property
+    def total(self) -> str:
+        """Return the data key of the lifetime counter."""
+        return f"{self.name}_total"
+
+    @property
+    def today(self) -> str:
+        """Return the data key of the daily counter."""
+        return f"{self.name}_today"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -584,47 +594,14 @@ SENSOR_MAP: list[EcoflowSensorEntityDescription] = [
 
 
 ENERGY_COUNTERS: Final = (
-    EnergyCounter(
-        total="grid_import_total",
-        today="grid_import_today",
-        max_power=CONF_MAX_GRID_POWER,
-    ),
-    EnergyCounter(
-        total="grid_export_total",
-        today="grid_export_today",
-        max_power=CONF_MAX_SOLAR_POWER,
-    ),
-    EnergyCounter(
-        total="bat_charged_total",
-        today="bat_charged_today",
-        max_power=CONF_MAX_BATTERY_CHARGED_POWER,
-    ),
-    EnergyCounter(
-        total="bat_discharged_total",
-        today="bat_discharged_today",
-        max_power=CONF_MAX_BATTERY_DISCHARGED_POWER,
-    ),
-    EnergyCounter(
-        total="solar_total",
-        today="solar_today",
-        max_power=CONF_MAX_SOLAR_POWER,
-    ),
-    EnergyCounter(
-        total="inverter_ac_in_total",
-        today="inverter_ac_in_today",
-        max_power=CONF_MAX_GRID_POWER,
-    ),
-    EnergyCounter(
-        total="inverter_ac_out_total",
-        today="inverter_ac_out_today",
-        max_power=CONF_MAX_GRID_POWER,
-    ),
-    EnergyCounter(
-        total="house_energy_total",
-        today="house_energy_today",
-        max_power=CONF_MAX_GRID_POWER,
-        calculated=True,
-    ),
+    EnergyCounter(name="grid_import", max_power=CONF_MAX_GRID_POWER),
+    EnergyCounter(name="grid_export", max_power=CONF_MAX_SOLAR_POWER),
+    EnergyCounter(name="bat_charged", max_power=CONF_MAX_BATTERY_CHARGED_POWER),
+    EnergyCounter(name="bat_discharged", max_power=CONF_MAX_BATTERY_DISCHARGED_POWER),
+    EnergyCounter(name="solar", max_power=CONF_MAX_SOLAR_POWER),
+    EnergyCounter(name="inverter_ac_in", max_power=CONF_MAX_GRID_POWER),
+    EnergyCounter(name="inverter_ac_out", max_power=CONF_MAX_GRID_POWER),
+    EnergyCounter(name="house_energy", max_power=CONF_MAX_GRID_POWER, calculated=True),
 )
 
 # The counters the device reports, a register each for the lifetime and the day.
@@ -650,20 +627,13 @@ DAILY_OF_TOTAL: Final = {counter.total: counter.today for counter in DEVICE_COUN
 TOTAL_OF_DAILY: Final = {counter.today: counter.total for counter in DEVICE_COUNTERS}
 
 # Of use to diagnose the inverter, not to follow the energy of the house.
-_DIAGNOSTIC_ENERGY_KEYS: Final = frozenset(
-    {
-        "inverter_ac_in_total",
-        "inverter_ac_in_today",
-        "inverter_ac_out_total",
-        "inverter_ac_out_today",
-    }
-)
+_DIAGNOSTIC_ENERGIES: Final = frozenset({"inverter_ac_in", "inverter_ac_out"})
 
 ENERGY_SENSOR_MAP: list[EcoflowEnergySensorEntityDescription] = [
     EcoflowEnergySensorEntityDescription(
         key=key,
         entity_category=(
-            EntityCategory.DIAGNOSTIC if key in _DIAGNOSTIC_ENERGY_KEYS else None
+            EntityCategory.DIAGNOSTIC if counter.name in _DIAGNOSTIC_ENERGIES else None
         ),
     )
     for counter in ENERGY_COUNTERS
