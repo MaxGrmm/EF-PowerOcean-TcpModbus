@@ -5,8 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import struct
+import subprocess
+import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
+from functools import partial
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -160,6 +164,31 @@ async def test_diagnostics_replay_on_the_fake_inverter(
     replayed = await coordinator.async_get_raw_data()
     assert replayed is not None
     assert replayed["grid_power"] == -1234.5
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_summary_reads_what_the_diagnostics_write(
+    hass: HomeAssistant, set_up: SetUp, inverter: FakeInverter, tmp_path: Path
+) -> None:
+    entry = await set_up()
+    _serve_float(inverter, register_map.REGISTERS_BY_KEY["grid_power"].address, -1234.5)
+    await entry.runtime_data.async_refresh()
+    download = {"data": await async_get_config_entry_diagnostics(hass, entry)}
+    path = tmp_path / "diagnostics.json"
+    path.write_text(json.dumps(download, default=str), encoding="utf-8")
+
+    script = Path(__file__).parents[1] / "scripts" / "summarize_diagnostics.py"
+    summary = await hass.async_add_executor_job(
+        partial(
+            subprocess.check_output,
+            [sys.executable, "-I", str(script), str(path)],
+            text=True,
+        )
+    )
+
+    assert "| grid_power | `-1234.5` |" in summary
+    # The fake inverter serves 0 for everything else.
+    assert "Modbus looks switched off" in summary
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

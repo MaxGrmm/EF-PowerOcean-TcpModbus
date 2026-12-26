@@ -1,0 +1,54 @@
+name: Summarize diagnostics
+
+# Both run from main, whoever wrote the issue or comment.
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  # One at a time per issue, so an edit does not summarize a file twice.
+  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  summarize:
+    name: Summarize attached diagnostics
+    if: >-
+      github.repository == 'MaxGrmm/EF-PowerOcean-TcpModbus' &&
+      contains(github.event.comment.body || github.event.issue.body, 'https://github.com/user-attachments/files/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # The text and the files come from anyone: the text is only searched for links
+      # to files, and the files are only read, never run.
+      - name: Summarize the files and comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments
+          TEXT: ${{ github.event.comment.body || github.event.issue.body }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "$COMMENTS" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body' > posted.md
+          { grep -oE 'https://github\.com/user-attachments/files/[0-9]+/[A-Za-z0-9._-]+\.(json|txt)' <<< "$TEXT" || true; } |
+            sort -u | head -n 5 |
+            while read -r url; do
+              if grep -qF "($url)" posted.md; then continue; fi
+              curl -fsSL --max-filesize 26214400 --max-time 60 -o file "$url" || continue
+              # Other files, such as logs, are left alone.
+              python -I "$GITHUB_WORKSPACE/scripts/summarize_diagnostics.py" file > summary.md || continue
+              { printf 'Summary of [%s](%s), made automatically:\n\n' "${url##*/}" "$url"; cat summary.md; } > comment.md
+              gh api "$COMMENTS" -F body=@comment.md --silent
+            done
