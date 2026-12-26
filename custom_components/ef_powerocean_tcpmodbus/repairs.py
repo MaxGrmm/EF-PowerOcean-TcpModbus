@@ -6,10 +6,8 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlencode
 
 from homeassistant.components.repairs import RepairsFlow
-from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry
-from homeassistant.loader import async_get_integration
 
 from .const import BUG_REPORT_URL, DOMAIN
 from .coordinator import EcoflowCoordinator
@@ -65,7 +63,7 @@ class HeldTotalsRepairFlow(RepairsFlow):
             description_placeholders={
                 "totals": HeldTotalsOffer(coordinator).describe(),
                 "device_page": self._device_page(),
-                "report_url": await self._report_url(coordinator),
+                "report_url": self._report_url(coordinator),
                 "settings_page": SETTINGS_PAGE,
             },
         )
@@ -103,17 +101,13 @@ class HeldTotalsRepairFlow(RepairsFlow):
             return f"/config/devices/device/{devices[0].id}"
         return SETTINGS_PAGE
 
-    async def _report_url(self, coordinator: EcoflowCoordinator) -> str:
+    def _report_url(self, coordinator: EcoflowCoordinator) -> str:
         """Return a bug report with the form's fields filled in from the device."""
-        integration = await async_get_integration(self.hass, DOMAIN)
         held = sorted(coordinator.long_held_totals)
         fields = {
             "template": "bug_report.yml",
             "title": f"Energy totals held for over a day: {', '.join(held)}",
-            "ha_version": HA_VERSION,
             "device_type": coordinator.inverter_model.traits.display_name,
-            "integration_version": str(integration.version),
-            "device_firmware": coordinator.identity.firmware_version or "",
             "description": (
                 "Repairs reported these energy totals as held for over a day, "
                 "which I believe is wrong:\n\n"
@@ -121,7 +115,7 @@ class HeldTotalsRepairFlow(RepairsFlow):
             ),
             "steps": (
                 "Repairs showed the issue that energy totals have been held for "
-                "over a day. The diagnostics download is attached."
+                "over a day."
             ),
         }
         return f"{BUG_REPORT_URL}?{urlencode(fields, quote_via=quote)}"

@@ -15,7 +15,7 @@ import pytest
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util.yaml import parse_yaml
 
-from custom_components.ef_powerocean_tcpmodbus import const, repairs
+from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus.health import watchdog
 from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
     HeldTotalsOffer,
@@ -50,18 +50,13 @@ def _saved(coordinator: Any) -> Mock:
 
 
 @pytest.fixture(autouse=True)
-def device_and_version(monkeypatch: pytest.MonkeyPatch) -> None:
+def device(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(HeldTotalsOffer, "describe", lambda _: HELD)
     monkeypatch.setattr(dr, "async_get", lambda _: None)
     monkeypatch.setattr(
         dr,
         "async_entries_for_config_entry",
         lambda *_: [SimpleNamespace(id="device")],
-    )
-    monkeypatch.setattr(
-        repairs,
-        "async_get_integration",
-        AsyncMock(return_value=SimpleNamespace(version="2.9.1")),
     )
 
 
@@ -87,7 +82,6 @@ def _held_coordinator() -> SimpleNamespace:
         async_take_device_totals=AsyncMock(return_value={"grid_export_total": 507.5}),
         async_keep_shown_totals=Mock(),
         inverter_model=device_models.InverterModel.POWEROCEAN_PLUS,
-        identity=device_models.DeviceIdentity(firmware_version="V3.0.20.54"),
     )
 
 
@@ -113,9 +107,6 @@ def test_the_flow_links_to_the_diagnostics_and_a_filled_in_bug_report() -> None:
     assert f"{url.scheme}://{url.netloc}{url.path}" == const.BUG_REPORT_URL
     assert fields["template"] == "bug_report.yml"
     assert fields["device_type"] == "PowerOcean Plus"
-    assert fields["integration_version"] == "2.9.1"
-    assert fields["device_firmware"] == "V3.0.20.54"
-    assert fields["ha_version"]
     assert HELD in fields["description"]
     assert "grid_export_total" in fields["title"]
 
@@ -127,7 +118,7 @@ def test_every_model_name_is_an_option_of_the_bug_form() -> None:
 
     for model in device_models.InverterModel:
         assert model.traits.display_name in options
-    for key in ("ha_version", "integration_version", "device_firmware", "steps"):
+    for key in ("diagnostics", "description", "steps"):
         assert key in fields
 
 
