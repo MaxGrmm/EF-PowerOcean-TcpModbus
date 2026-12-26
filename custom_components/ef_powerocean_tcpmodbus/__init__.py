@@ -15,7 +15,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -74,29 +73,6 @@ async def async_setup(
 
     async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _async_entry_changed)
     return True
-
-
-@callback
-def _async_update_modbus_disabled_issue(
-    hass: HomeAssistant, entry: EcoflowConfigEntry, coordinator: EcoflowCoordinator
-) -> None:
-    """Raise a repairs issue while telemetry appears disabled, and clear it after."""
-    issue_id = issues.issue_id(issues.MODBUS_DISABLED, entry)
-    if not coordinator.is_modbus_disabled:
-        ir.async_delete_issue(hass, DOMAIN, issue_id)
-        return
-
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        issue_id,
-        is_fixable=False,
-        is_persistent=False,
-        severity=ir.IssueSeverity.ERROR,
-        translation_key="modbus_disabled",
-        translation_placeholders={"host": coordinator.host},
-        learn_more_url="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#prerequisites",
-    )
 
 
 @callback
@@ -199,13 +175,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> b
     # Before the update listener below, which would reload the entry over it.
     _async_claim_serial_number(hass, entry, coordinator)
 
-    _async_update_modbus_disabled_issue(hass, entry, coordinator)
-    entry.async_on_unload(
-        coordinator.async_add_listener(
-            lambda: _async_update_modbus_disabled_issue(hass, entry, coordinator)
-        )
-    )
-
     entry.runtime_data = coordinator
     _async_make_device_physical(hass, entry)
     # Before the sensors are added, so a disabled one is never added at all.
@@ -246,6 +215,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> 
         return False
 
     issues.async_delete_all(hass, entry)
+    entry.runtime_data.repair_offers.delete_all()
     # An outage outlives a reload, so its issue stays; async_setup drops it when
     # the entry is disabled.
     # Home Assistant also calls this once the entry is unloaded, but closes the

@@ -25,6 +25,10 @@ from custom_components.ef_powerocean_tcpmodbus import modbus as modbus_module
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
 from custom_components.ef_powerocean_tcpmodbus.energy_processor import EnergyProcessor
 from custom_components.ef_powerocean_tcpmodbus.health import outage
+from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
+    GridEnergyOffer,
+    HeldTotalsOffer,
+)
 from custom_components.ef_powerocean_tcpmodbus.modbus import (
     ModbusError,
     ModbusReadRejected,
@@ -1915,7 +1919,7 @@ def test_the_issue_names_each_held_total_with_both_values(
     monkeypatch.setattr(er, "async_get", lambda _: registry)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value)
 
-    text = coordinator.describe_held_totals()
+    text = HeldTotalsOffer(coordinator).describe()
 
     assert text == (
         "- sensor.grid_export: 1548.73 kWh in Home Assistant, "
@@ -2261,7 +2265,7 @@ def test_a_grid_register_that_counts_again_clears_the_offer(
     assert "grid_energy_not_counted_entry" in {
         call.args[2] for call in issues.deleted.call_args_list
     }
-    assert not coordinator.grid_energy_not_counted
+    assert not GridEnergyOffer(coordinator).needed
 
 
 def test_nothing_is_offered_while_grid_energy_is_calculated(
@@ -2278,18 +2282,6 @@ def test_nothing_is_offered_while_grid_energy_is_calculated(
         )
 
     issues.created.assert_not_called()
-
-
-def test_enabling_the_calculation_saves_it_to_the_entry(build: Build) -> None:
-    coordinator = build(scan_interval=5)
-    options = dict(coordinator.config_entry.options)
-
-    coordinator.async_enable_grid_energy_calculation()
-
-    coordinator.hass.config_entries.async_update_entry.assert_called_once_with(
-        coordinator.config_entry,
-        options={**options, const.CONF_CALC_GRID_ENERGY: True},
-    )
 
 
 def test_calculated_grid_energy_survives_a_restart(

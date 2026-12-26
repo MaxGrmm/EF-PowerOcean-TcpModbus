@@ -890,3 +890,18 @@ async def test_nothing_is_written_after_a_failed_reconnect(
         await coordinator.control.async_set_battery_saver(True)
     assert raised.value.translation_key == "not_connected"
     assert inverter.writes == []
+
+
+@pytest.mark.usefixtures("enable_custom_integrations", "inverter")
+async def test_unloading_takes_down_the_issue_of_an_offer(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    entry = await set_up()
+    entry.runtime_data.control._monitor._switch_ignored = True
+    await entry.runtime_data.async_refresh()
+    issue_id = f"battery_switch_ignored_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(const.DOMAIN, issue_id) is not None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert ir.async_get(hass).async_get_issue(const.DOMAIN, issue_id) is None

@@ -14,6 +14,11 @@ from homeassistant.loader import async_get_integration
 from .const import BUG_REPORT_URL, DOMAIN
 from .coordinator import EcoflowCoordinator
 from .health import issues, watchdog
+from .health.repair_offers import (
+    EmulatedHoldOffer,
+    GridEnergyOffer,
+    HeldTotalsOffer,
+)
 
 if TYPE_CHECKING:
     # Only for annotations: Home Assistant 2025.12, the oldest supported, does not
@@ -55,7 +60,7 @@ class HeldTotalsRepairFlow(RepairsFlow):
             step_id="init",
             menu_options=["keep_shown", "take_device"],
             description_placeholders={
-                "totals": coordinator.describe_held_totals(),
+                "totals": HeldTotalsOffer(coordinator).describe(),
                 "device_page": self._device_page(),
                 "report_url": await self._report_url(coordinator),
                 "settings_page": f"/config/integrations/integration/{DOMAIN}",
@@ -108,7 +113,8 @@ class HeldTotalsRepairFlow(RepairsFlow):
             "device_firmware": coordinator.identity.firmware_version or "",
             "description": (
                 "Repairs reported these energy totals as held for over a day, "
-                "which I believe is wrong:\n\n" + coordinator.describe_held_totals()
+                "which I believe is wrong:\n\n"
+                + HeldTotalsOffer(coordinator).describe()
             ),
             "steps": (
                 "Repairs showed the issue that energy totals have been held for "
@@ -195,14 +201,15 @@ class GridEnergyRepairFlow(RepairsFlow):
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
 
-    def _coordinator(self) -> EcoflowCoordinator | None:
+    def _offer(self) -> GridEnergyOffer | None:
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None or entry.domain != DOMAIN:
             return None
         coordinator: EcoflowCoordinator | None = getattr(entry, "runtime_data", None)
-        if coordinator is None or not coordinator.grid_energy_not_counted:
+        if coordinator is None:
             return None
-        return coordinator
+        offer = GridEnergyOffer(coordinator)
+        return offer if offer.needed else None
 
     async def async_step_init(
         self,
@@ -219,7 +226,7 @@ class GridEnergyRepairFlow(RepairsFlow):
         self, user_input: dict[str, str] | None = None
     ) -> RepairsFlowResult:
         """Turn the calculation on once the user submits the form."""
-        if (coordinator := self._coordinator()) is None:
+        if (offer := self._offer()) is None:
             return self.async_abort(reason="not_needed")
         if user_input is None:
             return self.async_show_form(
@@ -228,7 +235,7 @@ class GridEnergyRepairFlow(RepairsFlow):
                     "settings_page": f"/config/integrations/integration/{DOMAIN}"
                 },
             )
-        coordinator.async_enable_grid_energy_calculation()
+        offer.fix()
         return self.async_create_entry(data={})
 
 
@@ -238,14 +245,15 @@ class BatteryHoldRepairFlow(RepairsFlow):
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
 
-    def _coordinator(self) -> EcoflowCoordinator | None:
+    def _offer(self) -> EmulatedHoldOffer | None:
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None or entry.domain != DOMAIN:
             return None
         coordinator: EcoflowCoordinator | None = getattr(entry, "runtime_data", None)
-        if coordinator is None or not coordinator.battery_switch_ignored:
+        if coordinator is None:
             return None
-        return coordinator
+        offer = EmulatedHoldOffer(coordinator)
+        return offer if offer.needed else None
 
     async def async_step_init(
         self,
@@ -262,7 +270,7 @@ class BatteryHoldRepairFlow(RepairsFlow):
         self, user_input: dict[str, str] | None = None
     ) -> RepairsFlowResult:
         """Switch to the emulated Battery Hold once the user submits the form."""
-        if (coordinator := self._coordinator()) is None:
+        if (offer := self._offer()) is None:
             return self.async_abort(reason="not_needed")
         if user_input is None:
             return self.async_show_form(
@@ -272,7 +280,7 @@ class BatteryHoldRepairFlow(RepairsFlow):
                     "report_url": BUG_REPORT_URL,
                 },
             )
-        coordinator.async_use_emulated_battery_hold()
+        offer.fix()
         return self.async_create_entry(data={})
 
 
@@ -286,8 +294,8 @@ async def async_create_fix_flow(
     if data.get("flow") == "alert":
         return AlertRepairFlow(data)
     entry_id = str(data.get("entry_id", ""))
-    if issues.is_kind(issues.GRID_ENERGY, issue_id):
+    if issues.is_kind(GridEnergyOffer.kind, issue_id):
         return GridEnergyRepairFlow(entry_id)
-    if issues.is_kind(issues.BATTERY_SWITCH_IGNORED, issue_id):
+    if issues.is_kind(EmulatedHoldOffer.kind, issue_id):
         return BatteryHoldRepairFlow(entry_id)
     return HeldTotalsRepairFlow(entry_id)
