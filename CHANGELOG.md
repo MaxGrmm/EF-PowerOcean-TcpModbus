@@ -13,6 +13,7 @@
 ### Fixed
 
 - Reloading or disabling the integration during a Battery Hold releases the battery again.
+- Modbus control pauses, and the inverter returns to its app settings, if the integration keeps failing to process its readings.
 
 ## [2.14.3] - 2026-12-24
 

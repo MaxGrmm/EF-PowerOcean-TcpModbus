@@ -893,6 +893,9 @@
     "control_test_other_controller": {
       "message": "The inverter reports another Modbus controller. Stop it, wait a minute, and try again. Nothing was written."
     },
+    "control_paused": {
+      "message": "Modbus control is paused because the integration ran into an error. It resumes by itself once the error is gone. See the Home Assistant log for details."
+    },
     "control_test_has_inverter": {
       "message": "A control test is running and has the inverter. Wait for it to finish, or cancel it; nothing was written."
     },

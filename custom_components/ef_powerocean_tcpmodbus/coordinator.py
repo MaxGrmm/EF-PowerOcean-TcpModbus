@@ -1162,6 +1162,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Re-raised so the coordinator logs the traceback and marks the
             # entities unavailable, rather than publishing an empty frame.
             self._status = CoordinatorStatus.PROCESSING_FAILED
+            await self.control.async_poll_crashed()
             raise
 
     def _process_frame(self, raw_data: dict[str, Any]) -> dict[str, Any]:

@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from custom_components.ef_powerocean_tcpmodbus import const, definitions, models
+from custom_components.ef_powerocean_tcpmodbus import control as control_module
 from custom_components.ef_powerocean_tcpmodbus import coordinator as coordinator_module
 from custom_components.ef_powerocean_tcpmodbus import modbus as modbus_module
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
@@ -548,6 +549,39 @@ def test_processing_failure_updates_coordinator_status(coordinator) -> None:
         asyncio.run(coordinator._async_update_data())
 
     assert coordinator.status == models.CoordinatorStatus.PROCESSING_FAILED
+
+
+def test_polls_that_keep_failing_to_process_hand_the_inverter_back(build) -> None:
+    """The heartbeat beats on its own, so it would hold the last command for good."""
+    coordinator = build(modbus_control=True)
+    coordinator.async_get_raw_data = AsyncMock(return_value={})
+    coordinator._energy_processor.validate_totals = Mock(
+        side_effect=ValueError("Invalid data")
+    )
+    coordinator.control._heartbeat.async_stop = AsyncMock()
+
+    async def fail(polls: int) -> None:
+        for _ in range(polls):
+            with pytest.raises(ValueError, match="Invalid data"):
+                await coordinator._async_update_data()
+
+    asyncio.run(fail(control_module.CRASHES_TO_PAUSE - 1))
+    coordinator.control._heartbeat.async_stop.assert_not_awaited()
+
+    asyncio.run(fail(1))
+    coordinator.control._heartbeat.async_stop.assert_awaited_once()
+
+
+def test_a_crash_in_control_keeps_the_readings(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _accept_updates(coordinator, monkeypatch)
+    coordinator.control.async_apply = AsyncMock(side_effect=TypeError("bug"))
+
+    data = asyncio.run(coordinator._async_update_data())
+
+    assert data["grid_import_total"] == 10.0
+    assert coordinator.status == models.CoordinatorStatus.SUCCESS
 
 
 def test_a_poll_over_its_budget_fails_and_drops_the_connection(

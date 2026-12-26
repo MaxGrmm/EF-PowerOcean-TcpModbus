@@ -901,6 +901,9 @@
     "control_test_other_controller": {
       "message": "Der Wechselrichter meldet eine andere Modbus-Steuerung. Diese beenden, eine Minute warten und erneut versuchen. Es wurde nichts geschrieben."
     },
+    "control_paused": {
+      "message": "Die Modbus-Steuerung ist wegen eines Fehlers in der Integration pausiert. Sie läuft von selbst weiter, sobald der Fehler behoben ist. Details stehen im Home-Assistant-Protokoll."
+    },
     "control_test_has_inverter": {
       "message": "Ein Steuerungstest läuft und hat den Wechselrichter übernommen. Warten, bis er fertig ist, oder ihn abbrechen; es wurde nichts geschrieben."
     },

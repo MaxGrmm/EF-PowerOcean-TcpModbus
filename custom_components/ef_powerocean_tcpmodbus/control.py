@@ -84,6 +84,9 @@ _STEPPED_ASIDE = frozenset(
     }
 )
 
+# Polls in a row that may crash before the inverter is handed back.
+CRASHES_TO_PAUSE = 3
+
 # The statuses of the state-of-charge guards, as opposed to a mode's own.
 _GUARDS = frozenset(
     {
@@ -394,6 +397,9 @@ class ControlManager:
         self._inputs = ControlInputs()
         # While the control test drives the inverter itself, nothing here writes.
         self._test_running = False
+        # Polls in a row that crashed, and whether that handed the inverter back.
+        self._crashes = 0
+        self._paused = False
 
     @property
     def test_running(self) -> bool:
@@ -436,10 +442,37 @@ class ControlManager:
         the selected mode again, as after a restart.
         """
         self._test_running = False
-        if self._enabled:
+        self._take_over()
+        self._on_update()
+
+    def _take_over(self) -> None:
+        """Hold the inverter again, if nothing else keeps control off it."""
+        if self._enabled and not self._test_running and not self._paused:
             self._sender.mark_stale()
             self._monitor.reset_deviation()
             self._heartbeat.start()
+
+    async def async_poll_crashed(self) -> None:
+        """Hand the inverter back once polls keep crashing, here or before control.
+
+        The heartbeat beats on its own, so the inverter would keep following the last
+        command with neither the guards nor its expiry looked at. The selected mode
+        stays, to resume once a poll runs through (see async_apply).
+        """
+        self._crashes += 1
+        if not self._enabled or self._paused or self._crashes < CRASHES_TO_PAUSE:
+            return
+        self._paused = True
+        _LOGGER.error(
+            "%s polls in a row crashed: Modbus control is paused and the inverter "
+            "returns to its app settings, until a poll succeeds",
+            self._crashes,
+        )
+        try:
+            await self._sender.async_release_switch()
+        except Exception:
+            _LOGGER.exception("Could not release the battery power switch")
+        await self._heartbeat.async_stop()
         self._on_update()
 
     def _require_no_test(self) -> None:
@@ -465,12 +498,12 @@ class ControlManager:
     @property
     def in_control(self) -> bool:
         """Return whether the inverter is currently accepting our commands."""
-        return self._enabled and self._heartbeat.in_control
+        return self._enabled and not self._paused and self._heartbeat.in_control
 
     @property
     def handing_back(self) -> bool:
-        """Return whether the inverter still obeys us after control was turned off."""
-        return not self._enabled and self._heartbeat.in_control
+        """Return whether the inverter still obeys us after control was let go."""
+        return (not self._enabled or self._paused) and self._heartbeat.in_control
 
     @property
     def hands_back_at(self) -> datetime | None:
@@ -765,6 +798,7 @@ class ControlManager:
         if enabled:
             self._require_no_test()
         self._enabled = enabled
+        self._paused = False
         if enabled:
             # We cannot know what the inverter follows now, so the next poll re-sends.
             self._sender.mark_stale()
@@ -801,6 +835,10 @@ class ControlManager:
         if not self._enabled:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="modbus_control_off"
+            )
+        if self._paused:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="control_paused"
             )
 
     async def _async_require_control_authority(self) -> None:
@@ -1662,17 +1700,23 @@ class ControlManager:
         return -float(inputs.grid_power) >= limit - POWER_TOLERANCE_W
 
     async def async_poll(self, data: Mapping[str, Any]) -> None:
-        """Run from a poll, where a write failure must not stop the read.
+        """Run from a poll, where a failure must not stop the read.
 
         The coordinator has run the reading checks on this poll by now.
         """
-        self._track_grid_feed_restore(ControlInputs.from_mapping(data))
         try:
+            self._track_grid_feed_restore(ControlInputs.from_mapping(data))
             if self._sender.release_pending and not self._test_running:
                 await self._sender.async_release_switch()
             await self.async_apply(data, notify=False)
         except HomeAssistantError as err:
             _LOGGER.debug("Could not apply %s this poll: %r", self._feature, err)
+        except Exception:
+            # A bug here must not take the readings down with it.
+            _LOGGER.exception("Could not run control this poll")
+            await self.async_poll_crashed()
+            return
+        self._crashes = 0
 
     async def async_apply(
         self,
@@ -1708,6 +1752,17 @@ class ControlManager:
         if not self._one_way_ran:
             self._handback = GuardHandback()
             self._handback_for = frozenset()
+        if self._paused:
+            # Deciding works again. Taken back only once the inverter is on its app
+            # settings, so that control which keeps crashing cannot hold on to it.
+            if not polled or self._heartbeat.in_control:
+                if notify:
+                    self._on_update()
+                return
+            _LOGGER.info("Polls succeed again: Modbus control resumes")
+            self._paused = False
+            self._take_over()
+
         command = decision.command
         changed = self._sender.differs(command)
 
