@@ -107,7 +107,11 @@ def reading_findings(
         for register in registers.MODBUS_REGISTERS
         if register.never_zero and readings.get(register.key) == 0
     ]:
-        yield f"**The inverter reads 0** for {codes(zero)}."
+        # In low power mode, as at night with an empty battery, its readings are 0.
+        report = models.DeviceReport.from_data(readings)
+        asleep = report is not None and not report.bms_connected
+        reason = ", while it reports the battery disconnected" if asleep else ""
+        yield f"**The inverter reads 0** for {codes(zero)}{reason}."
     if refused := data.get("unsupported_registers"):
         yield f"**The inverter refuses** {codes(refused)}."
     if faults := telemetry.active_fault_codes(values.fault_codes):

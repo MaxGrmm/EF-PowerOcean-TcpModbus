@@ -89,6 +89,11 @@ def test_a_healthy_inverter_has_no_findings(summarize: Any) -> None:
     (
         ({"battery_count": 0}, {}, "**The inverter reads 0** for `battery_count`."),
         (
+            {"battery_count": 0, "system_modes": 16394},
+            {},
+            "for `battery_count`, while it reports the battery disconnected.",
+        ),
+        (
             {"inverter_rated_power": 0, "limit_inv_max": 0},
             {},
             "**Modbus looks switched off**",
