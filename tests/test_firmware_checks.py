@@ -245,11 +245,11 @@ async def test_the_result_links_to_a_report_with_fields_of_the_form(
 ) -> None:
     entry = await set_up()
     device.update_to(NEW)
+    device.refused = {UNKNOWN}
     await reload(hass, entry)
 
     message = notification(hass, entry)
     assert message is not None
-    assert "the same ones answer" in message
     url = message.split("[Control test report](")[1].split(")")[0]
     fields = {key: value[0] for key, value in parse_qs(urlsplit(url).query).items()}
     form: Any = parse_yaml(FORM.read_text(encoding="utf-8"))
@@ -257,6 +257,49 @@ async def test_the_result_links_to_a_report_with_fields_of_the_form(
     assert fields.pop("title") == f"Firmware {NEW}"
     assert set(fields) <= {block.get("id") for block in form["body"]}
     assert (fields["previous_firmware"], fields["device_firmware"]) == (OLD, NEW)
+
+
+async def test_an_update_that_changed_nothing_goes_without_a_notification(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    device: Updatable,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entry = await set_up()
+    finish_test(entry, OLD)
+    device.update_to(NEW)
+    await reload(hass, entry)
+    assert scans(entry) == [OLD, NEW]
+    assert notification(hass, entry) is None
+
+    dismiss = Mock()
+    monkeypatch.setattr(
+        entry.runtime_data.control_test, "dismiss_notification", dismiss
+    )
+    finish_test(entry, NEW)
+
+    assert len(entry.runtime_data.firmware_checks.tests) == 2
+    assert notification(hass, entry) is None
+    # The user started the test, so its own notification stays.
+    dismiss.assert_not_called()
+
+
+async def test_a_control_test_without_a_change_is_added_to_the_registers(
+    hass: HomeAssistant, set_up: SetUp, device: Updatable
+) -> None:
+    entry = await set_up()
+    finish_test(entry, OLD)
+    device.update_to(NEW)
+    device.refused = {UNKNOWN}
+    await reload(hass, entry)
+
+    finish_test(entry, NEW)
+
+    message = notification(hass, entry)
+    assert message is not None
+    assert "no longer answer" in message
+    assert "The control test found no change." in message
+    assert "has not run yet" not in message
 
 
 async def test_a_new_firmware_settles_before_its_scan(
@@ -466,7 +509,7 @@ async def test_a_test_after_an_update_shows_what_control_lost(
 
     message = notification(hass, entry)
     assert message is not None
-    assert f"**Registers since {OLD}:**" in message
+    assert "Registers since" not in message
     assert f"**Control since {OLD}:**" in message
     assert "verdict followed → not_followed" in message
     assert offers(hass) == []

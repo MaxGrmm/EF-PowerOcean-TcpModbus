@@ -296,8 +296,8 @@ if you can. It is off by default. The integration then:
    and takes 1 to 2 minutes.
 2. Scans again about 30 minutes after it sees a new firmware, also if the inverter
    updated while Home Assistant was down.
-3. Shows a notification with the registers that now answer or no longer answer, and a
-   link to a filled-in report.
+3. Shows a notification if registers now answer or no longer answer, with a link to a
+   filled-in report. Without a change, there is no notification.
 4. Offers the control test under Settings → Repairs, once for each firmware. It never
    starts by itself. Run it before an update too, so there is something to compare with.
 

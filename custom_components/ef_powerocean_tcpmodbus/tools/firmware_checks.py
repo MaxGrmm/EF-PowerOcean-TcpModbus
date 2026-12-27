@@ -178,10 +178,9 @@ class FirmwareChecks:
             return
         self._tests = _with(self._tests, report)
         self._save()
-        if len(self._tests) > 1:
+        if self._notify():
             # Its result is part of the notification about the update.
             test.dismiss_notification()
-            self._notify()
 
     # ── The scan ─────────────────────────────────────────────────────────────
 
@@ -210,8 +209,7 @@ class FirmwareChecks:
         self._scans = _with(self._scans, report)
         self._save()
         _LOGGER.info("Saved a register scan of firmware %s", firmware)
-        if len(self._scans) > 1:
-            self._notify()
+        self._notify()
 
     async def _async_confirmed_scan(self, firmware: str) -> Report | None:
         """Return a scan, or None if it failed or a second one disagrees with it.
@@ -240,15 +238,25 @@ class FirmwareChecks:
 
     # ── Telling the user ─────────────────────────────────────────────────────
 
-    def _notify(self) -> None:
-        """Say what the update changed, in one notification for scan and test."""
+    def _notify(self) -> bool:
+        """Say what the update changed, in one notification for scan and test.
+
+        Return whether it did: an update that changed nothing goes without one.
+        """
         coordinator = self._coordinator
         firmware = coordinator.identity.firmware_version
         assert firmware is not None
-        lines = [
-            *_scan_lines(_before(self._scans, firmware), self._scans, firmware),
-            *_test_lines(_before(self._tests, firmware), self._tests, firmware),
-        ]
+        registers = _register_changes(self._scans, firmware)
+        control = _control_changes(self._tests, firmware)
+        if not registers and not control:
+            return False
+        lines = [part for part in (registers, control) if part]
+        if not _is_latest(self._tests, firmware):
+            lines.append(
+                "The control test has not run yet; Settings → Repairs offers it."
+            )
+        elif not control and _before(self._tests, firmware):
+            lines.append("The control test found no change.")
         newest = max((*self._scans, *self._tests), key=lambda r: str(r["created_at"]))
         old = _before(self._scans, firmware) or _before(self._tests, firmware) or {}
         url = self._report_url(old.get("firmware_version"), firmware, newest)
@@ -263,6 +271,7 @@ class FirmwareChecks:
             title=f"Inverter firmware {firmware}",
             notification_id=f"{DOMAIN}_firmware_{coordinator.config_entry.entry_id}",
         )
+        return True
 
     def _report_url(self, old: str | None, new: str, newest: Report) -> str:
         fields = {
@@ -293,14 +302,13 @@ def _with(reports: list[Report], report: Report) -> list[Report]:
     return [saved] if previous is None else [previous, saved]
 
 
-def _scan_lines(old: Report | None, scans: list[Report], firmware: str) -> list[str]:
+def _register_changes(scans: list[Report], firmware: str) -> str | None:
+    """Return which registers the update added or removed, or None without any."""
+    old = _before(scans, firmware)
     if old is None or not _is_latest(scans, firmware):
-        return []
+        return None
     new = scans[-1]
     changes = compare_scans(old, new)
-    title = f"**Registers since {old['firmware_version']}:** "
-    if not changes:
-        return [f"{title}the same ones answer."]
     lines = []
     for what, addresses in (
         ("now answer", changes.added),
@@ -311,18 +319,19 @@ def _scan_lines(old: Report | None, scans: list[Report], firmware: str) -> list[
             more = f" and {len(names) - MAX_NAMED} more" * (len(names) > MAX_NAMED)
             named = ", ".join(f"`{name}`" for name in names[:MAX_NAMED])
             lines.append(f"- {what}: {named}{more}")
-    return ["\n".join((title.rstrip(), *lines))]
+    if not lines:
+        return None
+    return "\n".join((f"**Registers since {old['firmware_version']}:**", *lines))
 
 
-def _test_lines(old: Report | None, tests: list[Report], firmware: str) -> list[str]:
-    if not _is_latest(tests, firmware):
-        return ["The control test has not run yet; Settings → Repairs offers it."]
-    if old is None:
-        return []
-    title = f"**Control since {old['firmware_version']}:** "
+def _control_changes(tests: list[Report], firmware: str) -> str | None:
+    """Return what the control test shows the update changed, or None."""
+    old = _before(tests, firmware)
+    if old is None or not _is_latest(tests, firmware):
+        return None
     # The others come from the conditions, such as a full battery.
     changes = [d for d in compare_reports(old, tests[-1]) if d.significant]
     if not changes:
-        return [f"{title}no change found."]
+        return None
     lines = (f"- {d.feature}: {d.what} {d.old} → {d.new}" for d in changes)
-    return ["\n".join((title.rstrip(), *lines))]
+    return "\n".join((f"**Control since {old['firmware_version']}:**", *lines))
