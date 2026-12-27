@@ -237,3 +237,30 @@ def test_a_firmware_update_shows_what_it_changed(summarize: Any) -> None:
         f"{update} `battery charge` `verdict` from `followed` to `not_followed`."
         in summary
     )
+
+
+def test_a_saved_report_of_another_integration_version_is_pointed_out(
+    summarize: Any,
+) -> None:
+    def report(version: str | None) -> dict[str, Any]:
+        return {
+            "firmware_version": "3.0.21.24",
+            "integration_version": version,
+            "created_at": "2026-10-01T12:00:00+02:00",
+        }
+
+    def summary(*versions: str | None) -> str:
+        checks = {
+            "scans": [report(versions[0])],
+            "control_tests": [report(versions[1])],
+        }
+        return str(summarize(_download(firmware_checks=checks)))
+
+    older = summary("2.14.0", "2.15.0")
+    assert (
+        "- **Register scan of firmware `3.0.21.24`:** made by integration `2.14.0` "
+        "on `2026-10-01`, not by the running `2.15.0`." in older
+    )
+    assert "Control test of" not in older
+    assert "Nothing unusual found" in older
+    assert "Saved reports" not in summary("2.15.0", None)

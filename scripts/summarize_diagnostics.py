@@ -205,6 +205,20 @@ def _update(old: Mapping[str, Any], new: Mapping[str, Any]) -> str:
     return f"Firmware {' to '.join(versions)}"
 
 
+def older_reports(checks: Mapping[str, Any], running: object) -> Iterator[str]:
+    """Yield the saved reports another version of the integration made."""
+    for key, name in (("scans", "Register scan"), ("control_tests", "Control test")):
+        for report in checks.get(key) or []:
+            version = report.get("integration_version")
+            if version and running and version != running:
+                yield (
+                    f"**{name} of firmware {code(report.get('firmware_version'))}:** "
+                    f"made by integration {code(version)} on "
+                    f"{code(str(report.get('created_at'))[:10])}, not by the running "
+                    f"{code(running)}."
+                )
+
+
 def setup_findings(
     data: Mapping[str, Any],
     options: Mapping[str, Any],
@@ -243,11 +257,13 @@ def summarize(download: Any) -> str | None:
         *reading_findings(data, readings),
         *check_findings(data),
         *history_findings(history),
-        *firmware_findings(section(data, "firmware_checks")),
+        *firmware_findings(checks := section(data, "firmware_checks")),
     ]
+    version = section(download, "integration_manifest").get("version")
+    reports = list(older_reports(checks, version))
     setup = list(setup_findings(data, options, readings))
     facts = {
-        "Integration": section(download, "integration_manifest").get("version"),
+        "Integration": version,
         "Home Assistant": section(download, "home_assistant").get("version"),
         "Model": model,
         "Firmware": data.get("firmware_version"),
@@ -276,6 +292,9 @@ def summarize(download: Any) -> str | None:
         lines += ["The file has no readings of a poll to check.", ""]
     elif not inverter and not setup:
         lines += ["Nothing unusual found in what the inverter reported.", ""]
+    if reports:
+        lines += ["**Saved reports**", ""] + [f"- {report}" for report in reports]
+        lines += [""]
     if readings:
         lines += [
             "<details><summary>Readings of the last poll</summary>",
