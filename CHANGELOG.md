@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [2.14.4] - 2026-12-27
+
 ### Added
 
 - Home Assistant lists the integration under its solar and battery category.
