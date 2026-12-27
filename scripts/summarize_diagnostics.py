@@ -44,9 +44,11 @@ def _load(name: str) -> types.ModuleType:
     return importlib.import_module(f"summarized.powerocean.{name}")
 
 
+control_test_core = _load("control_test_core")
 models = _load("models")
 reading_checks = _load("reading_checks")
 registers = _load("registers")
+scan_compare = _load("scan_compare")
 telemetry = _load("telemetry")
 
 # A measured value changes with nearly every poll; as flat as this, it stopped.
@@ -172,6 +174,37 @@ def history_findings(export: Mapping[str, Any]) -> Iterator[str]:
         yield f"**History:** {codes(columns)} {period}."
 
 
+def firmware_findings(checks: Mapping[str, Any]) -> Iterator[str]:
+    """Yield what the saved scans and control tests show a firmware update changed."""
+    if len(scans := checks.get("scans") or []) == 2:
+        old, new = scans
+        changes = scan_compare.compare_scans(old, new)
+        for what, addresses in (
+            ("now answer", changes.added),
+            ("no longer answer", changes.removed),
+        ):
+            if addresses:
+                names = scan_compare.name_addresses(addresses, old, new)
+                more = f" and {len(names) - 20} more" if len(names) > 20 else ""
+                yield f"**{_update(old, new)}:** {codes(names)}{more} {what}."
+        if not changes:
+            yield f"**{_update(old, new)}:** the same registers answer."
+    if len(tests := checks.get("control_tests") or []) == 2:
+        old, new = tests
+        for change in control_test_core.compare_reports(old, new):
+            if change.significant:
+                yield (
+                    f"**{_update(old, new)}:** {code(change.feature)} "
+                    f"{code(change.what)} from {code(change.old)} to "
+                    f"{code(change.new)}."
+                )
+
+
+def _update(old: Mapping[str, Any], new: Mapping[str, Any]) -> str:
+    versions = (code(report.get("firmware_version")) for report in (old, new))
+    return f"Firmware {' to '.join(versions)}"
+
+
 def setup_findings(
     data: Mapping[str, Any],
     options: Mapping[str, Any],
@@ -210,6 +243,7 @@ def summarize(download: Any) -> str | None:
         *reading_findings(data, readings),
         *check_findings(data),
         *history_findings(history),
+        *firmware_findings(section(data, "firmware_checks")),
     ]
     setup = list(setup_findings(data, options, readings))
     facts = {

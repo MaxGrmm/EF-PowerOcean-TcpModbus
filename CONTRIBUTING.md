@@ -141,7 +141,7 @@ Use `RepairOffer` instead when there is nothing the integration can fix, as `Mod
 
 ### Summarizing a Diagnostics Download
 
-[scripts/summarize_diagnostics.py](scripts/summarize_diagnostics.py) lists the versions in a diagnostics download, what the inverter itself reported wrong (readings of 0, refused registers, failed reading checks, values that stopped updating) and every reading of the last poll:
+[scripts/summarize_diagnostics.py](scripts/summarize_diagnostics.py) lists the versions in a diagnostics download, what the inverter itself reported wrong (readings of 0, refused registers, failed reading checks, values that stopped updating, what a firmware update changed) and every reading of the last poll:
 
 ```shell
 python scripts/summarize_diagnostics.py diagnostics.json

@@ -205,3 +205,35 @@ def test_any_other_file_is_refused(tmp_path: Path, text: str) -> None:
     result = _run(path)
 
     assert (result.returncode, result.stdout) == (2, "")
+
+
+def test_a_firmware_update_shows_what_it_changed(summarize: Any) -> None:
+    def scan(firmware: str, **parts: Any) -> dict[str, Any]:
+        return {"firmware_version": firmware, "words": {}, "refused": {}, **parts}
+
+    def control_test(firmware: str, verdict: str) -> dict[str, Any]:
+        feature = {"name": "battery charge", "verdict": verdict}
+        return {"firmware_version": firmware, "features": [feature]}
+
+    missing = {"100": {"count": 2, "reason": "exception code 2"}}
+    summary = summarize(
+        _download(
+            firmware_checks={
+                "scans": [
+                    scan("3.0.20.54", refused=missing),
+                    scan("3.0.21.24", words={"100": [1, 2]}),
+                ],
+                "control_tests": [
+                    control_test("3.0.20.54", "followed"),
+                    control_test("3.0.21.24", "not_followed"),
+                ],
+            }
+        )
+    )
+
+    update = "**Firmware `3.0.20.54` to `3.0.21.24`:**"
+    assert f"{update} `100-101` now answer." in summary
+    assert (
+        f"{update} `battery charge` `verdict` from `followed` to `not_followed`."
+        in summary
+    )
