@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Summarize a diagnostics download, as Markdown for an issue.
 
-    python scripts/summarize_diagnostics.py <diagnostics.json>
+    python scripts/summarize_diagnostics.py <diagnostics.json> [link to the file]
 
 Lists the versions, what the inverter itself reported wrong, such as readings of 0,
 refused registers, failed reading checks and values that stopped updating, and every
-reading of the last poll. The Summarize diagnostics workflow posts it on issues.
+reading of the last poll. The Summarize diagnostics workflow posts it on issues, with
+a link, which makes it a collapsed section named after the file.
 
 Needs only Python, so the workflow installs nothing. The file comes from whoever
 wrote the issue, so everything taken from it goes through code(), which keeps it from
@@ -194,7 +195,21 @@ def setup_findings(
         )
 
 
-def summarize(download: Any) -> str | None:
+def collapsed(link: str, result: str, lines: list[str]) -> list[str]:
+    """Return the lines as a collapsed section that says which file it is about."""
+    name = link.rsplit("/", 1)[-1]
+    return [
+        f"<details><summary><b>{name}</b>: {result}</summary>",
+        "",
+        f"[Open the file]({link})",
+        "",
+        *lines,
+        "</details>",
+        "",
+    ]
+
+
+def summarize(download: Any, link: str | None = None) -> str | None:
     """Return the summary, or None for any other file."""
     data = section(download, "data")
     if data.get("domain") != DOMAIN:
@@ -258,13 +273,19 @@ def summarize(download: Any) -> str | None:
             "</details>",
             "",
         ]
+    if link:
+        if count := len(inverter) + len(setup):
+            result = f"{count} finding{'s' if count > 1 else ''}"
+        else:
+            result = "nothing unusual" if readings else "no readings"
+        lines = collapsed(link, result, lines)
     return "\n".join(lines)
 
 
 def main() -> int:
     try:
         text = Path(sys.argv[1]).read_text(encoding="utf-8")
-        summary = summarize(json.loads(text))
+        summary = summarize(json.loads(text), *sys.argv[2:3])
     except (ValueError, RecursionError) as error:
         print(f"Not a diagnostics download: {error}", file=sys.stderr)
         return 2
