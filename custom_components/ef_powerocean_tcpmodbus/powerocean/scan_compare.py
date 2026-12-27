@@ -66,16 +66,23 @@ def _registers(scan: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]
         yield from scan.get(part, {}).items()
 
 
+def _addresses(start: int | str, count: int) -> range:
+    """Return a run of addresses, within what Modbus can address.
+
+    The diagnostics summary reads files from anyone, who could claim a huge count.
+    """
+    return range(max(int(start), 0), min(int(start) + count, 0x10000))
+
+
 def _answers(scan: Mapping[str, Any]) -> dict[int, bool]:
     """Return whether each address answered, without those that were only busy."""
     answers: dict[int, bool] = {}
     # A scan loaded from JSON has its addresses as strings.
     for start, words in scan.get("words", {}).items():
-        answers |= dict.fromkeys(range(int(start), int(start) + len(words)), True)
+        answers |= dict.fromkeys(_addresses(start, len(words)), True)
     for start, run in scan.get("refused", {}).items():
         if run["reason"] == MISSING:
-            addresses = range(int(start), int(start) + run["count"])
-            answers |= dict.fromkeys(addresses, False)
+            answers |= dict.fromkeys(_addresses(start, run["count"]), False)
     # Registers outside the scanned ranges are only known by their own read.
     for _, entry in _registers(scan):
         error = entry.get("error")

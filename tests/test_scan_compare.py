@@ -79,3 +79,10 @@ def test_known_registers_are_named_and_others_given_as_ranges() -> None:
         "203-205",
         "300",
     ]
+
+
+def test_a_file_with_impossible_addresses_is_cut_to_the_real_ones() -> None:
+    """The summary reads files anyone can attach to an issue."""
+    huge = scan(refused={65535: (10**9, MISSING)})
+
+    assert compare_scans(scan({65535: [1]}), huge).removed == (65535,)
