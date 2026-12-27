@@ -22,6 +22,7 @@ from custom_components.ef_powerocean_tcpmodbus.health.watchdog import log_alert
 
 KINDS = {
     "battery_switch_ignored",
+    "control_test_due",
     "energy_totals_held",
     "grid_energy_not_counted",
     "modbus_disabled",
@@ -48,6 +49,8 @@ def _coordinator() -> Any:
             registers_not_counting=lambda _: False, zero_since=None, kwh_while_zero=1.0
         ),
         control=SimpleNamespace(battery_switch_ignored=False),
+        firmware_checks=SimpleNamespace(control_test_due=False),
+        identity=SimpleNamespace(firmware_version="3.0.21.24"),
     )
 
 
@@ -62,6 +65,14 @@ def _start(coordinator: Any, kind: str, there: bool = True) -> None:
             coordinator.grid_energy.registers_not_counting = lambda _: there
         case "battery_switch_ignored":
             coordinator.control.battery_switch_ignored = there
+        case "control_test_due":
+            coordinator.firmware_checks.control_test_due = there
+
+
+def _id(kind: str) -> str:
+    """The control test is offered per firmware, so its issue names one."""
+    firmware = "_3.0.21.24" if kind == "control_test_due" else ""
+    return f"{kind}_entry{firmware}"
 
 
 def _ids(mock: Mock) -> list[str]:
@@ -85,14 +96,14 @@ def test_an_issue_is_raised_once_and_cleared_once(
     offers.update()
     offers.update()
 
-    assert _ids(registry.created) == [f"{kind}_entry"]
+    assert _ids(registry.created) == [_id(kind)]
     registry.deleted.assert_not_called()
 
     _start(coordinator, kind, there=False)
     offers.update()
     offers.update()
 
-    assert _ids(registry.deleted) == [f"{kind}_entry"]
+    assert _ids(registry.deleted) == [_id(kind)]
     registry.created.assert_called_once()
 
 
@@ -110,7 +121,7 @@ def test_an_issue_that_can_be_fixed_names_its_entry(
     assert kwargs["is_fixable"] is fixable
     assert kwargs["data"] == ({"entry_id": "entry"} if fixable else None)
     assert kwargs["translation_key"] == kind
-    assert kwargs["translation_placeholders"] == {"host": "192.0.2.10"}
+    assert kwargs["translation_placeholders"]["host"] == "192.0.2.10"
     assert kwargs["is_persistent"] is False
     assert kwargs["severity"] is (
         ir.IssueSeverity.WARNING if fixable else ir.IssueSeverity.ERROR
@@ -123,7 +134,7 @@ def test_an_error_in_one_issue_neither_escapes_nor_stops_the_others(
     registry: SimpleNamespace, broken: str
 ) -> None:
     def create(*args: Any, **_: Any) -> None:
-        if args[2] == f"{broken}_entry":
+        if args[2] == _id(broken):
             raise RuntimeError("issue registry unavailable")
 
     registry.created.side_effect = create
@@ -133,7 +144,7 @@ def test_an_error_in_one_issue_neither_escapes_nor_stops_the_others(
 
     RepairOffers(coordinator).update()
 
-    assert set(_ids(registry.created)) == {f"{kind}_entry" for kind in KINDS}
+    assert set(_ids(registry.created)) == {_id(kind) for kind in KINDS}
 
 
 @pytest.mark.usefixtures("registry")
@@ -171,6 +182,6 @@ def test_unloading_takes_down_every_issue_of_the_entry(
     issues.async_delete_all(cast(Any, None), coordinator.config_entry)
     RepairOffers(coordinator).delete_all()
 
-    assert {f"{kind}_entry" for kind in KINDS} <= set(_ids(registry.deleted))
+    assert {_id(kind) for kind in KINDS} <= set(_ids(registry.deleted))
     assert "identity_mismatch_entry" in _ids(registry.deleted)
     assert {call.args[1] for call in registry.deleted.call_args_list} == {DOMAIN}

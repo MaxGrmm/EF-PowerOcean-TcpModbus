@@ -246,6 +246,9 @@ Run one controller at a time; the action doesn't arbitrate between them.
 
 ## Testing the controls after a firmware update
 
+To be offered this test for each new firmware, see
+[Checking each firmware automatically](#checking-each-firmware-automatically).
+
 EcoFlow firmware updates can change how the inverter follows Modbus control. The
 **Run control test** action checks this and writes a report that you can attach to an
 issue. Then a change in behaviour shows before it surprises an automation.
@@ -283,6 +286,24 @@ Every run ends with the default method, no battery power switch, the reserve as
 before and the EcoFlow app in control, also when cancelled. A check shows as
 **skipped** when the battery has no room, and as **inconclusive** when the house and
 the sun gave nothing to see. These are not failures.
+
+### Checking each firmware automatically
+
+Turn on **Check after firmware updates** in the integration's settings, before an update
+if you can. It is off by default. The integration then:
+
+1. Scans the registers once in the background and saves the result. The scan only reads
+   and takes 1 to 2 minutes.
+2. Scans again about 30 minutes after it sees a new firmware, also if the inverter
+   updated while Home Assistant was down.
+3. Shows a notification with the registers that now answer or no longer answer, and a
+   link to a filled-in report.
+4. Offers the control test under Settings → Repairs, once for each firmware. It never
+   starts by itself. Run it before an update too, so there is something to compare with.
+
+To run the test later, close the dialog. To skip it for this firmware, ignore the issue.
+The scans and tests of the current and the previous firmware are kept across restarts,
+and are part of the diagnostics download.
 
 ### Modes
 

@@ -120,6 +120,7 @@ from .powerocean.telemetry import (
 )
 from .powerocean.util import parse_datetime
 from .tools.control_test import ControlTest
+from .tools.firmware_checks import FirmwareChecks
 from .tools.history_export import HistoryExport
 from .tools.register_scan import RegisterScan
 
@@ -254,6 +255,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.control_test = ControlTest(self)
         self.register_scan = RegisterScan(self)
+        self.firmware_checks = FirmwareChecks(self)
         self.history_export = HistoryExport(self)
         # Context of the last expiry event, taken once by the Battery Mode select so its
         # change to automatic shows the expiry as the cause.

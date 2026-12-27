@@ -33,6 +33,7 @@ from .const import (
     CONF_CALC_GRID_ENERGY,
     CONF_CALC_SOLAR_POWER,
     CONF_ENERGY_OFFSETS,
+    CONF_FIRMWARE_CHECKS,
     CONF_HOST,
     CONF_INVERTER_MODEL,
     CONF_PORT,
@@ -500,6 +501,10 @@ class EcoflowOptionsFlow(OptionsFlow):
                     mode=SelectSelectorMode.DROPDOWN,
                 )
             ),
+            vol.Required(
+                CONF_FIRMWARE_CHECKS,
+                default=self.config_entry.options.get(CONF_FIRMWARE_CHECKS, False),
+            ): BooleanSelector({}),
             vol.Required(
                 CONF_BATTERY_RESERVE, default=traits.battery_reserve.value
             ): SelectSelector(

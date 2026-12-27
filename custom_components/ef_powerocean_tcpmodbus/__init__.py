@@ -23,6 +23,7 @@ from .config_flow import without_model_defaults
 from .const import (
     CONF_ALERT_VERBOSITY,
     CONF_BATTERY_HOLD,
+    CONF_FIRMWARE_CHECKS,
     CONF_HOST,
     CONF_PORT,
     DOMAIN,
@@ -39,6 +40,7 @@ from .models import AlertVerbosity
 from .powerocean.models import HoldSupport
 from .powerocean.reading_checks import KEYS as READING_CHECK_KEYS
 from .services import async_setup_services
+from .tools.firmware_checks import firmware_store
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -196,6 +198,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> b
             await watchdog.async_start(hass, entry, coordinator, verbosity)
         )
 
+    if entry.options.get(CONF_FIRMWARE_CHECKS, False):
+        entry.async_on_unload(await coordinator.firmware_checks.async_start())
+
     # Reload integration when config entry data changes
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
 
@@ -228,3 +233,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete the state saved for the entry, which nothing else would read again."""
     outage.async_forget(hass, entry)
     await state_store(hass, entry.entry_id).async_remove()
+    await firmware_store(hass, entry.entry_id).async_remove()

@@ -7,6 +7,7 @@ from urllib.parse import quote, urlencode
 
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry
 
 from .const import BUG_REPORT_URL, DOMAIN
@@ -227,7 +228,13 @@ class ConfirmRepairFlow(RepairsFlow):
             return self.async_show_form(
                 step_id="confirm", description_placeholders=offer.placeholders
             )
-        offer.fix()
+        try:
+            offer.fix()
+        except HomeAssistantError as err:
+            # Aborting leaves the issue up, to try again later.
+            return self.async_abort(
+                reason="cannot_fix", description_placeholders={"error": str(err)}
+            )
         return self.async_create_entry(data={})
 
 

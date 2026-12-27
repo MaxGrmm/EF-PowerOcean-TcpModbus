@@ -194,6 +194,11 @@ class ControlTest:
         return self._state
 
     @property
+    def finished_at(self) -> datetime | None:
+        """Return when the last run ended, or None before that."""
+        return None if self.running else self._finished_at
+
+    @property
     def last_report(self) -> dict[str, Any] | None:
         return self._report.to_dict() if self._report else None
 
@@ -306,7 +311,7 @@ class ControlTest:
         release = coordinator.async_require(
             REQUIRED_KEYS | {BATTERY_RESERVE_REGISTER_KEY}
         )
-        persistent_notification.async_dismiss(coordinator.hass, self._notification_id())
+        self.dismiss_notification()
         self._fire(EVENT_CONTROL_TEST_STARTED, {"power": power, "mode": str(mode)})
         try:
             frame = await self._next_frame()
@@ -1026,6 +1031,13 @@ class ControlTest:
 
     def _notification_id(self) -> str:
         return f"{DOMAIN}_control_test_{self._coordinator.config_entry.entry_id}"
+
+    @callback
+    def dismiss_notification(self) -> None:
+        """Take down the last run's notification, once another one covers it."""
+        persistent_notification.async_dismiss(
+            self._coordinator.hass, self._notification_id()
+        )
 
     def _notify(self, report: ControlTestReport) -> None:
         """Say the run the user started has ended, as they may have left the page."""
