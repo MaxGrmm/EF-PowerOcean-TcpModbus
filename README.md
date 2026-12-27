@@ -221,7 +221,7 @@ Or install it from within HACS:
 1. Go to **Settings → Devices & Services → EF-PowerOcean-TcpModbus**.
 2. Select **Configure**.
 
-Configure also has **Battery Reserve**, **Battery Hold** and **Alert verbosity**. Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+Configure also has **Battery Reserve**, **Battery Hold**, **Alert verbosity** and [**Check after firmware updates**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#checking-each-firmware-automatically). Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
 
 #### Change the IP address
 

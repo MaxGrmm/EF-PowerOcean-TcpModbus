@@ -112,16 +112,19 @@ class RegisterScan:
                 translation_domain=DOMAIN, translation_key="register_scan_no_data"
             )
 
-    def async_start(self) -> None:
+    def async_start(self, *, quiet: bool = False) -> None:
         """Start a scan in the background."""
         self.check_preconditions()
         self._task = self._coordinator.hass.async_create_background_task(
-            self._async_run(), name=f"{DOMAIN} register scan"
+            self._async_run(quiet), name=f"{DOMAIN} register scan"
         )
 
-    async def async_run(self) -> dict[str, Any]:
-        """Run a scan to its end and return the report, for callers that wait."""
-        self.async_start()
+    async def async_run(self, *, quiet: bool = False) -> dict[str, Any]:
+        """Run a scan to its end and return the report, for callers that wait.
+
+        A quiet one leaves the notifications alone, as the user did not start it.
+        """
+        self.async_start(quiet=quiet)
         assert self._task is not None
         return await asyncio.shield(self._task)
 
@@ -135,13 +138,14 @@ class RegisterScan:
 
     # ── The run ──────────────────────────────────────────────────────────────
 
-    async def _async_run(self) -> dict[str, Any]:
+    async def _async_run(self, quiet: bool) -> dict[str, Any]:
         coordinator = self._coordinator
         hass = coordinator.hass
         self._state = RegisterScanState.RUNNING
         self._requests = 0
         report = self._report = self._new_report()
-        persistent_notification.async_dismiss(hass, self._notification_id())
+        if not quiet:
+            persistent_notification.async_dismiss(hass, self._notification_id())
         try:
             report["integration_version"] = await self._integration_version()
             report["blocks"], report["mapped"] = await self._read_map()
@@ -169,7 +173,8 @@ class RegisterScan:
             report["requests"] = self._requests
             report["finished_at"] = dt.now().isoformat()
 
-        self._notify(report)
+        if not quiet:
+            self._notify(report)
         return report
 
     async def _integration_version(self) -> str | None:

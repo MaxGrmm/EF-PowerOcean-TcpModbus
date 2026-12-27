@@ -45,9 +45,11 @@ def _load(name: str) -> types.ModuleType:
     return importlib.import_module(f"summarized.powerocean.{name}")
 
 
+control_test_core = _load("control_test_core")
 models = _load("models")
 reading_checks = _load("reading_checks")
 registers = _load("registers")
+scan_compare = _load("scan_compare")
 telemetry = _load("telemetry")
 
 # A measured value changes with nearly every poll; as flat as this, it stopped.
@@ -173,6 +175,51 @@ def history_findings(export: Mapping[str, Any]) -> Iterator[str]:
         yield f"**History:** {codes(columns)} {period}."
 
 
+def firmware_findings(checks: Mapping[str, Any]) -> Iterator[str]:
+    """Yield what the saved scans and control tests show a firmware update changed."""
+    if len(scans := checks.get("scans") or []) == 2:
+        old, new = scans
+        changes = scan_compare.compare_scans(old, new)
+        for what, addresses in (
+            ("now answer", changes.added),
+            ("no longer answer", changes.removed),
+        ):
+            if addresses:
+                names = scan_compare.name_addresses(addresses, old, new)
+                more = f" and {len(names) - 20} more" if len(names) > 20 else ""
+                yield f"**{_update(old, new)}:** {codes(names)}{more} {what}."
+        if not changes:
+            yield f"**{_update(old, new)}:** the same registers answer."
+    if len(tests := checks.get("control_tests") or []) == 2:
+        old, new = tests
+        for change in control_test_core.compare_reports(old, new):
+            if change.significant:
+                yield (
+                    f"**{_update(old, new)}:** {code(change.feature)} "
+                    f"{code(change.what)} from {code(change.old)} to "
+                    f"{code(change.new)}."
+                )
+
+
+def _update(old: Mapping[str, Any], new: Mapping[str, Any]) -> str:
+    versions = (code(report.get("firmware_version")) for report in (old, new))
+    return f"Firmware {' to '.join(versions)}"
+
+
+def older_reports(checks: Mapping[str, Any], running: object) -> Iterator[str]:
+    """Yield the saved reports another version of the integration made."""
+    for key, name in (("scans", "Register scan"), ("control_tests", "Control test")):
+        for report in checks.get(key) or []:
+            version = report.get("integration_version")
+            if version and running and version != running:
+                yield (
+                    f"**{name} of firmware {code(report.get('firmware_version'))}:** "
+                    f"made by integration {code(version)} on "
+                    f"{code(str(report.get('created_at'))[:10])}, not by the running "
+                    f"{code(running)}."
+                )
+
+
 def setup_findings(
     data: Mapping[str, Any],
     options: Mapping[str, Any],
@@ -225,10 +272,13 @@ def summarize(download: Any, link: str | None = None) -> str | None:
         *reading_findings(data, readings),
         *check_findings(data),
         *history_findings(history),
+        *firmware_findings(checks := section(data, "firmware_checks")),
     ]
+    version = section(download, "integration_manifest").get("version")
+    reports = list(older_reports(checks, version))
     setup = list(setup_findings(data, options, readings))
     facts = {
-        "Integration": section(download, "integration_manifest").get("version"),
+        "Integration": version,
         "Home Assistant": section(download, "home_assistant").get("version"),
         "Model": model,
         "Firmware": data.get("firmware_version"),
@@ -257,6 +307,9 @@ def summarize(download: Any, link: str | None = None) -> str | None:
         lines += ["The file has no readings of a poll to check.", ""]
     elif not inverter and not setup:
         lines += ["Nothing unusual found in what the inverter reported.", ""]
+    if reports:
+        lines += ["**Saved reports**", ""] + [f"- {report}" for report in reports]
+        lines += [""]
     if readings:
         lines += [
             "<details><summary>Readings of the last poll</summary>",

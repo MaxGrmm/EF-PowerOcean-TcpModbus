@@ -45,6 +45,8 @@ CONF_CALC_SOLAR_POWER: Final = "calc_solar_power"
 CONF_CALC_GRID_ENERGY: Final = "calc_grid_energy"
 # How much the integration raises in repairs, beyond what the user must act on.
 CONF_ALERT_VERBOSITY: Final = "alert_verbosity"
+# Scan each new firmware, and offer the control test for it.
+CONF_FIRMWARE_CHECKS: Final = "firmware_checks"
 CONF_MODBUS_CONTROL: Final = "modbus_control"
 CONF_INVERTER_MODEL: Final = "inverter_model"
 # kWh added to what the device reports for a lifetime total, by its key. Set by the

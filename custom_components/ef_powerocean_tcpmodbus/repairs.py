@@ -7,7 +7,9 @@ from urllib.parse import quote, urlencode
 
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry
+from homeassistant.helpers import issue_registry as ir
 
 from .const import BUG_REPORT_URL, DOMAIN
 from .coordinator import EcoflowCoordinator
@@ -227,8 +229,55 @@ class ConfirmRepairFlow(RepairsFlow):
             return self.async_show_form(
                 step_id="confirm", description_placeholders=offer.placeholders
             )
-        offer.fix()
+        try:
+            offer.fix()
+        except HomeAssistantError as err:
+            # Aborting leaves the issue up, to try again later.
+            return self.async_abort(
+                reason="cannot_fix", description_placeholders={"error": str(err)}
+            )
         return self.async_create_entry(data={})
+
+
+class IgnorableRepairFlow(ConfirmRepairFlow):
+    """Make a fix, or ignore the issue, which Home Assistant's own fix dialog can't."""
+
+    def __init__(
+        self, offer: type[ConfirmedOffer], entry_id: str, issue_id: str
+    ) -> None:
+        super().__init__(offer, entry_id)
+        self._issue_id = issue_id
+
+    async def async_step_init(
+        self,
+        user_input: dict[str, str] | None = None,  # noqa: ARG002 - not a choice
+    ) -> RepairsFlowResult:
+        """Explain the fix, and show the choices."""
+        if (offer := self._offer()) is None:
+            return self.async_abort(reason="not_needed")
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["fix", "ignore"],
+            description_placeholders=offer.placeholders,
+        )
+
+    async def async_step_fix(
+        self,
+        user_input: dict[str, str] | None = None,  # noqa: ARG002 - a menu choice
+    ) -> RepairsFlowResult:
+        """Make the fix."""
+        return await self.async_step_confirm({})
+
+    async def async_step_ignore(
+        self,
+        user_input: dict[str, str] | None = None,  # noqa: ARG002 - a menu choice
+    ) -> RepairsFlowResult:
+        """Ignore the issue this dialog was opened from."""
+        if ir.async_get(self.hass).async_get_issue(DOMAIN, self._issue_id) is None:
+            return self.async_abort(reason="not_needed")
+        ir.async_ignore_issue(self.hass, DOMAIN, self._issue_id, True)
+        # Finishing the flow would delete the issue, and with it that it is ignored.
+        return self.async_abort(reason="ignored")
 
 
 async def async_create_fix_flow(
@@ -243,5 +292,7 @@ async def async_create_fix_flow(
     entry_id = str(data.get("entry_id", ""))
     for offer in OFFERS:
         if issubclass(offer, ConfirmedOffer) and issues.is_kind(offer.kind, issue_id):
+            if offer.ignorable:
+                return IgnorableRepairFlow(offer, entry_id, issue_id)
             return ConfirmRepairFlow(offer, entry_id)
     return HeldTotalsRepairFlow(entry_id)

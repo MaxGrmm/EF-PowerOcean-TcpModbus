@@ -107,6 +107,13 @@ async def async_get_config_entry_diagnostics(
                 "state": str(coordinator.register_scan.state),
                 "last_report": coordinator.register_scan.last_report,
             },
+            # The reports of the current and the previous firmware, kept across
+            # restarts, to compare what an update changed.
+            "firmware_checks": {
+                "enabled": coordinator.firmware_checks.enabled,
+                "scans": coordinator.firmware_checks.scans,
+                "control_tests": coordinator.firmware_checks.tests,
+            },
             # The last history exported here, as the lines of a CSV file.
             "history_export": coordinator.history_export.last_report,
             # The readings each time a reading check started failing, kept across

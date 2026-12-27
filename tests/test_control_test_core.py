@@ -169,6 +169,25 @@ def test_a_much_slower_ramp_is_significant_and_jitter_is_not() -> None:
     assert [(d.what, d.significant) for d in slower] == [("settle time", True)]
 
 
+@pytest.mark.parametrize("changed", ({"power_w": 3000}, {"scan_interval_s": 30}))
+def test_ramps_are_not_compared_between_runs_set_up_differently(
+    changed: dict[str, int],
+) -> None:
+    old = report(battery_charge=(Verdict.FOLLOWED, 15.0))
+    new = report(battery_charge=(Verdict.FOLLOWED, 60.0))
+    old["parameters"] = {"power_w": 1500, "scan_interval_s": 5}
+    new["parameters"] = {**old["parameters"], **changed}
+
+    assert compare_reports(old, new) == []
+
+
+def test_reports_of_another_format_are_not_compared() -> None:
+    old = report(battery_charge=Verdict.FOLLOWED)
+    new = {**report(battery_charge=Verdict.NOT_FOLLOWED), "schema_version": 99}
+
+    assert [d.significant for d in compare_reports(old, new)] == [False]
+
+
 def test_a_hand_back_no_longer_seen_is_significant() -> None:
     old, new = report(), report()
     old["handback_s"] = 62.0

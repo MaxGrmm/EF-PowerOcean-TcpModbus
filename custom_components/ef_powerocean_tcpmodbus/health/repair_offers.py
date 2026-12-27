@@ -19,6 +19,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt
 
 from ..const import BUG_REPORT_URL, CONF_BATTERY_HOLD, CONF_CALC_GRID_ENERGY, DOMAIN
+from ..powerocean.control_test_core import DEFAULT_TEST_POWER_W
 from ..powerocean.models import HoldSupport
 from . import issues
 
@@ -42,6 +43,8 @@ class RepairOffer(ABC):
     fixable: ClassVar[bool] = False
     severity: ClassVar[ir.IssueSeverity] = ir.IssueSeverity.WARNING
     learn_more_url: ClassVar[str | None] = None
+    # Whether the dialog offers to ignore the issue, which then outlasts a reload.
+    ignorable: ClassVar[bool] = False
 
     def __init__(self, coordinator: EcoflowCoordinator) -> None:
         self.coordinator = coordinator
@@ -50,6 +53,16 @@ class RepairOffer(ABC):
     @abstractmethod
     def needed(self) -> bool:
         """Return whether the problem is there now."""
+
+    @property
+    def issue_id(self) -> str:
+        """Return the id of the issue, by which Home Assistant knows an ignored one."""
+        return issues.issue_id(self.kind, self.coordinator.config_entry)
+
+    @property
+    def issue_placeholders(self) -> dict[str, str]:
+        """Return what the issue's title fills in."""
+        return {"host": str(self.coordinator.host)}
 
     def log_raised(self) -> None:  # noqa: B027 - an offer need not log
         """Log what was found, when the issue is raised.
@@ -190,11 +203,51 @@ class EmulatedHoldOffer(ConfirmedOffer):
         self._save_options(**{CONF_BATTERY_HOLD: HoldSupport.EMULATED.value})
 
 
+class ControlTestOffer(ConfirmedOffer):
+    """The inverter runs a firmware the control test has not run on."""
+
+    kind = "control_test_due"
+    ignorable = True
+
+    @property
+    def needed(self) -> bool:
+        return self.coordinator.firmware_checks.control_test_due
+
+    @property
+    def _firmware(self) -> str:
+        return str(self.coordinator.identity.firmware_version)
+
+    @property
+    def issue_id(self) -> str:
+        """Return an id per firmware, so ignoring it skips only this one."""
+        return f"{super().issue_id}_{self._firmware}"
+
+    @property
+    def issue_placeholders(self) -> dict[str, str]:
+        return {**super().issue_placeholders, "firmware": self._firmware}
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        soc = (self.coordinator.data or {}).get("battery_soc")
+        return {
+            **super().placeholders,
+            "firmware": self._firmware,
+            "soc": "?" if soc is None else f"{soc:.0f}",
+            "power": str(DEFAULT_TEST_POWER_W),
+        }
+
+    @callback
+    def fix(self) -> None:
+        """Start the control test, which goes on in the background."""
+        self.coordinator.control_test.async_start()
+
+
 OFFERS: Final[tuple[type[RepairOffer], ...]] = (
     ModbusDisabled,
     HeldTotalsOffer,
     GridEnergyOffer,
     EmulatedHoldOffer,
+    ControlTestOffer,
 )
 
 
@@ -204,8 +257,8 @@ class RepairOffers:
     def __init__(self, coordinator: EcoflowCoordinator) -> None:
         self._coordinator = coordinator
         self._offers = [offer(coordinator) for offer in OFFERS]
-        # The kinds whose issue is up.
-        self._raised: set[str] = set()
+        # The id of each issue that is up, by its kind.
+        self._raised: dict[str, str] = {}
 
     @callback
     def update(self) -> None:
@@ -225,21 +278,20 @@ class RepairOffers:
         if needed == (offer.kind in self._raised):
             return
         if not needed:
-            self._raised.discard(offer.kind)
-            self._delete(offer)
+            self._delete(self._raised.pop(offer.kind))
             return
-        self._raised.add(offer.kind)
+        self._raised[offer.kind] = offer.issue_id
         offer.log_raised()
         entry = self._coordinator.config_entry
         ir.async_create_issue(
             self._coordinator.hass,
             DOMAIN,
-            issues.issue_id(offer.kind, entry),
+            offer.issue_id,
             is_fixable=offer.fixable,
             is_persistent=False,
             severity=offer.severity,
             translation_key=offer.kind,
-            translation_placeholders={"host": str(self._coordinator.host)},
+            translation_placeholders=offer.issue_placeholders,
             learn_more_url=offer.learn_more_url,
             data={"entry_id": entry.entry_id} if offer.fixable else None,
         )
@@ -248,11 +300,14 @@ class RepairOffers:
     def delete_all(self) -> None:
         """Take down every offer's issue, as the entry unloads."""
         for offer in self._offers:
-            self._delete(offer)
+            # Deleting an ignored issue forgets that the user ignored it.
+            if not (offer.ignorable and offer.needed and self._ignored(offer)):
+                self._delete(self._raised.get(offer.kind, offer.issue_id))
 
-    def _delete(self, offer: RepairOffer) -> None:
-        ir.async_delete_issue(
-            self._coordinator.hass,
-            DOMAIN,
-            issues.issue_id(offer.kind, self._coordinator.config_entry),
-        )
+    def _ignored(self, offer: RepairOffer) -> bool:
+        registry = ir.async_get(self._coordinator.hass)
+        issue = registry.async_get_issue(DOMAIN, offer.issue_id)
+        return issue is not None and issue.dismissed_version is not None
+
+    def _delete(self, issue_id: str) -> None:
+        ir.async_delete_issue(self._coordinator.hass, DOMAIN, issue_id)

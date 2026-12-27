@@ -72,6 +72,7 @@
           "calc_solar_power": "Calculation of solar power",
           "calc_grid_energy": "Calculation of grid energy",
           "alert_verbosity": "Alert verbosity",
+          "firmware_checks": "Check after firmware updates",
           "battery_reserve": "Battery Reserve",
           "battery_hold": "Battery Hold"
         },
@@ -84,6 +85,7 @@
           "calc_solar_power": "In some inverters, the modbus register delivers 0W of solar power. This switch allows the solar power to be calculated from the individual powers of the string.",
           "calc_grid_energy": "In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch calculates grid import and export from Grid Power instead. An estimate: it can differ from your meter by a few percent.",
           "alert_verbosity": "How much the integration raises in Settings \u2192 Repairs. Essential: only what you must act on, such as an inverter that stopped updating. Readings: also readings that cannot be trusted. Detailed: also the connection's health, such as frequent reconnects or late polls. Debug: also every warning and error the integration logs. Each alert can be ignored. Setting it back to Essential forgets the ignored alerts.",
+          "firmware_checks": "Reads all registers once in the background, and again after each firmware update of the inverter, and shows which registers were added or removed. Also offers the control test in Settings → Repairs for each firmware. The control test never starts by itself.",
           "battery_reserve": "Native: the inverter enforces the reserve itself, like the one set in the EcoFlow app, but not every model accepts a change to it over Modbus. Emulated: the integration imitates the app's reserve with its own logic, while Modbus Control is on. Set for your model; change it only to test a model.",
           "battery_hold": "Emulated: a +1 W setpoint, under which the battery swings a few hundred watts with each load step. Native: the inverter's battery power switch keeps the battery at 0 W, also if Home Assistant goes down while holding. Only the PowerOcean Plus is shown to follow it for now, so Emulated is the default on all other models."
         },
@@ -176,6 +178,26 @@
         },
         "abort": {
           "not_needed": "The inverter no longer ignores the battery power switch, or the emulated Battery Hold is already in use."
+        }
+      }
+    },
+    "control_test_due": {
+      "title": "Test the controls on firmware {firmware} of the inverter at {host}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Run the control test",
+            "description": "The control test has not run on firmware {firmware} yet. It shows which control methods the inverter follows, and what a firmware update changed.\n\nFor about 10 minutes, the test charges and discharges the battery with up to {power} W, and Modbus Control pauses. The EcoFlow app is back in control at the end, or your Battery Mode if Modbus Control is on. The Control Test sensor shows the progress, and the **Cancel control test** action stops it.\n\nThe battery is at {soc}%. It needs room to charge and to discharge: near full, or near its reserve, part of the test is skipped.\n\nClose this dialog to run it later. Ignore it to skip it for this firmware. You can turn these offers off under the integration's [settings]({settings_page}): choose Configure and switch off Check after firmware updates.",
+            "menu_options": {
+              "fix": "Start the control test",
+              "ignore": "Ignore for this firmware"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "The control test already ran on this firmware, is running, or its option is off.",
+          "cannot_fix": "The control test did not start: {error}",
+          "ignored": "The control test is ignored for this firmware. To run it after all, choose Show ignored repairs from the ⋮ menu in Repairs."
         }
       }
     },
