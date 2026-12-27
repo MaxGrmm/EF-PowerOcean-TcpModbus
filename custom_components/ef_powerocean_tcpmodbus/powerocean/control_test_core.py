@@ -499,6 +499,14 @@ def compare_reports(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Diff
     old_mode, new_mode = old.get("mode", "methods"), new.get("mode", "methods")
     if old_mode != new_mode:
         return [Difference("mode", "checked", old_mode, new_mode, False)]
+    old_schema, new_schema = old.get("schema_version"), new.get("schema_version")
+    if old_schema != new_schema:
+        return [Difference("report", "format", old_schema, new_schema, False)]
+    # How long a ramp takes, and seems to take, follows these.
+    same_setup = all(
+        old.get("parameters", {}).get(key) == new.get("parameters", {}).get(key)
+        for key in ("power_w", "scan_interval_s")
+    )
     differences: list[Difference] = []
     old_features = {item["name"]: item for item in old.get("features", [])}
     new_features = {item["name"]: item for item in new.get("features", [])}
@@ -539,7 +547,7 @@ def compare_reports(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[Diff
                 )
             )
         old_settle, new_settle = before.get("settle_s"), after.get("settle_s")
-        if old_settle is not None and new_settle is not None:
+        if same_setup and old_settle is not None and new_settle is not None:
             change = abs(new_settle - old_settle)
             if (
                 change >= SETTLE_CHANGE_S
