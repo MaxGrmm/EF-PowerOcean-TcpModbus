@@ -6,6 +6,7 @@ import asyncio
 import json
 import struct
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import fields, replace
 from pathlib import Path
 from string import Formatter
 from typing import Any
@@ -35,6 +36,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_core impo
 )
 from custom_components.ef_powerocean_tcpmodbus.repairs import async_create_fix_flow
 from custom_components.ef_powerocean_tcpmodbus.tools import firmware_checks
+from custom_components.ef_powerocean_tcpmodbus.tools.control_test import Timing
 from custom_components.ef_powerocean_tcpmodbus.tools.register_scan import RegisterScan
 from tests.fake_inverter import HOST, FakeInverter
 from tests.harness import MockConfigEntry
@@ -325,6 +327,26 @@ async def test_a_new_firmware_settles_before_its_scan(
     assert scans(entry) == [OLD, NEW]
 
 
+async def test_a_firmware_that_comes_back_settles_again(
+    set_up: SetUp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An update can fall back to the old firmware, then be tried again."""
+    entry = await set_up()
+    monkeypatch.setattr(firmware_checks, "SETTLE_S", 1800)
+    coordinator = entry.runtime_data
+    checks = coordinator.firmware_checks
+    coordinator.identity.firmware_version = NEW
+    coordinator.async_update_listeners()
+    coordinator.identity.firmware_version = OLD
+    coordinator.async_update_listeners()
+    checks._scan_at = 0
+
+    coordinator.identity.firmware_version = NEW
+    coordinator.async_update_listeners()
+
+    assert not checks._scanning
+
+
 async def test_a_change_the_second_scan_does_not_show_is_not_saved(
     hass: HomeAssistant,
     set_up: SetUp,
@@ -494,6 +516,22 @@ async def test_a_control_test_is_kept_only_after_it_told_its_own_result(
     assert len(entry.runtime_data.firmware_checks.tests) == 1
 
 
+async def test_the_offer_does_not_come_back_while_a_test_waits_to_be_kept(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    """The poll after a test updates the offers before the listeners keep the test."""
+    entry = await set_up()
+    coordinator = entry.runtime_data
+    coordinator.repair_offers._raised.clear()
+    ir.async_delete_issue(hass, const.DOMAIN, offers(hass)[0].issue_id)
+    listeners = coordinator.async_update_listeners
+    coordinator.async_update_listeners = Mock()
+    finish_test(entry, OLD)
+
+    assert offers(hass) == []
+    coordinator.async_update_listeners = listeners
+
+
 async def test_a_test_after_an_update_shows_what_control_lost(
     hass: HomeAssistant, set_up: SetUp, device: Updatable
 ) -> None:
@@ -600,3 +638,34 @@ async def test_every_language_uses_only_what_the_offer_fills_in(
         step = issue["fix_flow"]["step"]["confirm"]
         assert used(step["description"]) == set(form["description_placeholders"])
         assert used(issue["fix_flow"]["abort"]["cannot_fix"]) == {"error"}
+
+
+async def test_the_offered_test_runs_and_ends_the_offer_for_good(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    """The real control test, from the dialog to the saved report."""
+    entry = await set_up()
+    coordinator = entry.runtime_data
+    test = coordinator.control_test
+    test._timing = Timing(**dict.fromkeys((f.name for f in fields(Timing)), 0.05))
+    test._timing = replace(test._timing, frame_timeout_s=5)
+    raised = []
+    hass.bus.async_listen(
+        ir.EVENT_REPAIRS_ISSUE_REGISTRY_UPDATED,
+        lambda event: raised.append((event.data["action"], event.data["issue_id"])),
+    )
+
+    await (await _flow(hass)).async_step_confirm({})
+    async with asyncio.timeout(30):
+        while test.running:
+            await coordinator.async_refresh()
+            await asyncio.sleep(0.01)
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+
+    assert test.last_report["outcome"] == "done", test.last_report["abort_reason"]
+    assert [t["firmware_version"] for t in coordinator.firmware_checks.tests] == [OLD]
+    assert offers(hass) == []
+    # Never raised again in between, not even for the poll right after the test.
+    offered = [action for action, issue in raised if "control_test_due" in issue]
+    assert offered == ["remove"]

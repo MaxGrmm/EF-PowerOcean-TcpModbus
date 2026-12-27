@@ -93,12 +93,15 @@ class FirmwareChecks:
     def control_test_due(self) -> bool:
         """Return whether to offer the control test: after the scan, until it ran."""
         firmware = self._coordinator.identity.firmware_version
+        test = self._coordinator.control_test
         return (
             self.enabled
             and _is_latest(self._scans, firmware)
             and not _is_latest(self._tests, firmware)
             and not self._scanning
-            and not self._coordinator.control_test.running
+            and not test.running
+            # One that just ended is kept only after the poll that asks this.
+            and test.finished_at == self._test_seen
         )
 
     # ── Following the inverter ────────────────────────────────────────────────
@@ -139,7 +142,10 @@ class FirmwareChecks:
                 coordinator.register_scan.async_cancel(),
                 name=f"{DOMAIN} firmware scan cancel",
             )
-        if self._scanning or _is_latest(self._scans, firmware):
+        if self._scanning:
+            return
+        if _is_latest(self._scans, firmware):
+            self._waiting_for = None
             return
         now = coordinator.hass.loop.time()
         if self._waiting_for != firmware:
