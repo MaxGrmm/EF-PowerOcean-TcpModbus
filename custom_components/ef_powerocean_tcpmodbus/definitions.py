@@ -615,11 +615,6 @@ CALCULATED_COUNTERS: Final = tuple(
 ENERGY_KEYS: Final = frozenset(
     key for counter in ENERGY_COUNTERS for key in (counter.total, counter.today)
 )
-# Those of the device arrive in kWh, or in Wh on a model whose traits say
-# energy_in_watt_hours.
-DEVICE_ENERGY_KEYS: Final = frozenset(
-    key for counter in DEVICE_COUNTERS for key in (counter.total, counter.today)
-)
 DEVICE_TOTAL_KEYS: Final = tuple(counter.total for counter in DEVICE_COUNTERS)
 
 # The device's daily counter for each lifetime total, and the other way round.

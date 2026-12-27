@@ -139,6 +139,16 @@ class GridEnergyOffer(ConfirmedOffer):
 
 Use `RepairOffer` instead when there is nothing the integration can fix, as `ModbusDisabled` does.
 
+### Summarizing a Diagnostics Download
+
+[scripts/summarize_diagnostics.py](scripts/summarize_diagnostics.py) lists the versions in a diagnostics download, what the inverter itself reported wrong (readings of 0, refused registers, failed reading checks, values that stopped updating) and every reading of the last poll:
+
+```shell
+python scripts/summarize_diagnostics.py diagnostics.json
+```
+
+The `Summarize diagnostics` workflow posts this as a comment when a download is attached to an issue, a pull request or a comment on one. Values that stopped updating need an exported history.
+
 ### Replaying a Diagnostics Download
 
 The `raw_registers` section of a diagnostics download is every word the last poll

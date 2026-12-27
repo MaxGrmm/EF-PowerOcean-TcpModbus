@@ -1,0 +1,202 @@
+"""The summary of a diagnostics download, run the way the workflow runs it."""
+
+from __future__ import annotations
+
+import json
+import struct
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import (
+    MODBUS_REGISTERS,
+    REGISTERS_BY_KEY,
+    RegisterType,
+    encode_register,
+)
+from custom_components.ef_powerocean_tcpmodbus.tools.history_export import COLUMNS
+
+SCRIPT = Path(__file__).parents[1] / "scripts" / "summarize_diagnostics.py"
+# What an inverter in use reports, as far as the summary judges it.
+HEALTHY = {
+    **{register.key: 50 for register in MODBUS_REGISTERS if register.never_zero},
+    "battery_count": 2,
+    "grid_power": 100,
+    "limit_inv_max": 10000,
+    "fault_1": 0,
+}
+
+
+def _run(path: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _download(readings: dict[str, int] | None = None, **data: Any) -> dict[str, Any]:
+    raw = {}
+    for key, value in (HEALTHY | (readings or {})).items():
+        register = REGISTERS_BY_KEY[key]
+        raw[str(register.address)] = (
+            list(struct.unpack("<HH", struct.pack("<f", value)))
+            if register.data_type is RegisterType.FLOAT32
+            else encode_register(value, register.data_type)[::-1]
+        )
+    return {
+        "home_assistant": {"version": "2026.12.3"},
+        "integration_manifest": {"version": "2.15.0"},
+        "data": {
+            "domain": "ef_powerocean_tcpmodbus",
+            "inverter_model": "powerocean_plus",
+            "serial_number": "HJ31",
+            "firmware_version": "3.0.21.24",
+            "entry": {"options": {"battery_count": 2, "scan_interval": 5}},
+            "raw_registers": raw,
+            **data,
+        },
+    }
+
+
+@pytest.fixture
+def summarize(tmp_path: Path) -> Any:
+    def run(download: Any) -> str:
+        path = tmp_path / "file"
+        path.write_text(json.dumps(download), encoding="utf-8")
+        result = _run(path)
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    return run
+
+
+def test_a_healthy_inverter_has_no_findings(summarize: Any) -> None:
+    summary = summarize(_download())
+
+    assert "| Integration | `2.15.0` |" in summary
+    assert "| Firmware | `3.0.21.24` |" in summary
+    assert "| house_power | `50` |" in summary
+    assert "Nothing unusual found" in summary
+
+
+@pytest.mark.parametrize(
+    ("readings", "data", "finding"),
+    (
+        ({"battery_count": 0}, {}, "**The inverter reads 0** for `battery_count`."),
+        (
+            {"inverter_rated_power": 0, "limit_inv_max": 0},
+            {},
+            "**Modbus looks switched off**",
+        ),
+        ({"fault_1": 101}, {}, "**Active faults:** 101 (Grid undervoltage)."),
+        (
+            {},
+            {"unsupported_registers": ["breaker_capacity"]},
+            "**The inverter refuses** `breaker_capacity`.",
+        ),
+        ({"battery_count": 1}, {}, "set up with `2`, but the inverter reports `1`"),
+        (
+            {},
+            {"product_number": 4, "product_category": 1},
+            "set up as `powerocean_plus`, but the inverter identifies as `ocean_2`",
+        ),
+        (
+            {},
+            {
+                "reading_check_snapshots": [
+                    {"check": "bms", "at": "2026-12-22T18:21:39+01:00"},
+                    {"check": "bms", "at": "2026-12-22T21:28:39+01:00"},
+                ]
+            },
+            "reported the battery disconnected, 2x, last at `2026-12-22T21:28`.",
+        ),
+        (
+            {},
+            {"energy": {"held": {"solar_total": {"published": 5.5, "device": 0}}}},
+            "`solar_total` stays at `5.5` kWh, as the inverter reports `0` kWh.",
+        ),
+    ),
+)
+def test_findings(
+    summarize: Any, readings: dict[str, int], data: dict[str, Any], finding: str
+) -> None:
+    assert finding in summarize(_download(readings, **data))
+
+
+def test_values_that_stood_still_in_the_history_are_found(summarize: Any) -> None:
+    assert {"house_power", "grid_power", "solar_power"} <= COLUMNS.keys()
+    history = {
+        "start": "2026-12-24T17:00:00+01:00",
+        "end": "2026-12-24T18:00:00+01:00",
+        "csv": [
+            "time,house_power,grid_power,solar_power,battery_soc",
+            "2026-12-24 17:00:00,500,100,0,80",
+            "2026-12-24 17:09:00,510,100,0,80",
+            "2026-12-24 17:18:00,520,100,0,80",
+            "2026-12-24 17:19:00,unavailable,unavailable,0,80",
+            "2026-12-24 17:40:00,0,120,0,80",
+            "2026-12-24 17:49:00,0,130,0,80",
+            "2026-12-24 17:55:00,550,140,0,80",
+        ],
+    }
+    findings = [
+        line
+        for line in summarize(_download(history_export=history)).splitlines()
+        if "**History:**" in line
+    ]
+
+    assert findings == [
+        "- **History:** `house_power`, `grid_power` unavailable from "
+        "`2026-12-24 17:19:00` to `2026-12-24 17:40:00`.",
+        "- **History:** `house_power` unchanged at `0` from `2026-12-24 17:40:00` to "
+        "`2026-12-24 17:55:00`.",
+        "- **History:** `grid_power` unchanged at `100` from `2026-12-24 17:00:00` to "
+        "`2026-12-24 17:19:00`.",
+    ]
+
+
+def test_the_file_cannot_format_the_comment(summarize: Any) -> None:
+    """Anyone can attach a file, and the comment is posted for the project."""
+    evil = "`\n\n@someone [link](https://example.com) <img src=x> | x"
+
+    summary = summarize(
+        _download(
+            firmware_version=evil,
+            control_status=evil,
+            unsupported_registers=[evil],
+            reading_check_snapshots=[{"check": evil, "at": evil}],
+            energy={"held": {evil: {"published": evil, "device": evil}}},
+        )
+    )
+
+    for part in ("@", "[", "](", "<img"):
+        assert part not in summary
+
+
+def test_an_older_download_without_readings_still_gets_its_versions(
+    summarize: Any,
+) -> None:
+    download = _download()
+    del download["data"]["raw_registers"]
+
+    summary = summarize(download)
+
+    assert "| Integration | `2.15.0` |" in summary
+    assert "no readings of a poll" in summary
+
+
+@pytest.mark.parametrize(
+    "text", ("a log line", "[1, 2]", '{"data": {"domain": "hue"}}', "[" * 100_000)
+)
+def test_any_other_file_is_refused(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "file"
+    path.write_text(text, encoding="utf-8")
+
+    result = _run(path)
+
+    assert (result.returncode, result.stdout) == (2, "")

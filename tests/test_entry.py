@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import runpy
 import struct
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -160,6 +162,38 @@ async def test_diagnostics_replay_on_the_fake_inverter(
     replayed = await coordinator.async_get_raw_data()
     assert replayed is not None
     assert replayed["grid_power"] == -1234.5
+
+
+class _AllWritten(dict[str, Any]):
+    """A part of a download, in which looking up what it does not hold fails."""
+
+    def get(self, key: str, _default: Any = None) -> Any:
+        return self[key]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_summary_reads_what_the_diagnostics_write(
+    hass: HomeAssistant, set_up: SetUp, inverter: FakeInverter
+) -> None:
+    """Renaming a part of the diagnostics must not silently lose its finding."""
+    entry = await set_up(battery_count=2, scan_interval=5)
+    _serve_float(inverter, register_map.REGISTERS_BY_KEY["grid_power"].address, -1234.5)
+    await entry.runtime_data.async_refresh()
+    download = {
+        # Home Assistant adds these.
+        "home_assistant": {"version": "2026.12.3"},
+        "integration_manifest": {"version": "2.15.0"},
+        "data": await async_get_config_entry_diagnostics(hass, entry),
+    }
+    script = Path(__file__).parents[1] / "scripts" / "summarize_diagnostics.py"
+
+    summary = runpy.run_path(str(script))["summarize"](
+        json.loads(json.dumps(download, default=str), object_hook=_AllWritten)
+    )
+
+    assert "| grid_power | `-1234.5` |" in summary
+    # The fake inverter serves 0 for everything else.
+    assert "Modbus looks switched off" in summary
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

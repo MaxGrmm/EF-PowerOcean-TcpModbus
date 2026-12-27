@@ -1080,8 +1080,8 @@ def test_gets_and_decodes_raw_data(
         )
     )
     coordinator._register_blocks = (block,)
-    decode_register = Mock(side_effect=(2.0, 42.0))
-    monkeypatch.setattr(coordinator_module, "decode_register", decode_register)
+    decode_reading = Mock(side_effect=(2.0, 42.0))
+    monkeypatch.setattr(coordinator_module, "decode_reading", decode_reading)
     coordinator._modbus_client.connected = True
     coordinator._modbus_client.async_read = AsyncMock(return_value=[2, 42])
 
@@ -1103,7 +1103,9 @@ def _read_energy_and_power(
     coordinator._register_blocks = (
         register_map.RegisterBlock(
             (
-                register_map.RegisterDef("solar_today", 100),
+                register_map.RegisterDef(
+                    "solar_today", 100, signal=register_map.Signal.COUNTER
+                ),
                 register_map.RegisterDef("grid_power", 102),
             )
         ),
@@ -1137,10 +1139,17 @@ def test_other_models_report_energy_counters_in_kilowatt_hours(build: Build) -> 
 
 
 def test_every_device_energy_counter_is_read_from_a_register() -> None:
-    """The Wh conversion applies to what the coordinator reads, so each counter
-    the device reports has to be a register."""
-    assert definitions.DEVICE_ENERGY_KEYS
-    assert register_map.REGISTERS_BY_KEY.keys() >= definitions.DEVICE_ENERGY_KEYS
+    """The Wh conversion applies to the counter registers, so they have to be
+    exactly the counters the device reports."""
+    assert {
+        key
+        for counter in definitions.DEVICE_COUNTERS
+        for key in (counter.total, counter.today)
+    } == {
+        register.key
+        for register in register_map.MODBUS_REGISTERS
+        if register.signal is register_map.Signal.COUNTER
+    }
 
 
 def test_modbus_disabled_recovers_when_telemetry_returns(
@@ -1162,11 +1171,11 @@ def test_modbus_disabled_recovers_when_telemetry_returns(
     coordinator._register_blocks = (block,)
     disabled_frame = (0.0, 0.0, 0.0)
     enabled_frame = (2.0, 6000.0, 5000.0)
-    decode_register = Mock(
+    decode_reading = Mock(
         side_effect=disabled_frame * const.MODBUS_DISABLED_READ_THRESHOLD
         + enabled_frame
     )
-    monkeypatch.setattr(coordinator_module, "decode_register", decode_register)
+    monkeypatch.setattr(coordinator_module, "decode_reading", decode_reading)
     coordinator._modbus_client.connected = True
     coordinator._modbus_client.async_read = AsyncMock(return_value=[0, 0, 0])
     coordinator.identity.serial_number = "R123456789"

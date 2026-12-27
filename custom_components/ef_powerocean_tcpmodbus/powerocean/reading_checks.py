@@ -141,6 +141,8 @@ class Check:
     """One check of a poll's readings; see the module docstring."""
 
     name: ClassVar[str]
+    # What a failure says, for the summary of a diagnostics download.
+    meaning: ClassVar[str]
     status: ClassVar[ControlStatus]
     keys: ClassVar[frozenset[str]]
     # Readings a failure shows to be wrong, which their sensors do not show.
@@ -190,6 +192,7 @@ class OffGridReported(Check):
     """The inverter reports running off-grid, as during an outage."""
 
     name = "off_grid"
+    meaning = "the inverter reported running off-grid"
     status = ControlStatus.OFF_GRID
     keys = _STATUS_KEYS
 
@@ -206,6 +209,7 @@ class GridVoltageLost(Check):
     """
 
     name = "grid_voltage"
+    meaning = "the grid voltage was gone while the inverter reported on-grid"
     status = ControlStatus.OFF_GRID
     keys = frozenset(_GRID_VOLTAGE_KEYS)
 
@@ -239,6 +243,7 @@ class BatteryDisconnected(Check):
     """
 
     name = "bms"
+    meaning = "the inverter reported the battery disconnected"
     status = ControlStatus.BATTERY_DISCONNECTED
     keys = _STATUS_KEYS
 
@@ -268,6 +273,7 @@ class SocOutOfRange(Check):
     """The inverter reports a state of charge outside the percentage range."""
 
     name = "soc_out_of_range"
+    meaning = "a state of charge was outside 0 to 100 %"
     status = ControlStatus.INCONSISTENT_READINGS
     keys = frozenset({"battery_soc", *BATTERY_SOC_KEYS})
     remedy = "soc_out_of_range"
@@ -295,6 +301,7 @@ class SystemSocMismatch(Check):
     """
 
     name = "battery_soc"
+    meaning = "the state of charge dropped to 0 at once"
     status = ControlStatus.INCONSISTENT_READINGS
     keys = frozenset({"battery_soc", "battery_count", *BATTERY_SOC_KEYS})
     distrusts = frozenset({"battery_soc"})
@@ -337,6 +344,7 @@ class FrozenReadings(Check):
     """
 
     name = "frozen"
+    meaning = "most voltages stopped changing"
     status = ControlStatus.INCONSISTENT_READINGS
     keys = frozenset(_JITTER_KEYS)
 
@@ -379,6 +387,7 @@ class CounterStalled(Check):
     """
 
     name = "counter_stalled"
+    meaning = "the energy counters that supply the house stood still"
     status = ControlStatus.INCONSISTENT_READINGS
     steps_aside = False
     _SUPPLY: ClassVar[tuple[str, ...]] = (
@@ -432,6 +441,7 @@ class TelemetryStalled(Check):
     """
 
     name = "telemetry_stalled"
+    meaning = "the inverter answered, but its readings stopped updating"
     status = ControlStatus.INCONSISTENT_READINGS
     needs = (FrozenReadings, CounterStalled)
     # Judges whichever of _STALL_KEYS an enabled entity has polled, and keeps none
