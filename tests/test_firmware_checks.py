@@ -15,9 +15,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from homeassistant.components import persistent_notification
+from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt
 from homeassistant.util.yaml import parse_yaml
 
@@ -556,8 +558,19 @@ async def test_a_test_after_an_update_shows_what_control_lost(
 async def test_ignoring_the_offer_skips_only_this_firmware(
     hass: HomeAssistant, set_up: SetUp, device: Updatable
 ) -> None:
+    """Through Home Assistant's own flow manager, which deletes a fixed issue."""
     entry = await set_up()
-    ir.async_ignore_issue(hass, const.DOMAIN, offers(hass)[0].issue_id, True)
+    assert await async_setup_component(hass, "repairs", {})
+    await hass.async_block_till_done()
+    manager = repairs_flow_manager(hass)
+    issue_id = offers(hass)[0].issue_id
+    menu = await manager.async_init(
+        const.DOMAIN,
+        context={"issue_id": issue_id},
+        data={"issue_id": issue_id},
+    )
+    done = await manager.async_configure(menu["flow_id"], {"next_step_id": "ignore"})
+    assert (done["type"], done["reason"]) == ("abort", "ignored")
 
     await reload(hass, entry)
     assert [issue.dismissed_version is None for issue in offers(hass)] == [False]
@@ -597,13 +610,28 @@ async def test_the_control_test_starts_only_once_confirmed(
     monkeypatch.setattr(entry.runtime_data.control_test, "async_start", start)
     flow = await _flow(hass)
 
-    form = await flow.async_step_init({"issue_id": offers(hass)[0].issue_id})
-    assert form["type"] == "form"
+    menu = await flow.async_step_init({"issue_id": offers(hass)[0].issue_id})
+    assert (menu["type"], menu["menu_options"]) == ("menu", ["fix", "ignore"])
     start.assert_not_called()
 
-    done = await flow.async_step_confirm({})
+    done = await flow.async_step_fix()
     assert done["type"] == "create_entry"
     start.assert_called_once_with()
+
+
+async def test_a_dialog_left_open_does_nothing_once_the_offer_is_gone(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    entry = await set_up()
+    flow = await _flow(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={const.CONF_FIRMWARE_CHECKS: False}
+    )
+    await hass.async_block_till_done()
+
+    for step in (flow.async_step_init, flow.async_step_fix, flow.async_step_ignore):
+        result = await step()
+        assert (result["type"], result["reason"]) == ("abort", "not_needed")
 
 
 async def test_a_control_test_that_cannot_start_says_why(
@@ -613,7 +641,7 @@ async def test_a_control_test_that_cannot_start_says_why(
     start = Mock(side_effect=ServiceValidationError("held by another controller"))
     monkeypatch.setattr(entry.runtime_data.control_test, "async_start", start)
 
-    result = await (await _flow(hass)).async_step_confirm({})
+    result = await (await _flow(hass)).async_step_fix()
 
     assert (result["type"], result["reason"]) == ("abort", "cannot_fix")
     assert result["description_placeholders"] == {"error": "held by another controller"}
@@ -624,7 +652,7 @@ async def test_every_language_uses_only_what_the_offer_fills_in(
     hass: HomeAssistant, set_up: SetUp
 ) -> None:
     await set_up()
-    form = await (await _flow(hass)).async_step_confirm()
+    menu = await (await _flow(hass)).async_step_init()
     title = offers(hass)[0].translation_placeholders or {}
 
     def used(text: str) -> set[str]:
@@ -635,8 +663,10 @@ async def test_every_language_uses_only_what_the_offer_fills_in(
             "control_test_due"
         ]
         assert used(issue["title"]) == set(title), path.name
-        step = issue["fix_flow"]["step"]["confirm"]
-        assert used(step["description"]) == set(form["description_placeholders"])
+        step = issue["fix_flow"]["step"]["init"]
+        assert used(step["description"]) == set(menu["description_placeholders"])
+        assert set(step["menu_options"]) == set(menu["menu_options"])
+        assert "ignored" in issue["fix_flow"]["abort"]
         assert used(issue["fix_flow"]["abort"]["cannot_fix"]) == {"error"}
 
 
@@ -655,7 +685,7 @@ async def test_the_offered_test_runs_and_ends_the_offer_for_good(
         lambda event: raised.append((event.data["action"], event.data["issue_id"])),
     )
 
-    await (await _flow(hass)).async_step_confirm({})
+    await (await _flow(hass)).async_step_fix()
     async with asyncio.timeout(30):
         while test.running:
             await coordinator.async_refresh()

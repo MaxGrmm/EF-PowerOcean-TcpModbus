@@ -301,7 +301,8 @@ if you can. It is off by default. The integration then:
 4. Offers the control test under Settings → Repairs, once for each firmware. It never
    starts by itself. Run it before an update too, so there is something to compare with.
 
-To run the test later, close the dialog. To skip it for this firmware, ignore the issue.
+To run the test later, close the dialog. To skip it for this firmware, choose
+**Ignore for this firmware** in it.
 The scans and tests of the current and the previous firmware are kept across restarts,
 and are part of the diagnostics download.
 

@@ -185,14 +185,19 @@
       "title": "Test the controls on firmware {firmware} of the inverter at {host}",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "init": {
             "title": "Run the control test",
-            "description": "The control test has not run on firmware {firmware} yet. It shows which control methods the inverter follows, and what a firmware update changed.\n\nSubmit to start it. For about 10 minutes, it charges and discharges the battery with up to {power} W, and Modbus Control pauses. The EcoFlow app is back in control at the end, or your Battery Mode if Modbus Control is on. The Control Test sensor shows the progress, and the **Cancel control test** action stops it.\n\nThe battery is at {soc}%. It needs room to charge and to discharge: near full, or near its reserve, part of the test is skipped.\n\nClose this dialog to run it later. Ignore the issue to skip it for this firmware. You can turn these offers off under the integration's [settings]({settings_page}): choose Configure and switch off Check after firmware updates."
+            "description": "The control test has not run on firmware {firmware} yet. It shows which control methods the inverter follows, and what a firmware update changed.\n\nFor about 10 minutes, the test charges and discharges the battery with up to {power} W, and Modbus Control pauses. The EcoFlow app is back in control at the end, or your Battery Mode if Modbus Control is on. The Control Test sensor shows the progress, and the **Cancel control test** action stops it.\n\nThe battery is at {soc}%. It needs room to charge and to discharge: near full, or near its reserve, part of the test is skipped.\n\nClose this dialog to run it later. Ignore it to skip it for this firmware. You can turn these offers off under the integration's [settings]({settings_page}): choose Configure and switch off Check after firmware updates.",
+            "menu_options": {
+              "fix": "Start the control test",
+              "ignore": "Ignore for this firmware"
+            }
           }
         },
         "abort": {
           "not_needed": "The control test already ran on this firmware, is running, or its option is off.",
-          "cannot_fix": "The control test did not start: {error}"
+          "cannot_fix": "The control test did not start: {error}",
+          "ignored": "The control test is ignored for this firmware. To run it after all, choose Show ignored repairs from the ⋮ menu in Repairs."
         }
       }
     },

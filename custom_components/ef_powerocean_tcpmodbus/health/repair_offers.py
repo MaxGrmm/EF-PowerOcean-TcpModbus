@@ -43,8 +43,8 @@ class RepairOffer(ABC):
     fixable: ClassVar[bool] = False
     severity: ClassVar[ir.IssueSeverity] = ir.IssueSeverity.WARNING
     learn_more_url: ClassVar[str | None] = None
-    # Whether an issue the user ignored stays ignored when the entry reloads.
-    keep_ignored: ClassVar[bool] = False
+    # Whether the dialog offers to ignore the issue, which then outlasts a reload.
+    ignorable: ClassVar[bool] = False
 
     def __init__(self, coordinator: EcoflowCoordinator) -> None:
         self.coordinator = coordinator
@@ -207,7 +207,7 @@ class ControlTestOffer(ConfirmedOffer):
     """The inverter runs a firmware the control test has not run on."""
 
     kind = "control_test_due"
-    keep_ignored = True
+    ignorable = True
 
     @property
     def needed(self) -> bool:
@@ -301,7 +301,7 @@ class RepairOffers:
         """Take down every offer's issue, as the entry unloads."""
         for offer in self._offers:
             # Deleting an ignored issue forgets that the user ignored it.
-            if not (offer.keep_ignored and offer.needed and self._ignored(offer)):
+            if not (offer.ignorable and offer.needed and self._ignored(offer)):
                 self._delete(self._raised.get(offer.kind, offer.issue_id))
 
     def _ignored(self, offer: RepairOffer) -> bool:

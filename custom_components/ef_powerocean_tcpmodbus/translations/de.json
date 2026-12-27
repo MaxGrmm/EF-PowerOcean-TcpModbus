@@ -185,14 +185,19 @@
       "title": "Steuerung mit Firmware {firmware} des Wechselrichters unter {host} testen",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "init": {
             "title": "Steuerungstest starten",
-            "description": "Mit Firmware {firmware} ist der Steuerungstest noch nicht gelaufen. Er zeigt, welchen Steuerungsarten der Wechselrichter folgt und was ein Firmware-Update geändert hat.\n\nBestätigen Sie, um ihn zu starten. Etwa 10 Minuten lang lädt und entlädt er die Batterie mit bis zu {power} W, und die Modbus-Steuerung pausiert. Am Ende steuert wieder die EcoFlow-App, oder Ihr Batteriemodus, falls die Modbus-Steuerung an ist. Der Sensor für den Steuerungstest zeigt den Fortschritt, und die Aktion zum Abbrechen des Steuerungstests beendet ihn.\n\nDie Batterie ist bei {soc} %. Sie braucht Platz zum Laden und zum Entladen: Fast voll oder nahe an ihrer Reserve wird ein Teil des Tests übersprungen.\n\nSchließen Sie diesen Dialog, um den Test später zu starten. Ignorieren Sie das Problem, um ihn für diese Firmware auszulassen. Abschalten lässt sich das in den [Einstellungen]({settings_page}) der Integration: Wählen Sie Konfigurieren und schalten Sie Nach Firmware-Updates prüfen aus."
+            "description": "Mit Firmware {firmware} ist der Steuerungstest noch nicht gelaufen. Er zeigt, welchen Steuerungsarten der Wechselrichter folgt und was ein Firmware-Update geändert hat.\n\nEtwa 10 Minuten lang lädt und entlädt der Test die Batterie mit bis zu {power} W, und die Modbus-Steuerung pausiert. Am Ende steuert wieder die EcoFlow-App, oder Ihr Batteriemodus, falls die Modbus-Steuerung an ist. Der Sensor für den Steuerungstest zeigt den Fortschritt, und die Aktion zum Abbrechen des Steuerungstests beendet ihn.\n\nDie Batterie ist bei {soc} %. Sie braucht Platz zum Laden und zum Entladen: Fast voll oder nahe an ihrer Reserve wird ein Teil des Tests übersprungen.\n\nSchließen Sie diesen Dialog, um den Test später zu starten. Ignorieren Sie ihn, um ihn für diese Firmware auszulassen. Abschalten lässt sich das in den [Einstellungen]({settings_page}) der Integration: Wählen Sie Konfigurieren und schalten Sie Nach Firmware-Updates prüfen aus.",
+            "menu_options": {
+              "fix": "Steuerungstest starten",
+              "ignore": "Für diese Firmware ignorieren"
+            }
           }
         },
         "abort": {
           "not_needed": "Der Steuerungstest ist mit dieser Firmware bereits gelaufen, läuft gerade, oder die Option ist aus.",
-          "cannot_fix": "Der Steuerungstest ist nicht gestartet: {error}"
+          "cannot_fix": "Der Steuerungstest ist nicht gestartet: {error}",
+          "ignored": "Der Steuerungstest wird für diese Firmware ignoriert. Um ihn doch zu starten, wählen Sie in den Reparaturen im Menü ⋮ die ignorierten Reparaturen anzeigen."
         }
       }
     },
