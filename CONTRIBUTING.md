@@ -169,7 +169,7 @@ jq -r '.data.history_export.csv[]' diagnostics.json > history.csv
 
 Each file in [tests/inverters](tests/inverters) holds the words of one real inverter, and `tests/test_real_inverters.py` decodes them all. A new model needs a new file, not new test code:
 
-1. Take a diagnostics download that is public on GitHub, with solar, battery and grid all in use.
+1. Take a diagnostics download with solar, battery and grid all in use.
 2. Write a new file with only the fields of the existing ones: the issue number, the model, the firmware, `raw_registers` and the `expected` readings. Do not trim the download, as something personal could stay in. Words of the serial number must be `null`.
 3. Check `expected` by hand, since it comes from our own decoding: about 230 V and 50 Hz, energy today below the total, and solar, battery, grid and house power that roughly add up.
 
