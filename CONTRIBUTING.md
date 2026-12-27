@@ -147,7 +147,7 @@ Use `RepairOffer` instead when there is nothing the integration can fix, as `Mod
 python scripts/summarize_diagnostics.py diagnostics.json
 ```
 
-The `Summarize diagnostics` workflow posts this as a comment when a download is attached to an issue, a pull request or a comment on one. Values that stopped updating need an exported history.
+The `Summarize diagnostics` workflow posts this when a download is attached to an issue, a pull request or a comment on one: one reply per comment, linking back to it, with a collapsed section per file. Values that stopped updating need an exported history.
 
 ### Replaying a Diagnostics Download
 

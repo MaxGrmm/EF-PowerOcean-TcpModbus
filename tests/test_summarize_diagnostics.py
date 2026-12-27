@@ -30,9 +30,9 @@ HEALTHY = {
 }
 
 
-def _run(path: Path) -> subprocess.CompletedProcess[str]:
+def _run(path: Path, *link: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-I", str(SCRIPT), str(path)],
+        [sys.executable, "-I", str(SCRIPT), str(path), *link],
         capture_output=True,
         text=True,
         check=False,
@@ -65,10 +65,10 @@ def _download(readings: dict[str, int] | None = None, **data: Any) -> dict[str, 
 
 @pytest.fixture
 def summarize(tmp_path: Path) -> Any:
-    def run(download: Any) -> str:
+    def run(download: Any, *link: str) -> str:
         path = tmp_path / "file"
         path.write_text(json.dumps(download), encoding="utf-8")
-        result = _run(path)
+        result = _run(path, *link)
         assert result.returncode == 0, result.stderr
         return result.stdout
 
@@ -181,6 +181,29 @@ def test_the_file_cannot_format_the_comment(summarize: Any) -> None:
 
     for part in ("@", "[", "](", "<img"):
         assert part not in summary
+
+
+@pytest.mark.parametrize(
+    ("download", "result"),
+    (
+        (_download(), "nothing unusual"),
+        (_download({"fault_1": 101}), "1 finding"),
+        (_download({"fault_1": 101, "battery_count": 1}), "2 findings"),
+        (_download(raw_registers={}), "no readings"),
+    ),
+)
+def test_a_linked_file_becomes_a_section_named_after_it(
+    summarize: Any, download: dict[str, Any], result: str
+) -> None:
+    link = "https://github.com/user-attachments/files/1/before.json"
+
+    summary = summarize(download, link)
+
+    assert summary.startswith(
+        f"<details><summary><b>before.json</b>: {result}</summary>\n\n"
+        f"[Open the file]({link})\n\n"
+    )
+    assert summary.count("<details>") == summary.count("</details>")
 
 
 def test_an_older_download_without_readings_still_gets_its_versions(
