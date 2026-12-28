@@ -36,7 +36,7 @@ cfgv==3.5.0
 charset-normalizer==3.4.3
 ciso8601==2.4.1
 colorama==0.4.6 ; sys_platform == 'win32'
-coverage==7.18.0
+coverage==7.18.1
 cronsim==2.8
 cryptography==50.0.2
 dbus-fast==5.2.0 ; sys_platform == 'linux'
@@ -119,7 +119,7 @@ python-slugify==9.2.0
 pytz==2026.6
 pywin32==312 ; sys_platform == 'win32'
 pyyaml==6.0.3
-regex==2026.12.23
+regex==2026.12.31
 requests==2.34.2
 requests-mock==1.12.1
 respx==0.23.1
