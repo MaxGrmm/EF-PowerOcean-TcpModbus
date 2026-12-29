@@ -76,6 +76,7 @@ from .powerocean.const import (
     BATTERY_CHARGE_W_PER_WH,
     BATTERY_DISCHARGE_W_PER_WH,
     BATTERY_MODULES,
+    BATTERY_RESERVE_REGISTER_KEY,
     CONF_MAX_BATTERY_CHARGED_POWER,
     CONF_MAX_BATTERY_DISCHARGED_POWER,
     CONF_MAX_GRID_POWER,
@@ -1259,6 +1260,12 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 description.read_key, description.register, description.data_type
             ),
             value,
+        )
+
+    async def async_write_app_reserve(self, soc: int) -> None:
+        """Write the inverter's own reserve, the backup reserve in the EcoFlow app."""
+        await self._async_write_register(
+            self._registers_by_key[BATTERY_RESERVE_REGISTER_KEY], soc
         )
 
     async def _async_write_register(

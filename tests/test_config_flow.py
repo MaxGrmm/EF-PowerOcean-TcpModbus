@@ -84,6 +84,39 @@ async def test_the_serial_number_is_the_unique_id(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize(
+    ("model", "firmware", "reserve"),
+    (
+        ("powerocean_plus", "3.0.22.23", "native"),
+        ("powerocean_plus", "3.0.21.24", None),
+        ("powerocean_plus", None, None),
+        ("ocean_2", "3.0.22.23", None),
+    ),
+)
+async def test_a_new_entry_starts_with_what_its_firmware_supports(
+    hass: HomeAssistant,
+    device_settings,
+    model: str,
+    firmware: str | None,
+    reserve: str | None,
+) -> None:
+    device_settings.return_value = {
+        const.CONF_INVERTER_MODEL: model,
+        config_flow.DEVICE_FIRMWARE: firmware,
+    }
+
+    result = await _start(hass, "192.168.1.10")
+    with patch(
+        "custom_components.ef_powerocean_tcpmodbus.async_setup_entry",
+        return_value=True,
+    ):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        await hass.async_block_till_done()
+
+    assert result["result"].options.get(const.CONF_BATTERY_RESERVE) == reserve
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_falls_back_to_the_address_without_a_serial_number(
     hass: HomeAssistant, device_settings
 ) -> None:
@@ -540,6 +573,22 @@ async def test_plausible_settings_pre_fill_the_form() -> None:
 
     assert settings[const.CONF_BATTERY_COUNT] == 3
     assert settings[device_const.CONF_MAX_SOLAR_POWER] == 10_000
+
+
+async def test_the_firmware_is_read_with_the_model() -> None:
+    firmware = register_map.FIRMWARE_VERSION.address
+    words = {
+        register_map.PRODUCT_NUMBER.address: 3,
+        firmware: 0x1617,
+        firmware + 1: 0x0300,
+    }
+
+    settings = await config_flow._async_read_settings(
+        _Client(words, set())  # type: ignore[arg-type]
+    )
+
+    assert settings[const.CONF_INVERTER_MODEL] == "powerocean_plus"
+    assert settings[config_flow.DEVICE_FIRMWARE] == "3.0.22.23"
 
 
 async def test_an_error_while_connecting_counts_as_unreachable(

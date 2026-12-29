@@ -928,9 +928,8 @@ class ControlManager:
     async def async_set_reserve_charge(self, enabled: bool) -> None:
         """Set whether a Battery Reserve above the SOC charges from the grid to it.
 
-        Like the backup reserve in the EcoFlow app, which on the PowerOcean Plus
-        cannot be set over Modbus: its register takes a write but the inverter
-        keeps acting on the app's value.
+        Like the backup reserve in the EcoFlow app, for an inverter whose register
+        takes a write but which keeps acting on the app's value.
         """
         if not enabled and self._app_reserve_charges:
             raise HomeAssistantError(

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Native **Battery Reserve** on the PowerOcean Plus from firmware 3.0.22.23, mirrored with the EcoFlow app. Existing installations are asked in Repairs first (#144).
+
 ## [2.14.4] - 2026-12-27
 
 ### Added

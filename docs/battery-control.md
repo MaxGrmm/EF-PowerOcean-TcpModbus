@@ -58,28 +58,51 @@ the reserve, and a battery a little below the Charge Limit can refill up to it. 
 stopped at a limit, it has to move 2 % away first, so a state of charge flickering by a
 percent does not charge and discharge it in turn. Both are off by default.
 
+### Native and emulated Battery Reserve
+
 The Battery Reserve is **native** or **emulated**, shown in its `implementation`
 attribute:
 
-- **Native** (PowerOcean Three Phase): it is the backup reserve in the EcoFlow app,
-  written to the inverter, which keeps it whatever runs it, even with Home Assistant
-  down. A change in the app shows here too, and it can be set with Modbus Control off.
-  The integration still holds the battery at it under a manual command, which outranks
-  the inverter's own reserve.
-- **Emulated** (every other model): the integration keeps it while Modbus Control is
-  on. The PowerOcean Plus takes a write to its reserve register but keeps acting on the
-  app's value, and the other models are unproven. The app's own reserve still applies
-  whenever the integration is not in control, and shows as _App Backup Reserve_. Once
-  the battery is at the app's reserve, the inverter stops discharging there by itself,
-  so in Automatic the integration leaves it to the inverter as with a native reserve.
-  That is whenever the Battery Reserve is at or below the app's.
+|                                       | Native                                                              | Emulated                                              |
+| ------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| The backup reserve in the EcoFlow app | The same setting: change one, both change                           | A separate setting, shown as _App Backup Reserve_     |
+| Kept by                               | The inverter, also with Home Assistant down                         | The integration, while Modbus Control is on           |
+| Battery below the reserve             | Charges from the grid up to it                                      | Only stops discharging, unless told to charge (below) |
+| Used on                               | PowerOcean Three Phase, and PowerOcean Plus from firmware 3.0.22.23 | Every other model and older Plus firmware             |
+
+- **Native**: Home Assistant and the EcoFlow app mirror each other, as both show and
+  change the one reserve in the inverter. It can be set with Modbus Control off. The
+  integration still holds the battery at it under a manual command, which outranks the
+  inverter's own reserve.
+- **Emulated**: the app's own reserve still applies whenever the integration is not in
+  control. Once the battery is at the app's reserve, the inverter stops discharging
+  there by itself, so in Automatic the integration leaves it to the inverter as with a
+  native reserve. That is whenever the Battery Reserve is at or below the app's. Older
+  PowerOcean Plus firmware takes a write to the reserve register but keeps acting on
+  the app's value, and the other models are unproven.
+
+**When a firmware update brings native support**, a new installation uses it from the
+start. An existing one stays emulated and asks in Settings → Repairs:
+
+- **Switch to native** sets the higher of the two reserves in the inverter, so the app
+  shows it too, and reloads the integration once.
+- **Keep emulated** leaves everything as it is and does not ask again.
+
+Before you switch, check automations that raise the reserve only to stop the battery
+from discharging, such as while a car charges: a native reserve above the state of
+charge buys power from the grid. [Hold battery](#hold-battery) doesn't, but it also stops
+charging from solar.
+
+To change it later, choose Configure in the integration's settings and set **Battery
+Reserve**. Switching to native there takes over the app's reserve, so set yours again
+afterwards.
 
 _Effective Battery Reserve_ shows which of these holds right now. Its `source` is `app`
 while the inverter keeps its own reserve, and `battery_reserve` while the integration
 keeps the Battery Reserve, which under a manual command can be below the app's.
 
-The integration options are set to the model's; change them only to test a model, and
-`scripts/control_feature_scan.py --reserve-probe` shows whether one acts on a written
+To test a model or firmware that is not listed as native,
+`scripts/control_feature_scan.py --reserve-probe` shows whether it acts on a written
 reserve.
 
 With an emulated reserve, turn on **Charge to Battery Reserve** to also charge from the

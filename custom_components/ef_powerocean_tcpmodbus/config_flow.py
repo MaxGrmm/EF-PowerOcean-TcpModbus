@@ -63,12 +63,17 @@ from .powerocean.models import (
 )
 from .powerocean.registers import (
     DEVICE_INFO_BLOCK,
+    FIRMWARE_VERSION,
     PRODUCT_CATEGORY,
     PRODUCT_NUMBER,
     REGISTERS_BY_KEY,
     SERIAL_NUMBER,
 )
-from .powerocean.telemetry import decode_register, decode_serial_number
+from .powerocean.telemetry import (
+    decode_firmware_version,
+    decode_register,
+    decode_serial_number,
+)
 from .powerocean.util import parse_kwh, portal_history_url
 
 if TYPE_CHECKING:
@@ -87,6 +92,8 @@ MAX_CONFIG_POWER: Final = 60000
 # Key of the serial number in the settings the device reports. Not a config key:
 # it becomes the entry's unique id rather than part of its data.
 DEVICE_SERIAL_NUMBER: Final = "serial_number"
+# Likewise not a config key: it decides which options a new entry starts with.
+DEVICE_FIRMWARE: Final = "firmware_version"
 
 # Config key -> register that suggests it, and the range a suggestion must fall in.
 # Maximum grid power is left out: it is the grid connection, which the house alone
@@ -143,6 +150,11 @@ async def _async_read_settings(client: ModbusClient) -> dict[str, Any]:
         )
         if model is not None:
             settings[CONF_INVERTER_MODEL] = model.value
+            if firmware := decode_firmware_version(
+                DEVICE_INFO_BLOCK.registers_for(raw, FIRMWARE_VERSION),
+                model.traits.high_word_first,
+            ):
+                settings[DEVICE_FIRMWARE] = firmware
         if serial := decode_serial_number(
             DEVICE_INFO_BLOCK.registers_for(raw, SERIAL_NUMBER)
         ):
@@ -261,10 +273,14 @@ class EcoflowConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            model = InverterModel(user_input[CONF_INVERTER_MODEL])
+            supported = model.traits.firmware_options(
+                self._device_settings.get(DEVICE_FIRMWARE)
+            )
             return self.async_create_entry(
                 title=_default_title(self._user_input[CONF_HOST]),
                 data=self._user_input,
-                options=user_input,
+                options={**user_input, **supported},
             )
 
         return self.async_show_form(

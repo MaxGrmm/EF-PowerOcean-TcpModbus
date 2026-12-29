@@ -86,7 +86,7 @@
           "calc_grid_energy": "Bei einigen Wechselrichtern bleiben die Register für Netzbezug und Einspeisung auf 0, obwohl die Netzleistung stimmt. Mit diesem Schalter werden Netzbezug und Einspeisung stattdessen aus der Netzleistung berechnet. Eine Schätzung: Sie kann um einige Prozent von Ihrem Zähler abweichen.",
           "alert_verbosity": "Wie viel die Integration unter Einstellungen → Reparaturen meldet. Wesentlich: nur, was Sie tun müssen, etwa wenn der Wechselrichter seine Messwerte nicht mehr aktualisiert. Messwerte: auch Messwerte, denen nicht zu trauen ist. Ausführlich: auch der Zustand der Verbindung, etwa häufige Neuverbindungen oder verspätete Abfragen. Fehlersuche: auch jede Warnung und jeder Fehler im Log der Integration. Jeder Hinweis lässt sich ignorieren. Zurück auf Wesentlich werden die ignorierten Hinweise vergessen.",
           "firmware_checks": "Liest alle Register einmal im Hintergrund und nach jedem Firmware-Update des Wechselrichters erneut, und zeigt, welche Register dazugekommen oder weggefallen sind. Bietet außerdem für jede Firmware den Steuerungstest unter Einstellungen → Reparaturen an. Der Steuerungstest startet nie von selbst.",
-          "battery_reserve": "Nativ: Der Wechselrichter hält die Reserve selbst, wie die in der EcoFlow-App eingestellte, aber nicht jedes Modell übernimmt eine Änderung über Modbus. Emuliert: Die Integration bildet die Reserve der App mit eigener Logik nach, solange die Modbus-Steuerung an ist. Für dein Modell voreingestellt; nur ändern, um ein Modell zu testen.",
+          "battery_reserve": "Nativ: dieselbe Einstellung wie die Notstromreserve in der EcoFlow-App. Eine Änderung an einer Stelle erscheint an beiden, und der Wechselrichter hält sie selbst und lädt darunter aus dem Netz. Emuliert: Die Integration hält eine eigene, von der App getrennte Reserve, solange die Modbus-Steuerung an ist. Nicht jedes Modell und jede Firmware unterstützt Nativ. Beim Wechsel zu Nativ gilt hier der Wert der App.",
           "battery_hold": "Emuliert: ein Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt. Nativ: Der Batterieschalter des Wechselrichters hält die Batterie bei 0 W, auch wenn Home Assistant beim Halten ausfällt. Bisher folgt ihm nachweislich nur die PowerOcean Plus, daher ist Emuliert auf allen anderen Modellen der Standard."
         },
         "sections": {
@@ -178,6 +178,26 @@
         },
         "abort": {
           "not_needed": "Der Wechselrichter ignoriert den Batterieschalter nicht mehr, oder das emulierte Batterie halten wird bereits verwendet."
+        }
+      }
+    },
+    "native_reserve_supported": {
+      "title": "Der Wechselrichter unter {host} unterstützt jetzt die native Batteriereserve",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Native Batteriereserve verwenden",
+            "description": "Mit Firmware {firmware} hält der Wechselrichter eine in Home Assistant eingestellte Batteriereserve selbst. Bisher hat die Integration sie emuliert.\n\n**Was nativ bedeutet:** Die Batteriereserve ist dieselbe Einstellung wie die Notstromreserve in der EcoFlow-App. Beide spiegeln sich: Ändern Sie die eine, folgt die andere. Der Wechselrichter hält sie auch, wenn die Modbus-Steuerung aus ist oder Home Assistant ausfällt.\n\n**Was sich ändert:**\n\n- Unter der Reserve lädt der Wechselrichter die Batterie **aus dem Netz** bis zu ihr auf. Prüfen Sie Automationen, die die Reserve nur erhöhen, damit sich die Batterie nicht entlädt.\n- Der Schalter zum Laden bis zur Batteriereserve und der Sensor für die Reserve der App entfallen, da die Reserve nun beides übernimmt.\n\nIhre Batteriereserve ist {battery_reserve} %, die der App {app_reserve} %. Beim Wechsel werden beide auf {new_reserve} % gesetzt. Die Batterie ist bei {soc} %.\n\nSie können das später in den [Einstellungen]({settings_page}) der Integration ändern: Wählen Sie Konfigurieren und stellen Sie Batteriereserve ein. [Mehr über nativ und emuliert]({docs_url}).",
+            "menu_options": {
+              "fix": "Zu nativ wechseln",
+              "ignore": "Emuliert beibehalten"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "Die native Batteriereserve wird bereits verwendet, oder der Wechselrichter ist nicht bereit.",
+          "cannot_fix": "Die Batteriereserve bleibt emuliert: {error}",
+          "ignored": "Die Batteriereserve bleibt emuliert. Um später zu wechseln, wählen Sie in den Einstellungen der Integration Konfigurieren und setzen Sie Batteriereserve auf Nativ."
         }
       }
     },

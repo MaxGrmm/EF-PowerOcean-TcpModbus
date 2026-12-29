@@ -19,6 +19,7 @@ from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
     RepairOffers,
 )
 from custom_components.ef_powerocean_tcpmodbus.health.watchdog import log_alert
+from custom_components.ef_powerocean_tcpmodbus.powerocean.models import InverterModel
 
 KINDS = {
     "battery_switch_ignored",
@@ -26,6 +27,7 @@ KINDS = {
     "energy_totals_held",
     "grid_energy_not_counted",
     "modbus_disabled",
+    "native_reserve_supported",
 }
 
 
@@ -50,7 +52,10 @@ def _coordinator() -> Any:
         ),
         control=SimpleNamespace(battery_switch_ignored=False),
         firmware_checks=SimpleNamespace(control_test_due=False),
-        identity=SimpleNamespace(firmware_version="3.0.21.24"),
+        identity=SimpleNamespace(firmware_version="3.0.22.23"),
+        inverter_model=InverterModel.POWEROCEAN_PLUS,
+        traits=InverterModel.POWEROCEAN_PLUS.traits,
+        data=None,
     )
 
 
@@ -67,11 +72,13 @@ def _start(coordinator: Any, kind: str, there: bool = True) -> None:
             coordinator.control.battery_switch_ignored = there
         case "control_test_due":
             coordinator.firmware_checks.control_test_due = there
+        case "native_reserve_supported":
+            coordinator.data = {"min_soc_limit": 10} if there else None
 
 
 def _id(kind: str) -> str:
     """The control test is offered per firmware, so its issue names one."""
-    firmware = "_3.0.21.24" if kind == "control_test_due" else ""
+    firmware = "_3.0.22.23" if kind == "control_test_due" else ""
     return f"{kind}_entry{firmware}"
 
 
