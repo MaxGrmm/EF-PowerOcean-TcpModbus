@@ -28,6 +28,7 @@
 - Home Assistant lists the integration under its solar and battery category.
 - The **Export history** action adds the power, state of charge and control history of a chosen period to the diagnostics download.
 - The **Check after firmware updates** option scans the registers of each new firmware, shows what changed and offers the control test in Repairs. Off by default.
+- The register scan also reads the newer registers EcoFlow lists for the Ocean 2 and single phase models (#251).
 
 ### Changed
 

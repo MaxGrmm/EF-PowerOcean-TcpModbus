@@ -195,7 +195,7 @@ def report_mapped_registers(
     return missing, suspect, values
 
 
-def report_candidate_registers(reader: RegisterReader) -> None:
+def report_candidate_registers(reader: RegisterReader, show_serial: bool) -> None:
     """Read the registers in EcoFlow's register schema that are not mapped yet."""
     print("== Candidate registers not mapped yet ==")
     print("  From EcoFlow's register schema; types and meanings are unconfirmed")
@@ -208,6 +208,10 @@ def report_candidate_registers(reader: RegisterReader) -> None:
         words, reason = reader.read(register.address, register.size)
         if words is None:
             print(f"{row} {'-':>14}  UNREADABLE ({reason})")
+            continue
+        if register.data_type is models.RegisterType.SERIAL:
+            serial = telemetry.decode_serial_number(words) or "none"
+            print(f"{row} {serial if show_serial or not any(words) else 'masked':>14}")
             continue
         value = reader.decode(words, register)
         decoded = "None" if value is None else f"{value:.2f}"
@@ -936,7 +940,7 @@ def main() -> int:
         report_block_reads(reader, blocks)
         missing, suspect, values = report_mapped_registers(reader, registers)
         report_derived_values(values, model)
-        report_candidate_registers(reader)
+        report_candidate_registers(reader, arguments.show_serial)
         words, refused = (
             ({}, {}) if arguments.no_scan else report_readable_addresses(reader, ranges)
         )
