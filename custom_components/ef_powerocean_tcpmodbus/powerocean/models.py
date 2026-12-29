@@ -146,6 +146,7 @@ class ModelTraits:
     # The overridable traits an inverter is shown to support from a firmware version
     # on. A new entry starts with them; an existing one is asked in repairs, as they
     # can change what the inverter does. The traits above stay those of older firmware.
+    # Each trait used here needs a FirmwareOffer in health/repair_offers.py.
     from_firmware: Mapping[str, Mapping[str, StrEnum]] = field(
         default_factory=dict, hash=False
     )
@@ -185,15 +186,19 @@ class ModelTraits:
             for name, value in self.from_firmware[since].items()
         }
 
+    def option_values(self) -> dict[str, StrEnum]:
+        """Return the value of each overridable trait by its key in the options."""
+        return {
+            item.metadata[OPTION]: getattr(self, item.name) for item in self.options()
+        }
+
     def overrides(self, options: Mapping[str, Any]) -> dict[str, Any]:
         """Return *options* without the choices that are these traits anyway.
 
         Kept out, the model's default applies, so it reaches the entry when a later
         release changes it.
         """
-        defaults = {
-            item.metadata[OPTION]: getattr(self, item.name) for item in self.options()
-        }
+        defaults = self.option_values()
         return {
             key: value
             for key, value in options.items()

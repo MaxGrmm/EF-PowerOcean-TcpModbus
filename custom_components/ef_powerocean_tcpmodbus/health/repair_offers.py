@@ -28,7 +28,7 @@ from ..const import (
 )
 from ..powerocean.const import BATTERY_RESERVE_REGISTER_KEY
 from ..powerocean.control_test_core import DEFAULT_TEST_POWER_W
-from ..powerocean.models import HoldSupport, ReserveSupport
+from ..powerocean.models import HoldSupport
 from . import issues
 
 if TYPE_CHECKING:
@@ -213,27 +213,70 @@ class EmulatedHoldOffer(ConfirmedOffer):
         self._save_options(**{CONF_BATTERY_HOLD: HoldSupport.EMULATED.value})
 
 
-class NativeReserveOffer(ConfirmedOffer):
-    """The firmware keeps a written reserve, but the entry still emulates it.
+class FirmwareOffer(ConfirmedOffer):
+    """The firmware supports an option that the entry does not use yet.
 
-    Never changed by itself: below a native reserve the inverter charges from the
-    grid, which an automation that raises an emulated one does not expect.
+    Never changed by itself, as it can change what the inverter does. Ignoring the
+    issue keeps the option as it is. A subclass names the option of a trait that a
+    model has under from_firmware, and its texts say what the change means.
     """
 
-    kind = "native_reserve_supported"
     ignorable = True
+    # The option's key, which is the trait's OPTION.
+    option: ClassVar[str]
+
+    @property
+    def _supported(self) -> str | None:
+        """Return the option's value for this firmware, if there is one."""
+        coordinator = self.coordinator
+        return coordinator.inverter_model.traits.firmware_options(
+            coordinator.identity.firmware_version
+        ).get(self.option)
 
     @property
     def needed(self) -> bool:
-        coordinator = self.coordinator
-        supported = coordinator.inverter_model.traits.firmware_options(
-            coordinator.identity.firmware_version
-        )
+        supported = self._supported
         return (
-            supported.get(CONF_BATTERY_RESERVE) == ReserveSupport.NATIVE
-            and coordinator.traits.battery_reserve is ReserveSupport.EMULATED
-            and self._app_reserve is not None
+            supported is not None
+            and supported != self.coordinator.traits.option_values()[self.option]
         )
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        return {
+            **super().placeholders,
+            "firmware": str(self.coordinator.identity.firmware_version),
+        }
+
+    async def async_prepare(self) -> None:
+        """Do what has to happen before the option changes.
+
+        A HomeAssistantError leaves the option and the issue as they are.
+        """
+
+    async def async_fix(self) -> None:
+        """Use what the firmware supports."""
+        supported = self._supported
+        await self.async_prepare()
+        _LOGGER.info(
+            "Setting %s to %s, as confirmed in repairs", self.option, supported
+        )
+        self._save_options(**{self.option: supported})
+
+
+class NativeReserveOffer(FirmwareOffer):
+    """The firmware keeps a written reserve, but the entry still emulates it.
+
+    Below a native reserve the inverter charges from the grid, which an automation
+    that raises an emulated one does not expect.
+    """
+
+    kind = "native_reserve_supported"
+    option = CONF_BATTERY_RESERVE
+
+    @property
+    def needed(self) -> bool:
+        return super().needed and self._app_reserve is not None
 
     @property
     def _app_reserve(self) -> int | None:
@@ -250,7 +293,6 @@ class NativeReserveOffer(ConfirmedOffer):
         app = self._app_reserve or 0
         return {
             **super().placeholders,
-            "firmware": str(self.coordinator.identity.firmware_version),
             "battery_reserve": str(self._battery_reserve),
             "app_reserve": str(app),
             "new_reserve": str(max(self._battery_reserve, app)),
@@ -258,8 +300,8 @@ class NativeReserveOffer(ConfirmedOffer):
             "docs_url": RESERVE_DOCS_URL,
         }
 
-    async def async_fix(self) -> None:
-        """Leave the reserve to the inverter, at the higher of the two.
+    async def async_prepare(self) -> None:
+        """Set the inverter's reserve to the higher of the two.
 
         A native reserve follows the inverter's, so ours would be lost.
         """
@@ -270,8 +312,6 @@ class NativeReserveOffer(ConfirmedOffer):
             )
         if self._battery_reserve > (self._app_reserve or 0):
             await self.coordinator.async_write_app_reserve(self._battery_reserve)
-        _LOGGER.info("Using the native Battery Reserve, as confirmed in repairs")
-        self._save_options(**{CONF_BATTERY_RESERVE: ReserveSupport.NATIVE.value})
 
 
 class ControlTestOffer(ConfirmedOffer):
