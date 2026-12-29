@@ -305,6 +305,17 @@
         "debug": "Fehlersuche"
       }
     },
+    "battery_command_mode": {
+      "options": {
+        "automatic": "Automatisch",
+        "hold_battery": "Batterie halten",
+        "charge_battery": "Batterie laden",
+        "discharge_battery": "Batterie entladen",
+        "export_to_grid": "Ins Netz einspeisen",
+        "import_from_grid": "Aus dem Netz beziehen",
+        "export_solar_first": "Solar zuerst einspeisen"
+      }
+    },
     "control_test_mode": {
       "options": {
         "methods": "Steuerungsmethoden",

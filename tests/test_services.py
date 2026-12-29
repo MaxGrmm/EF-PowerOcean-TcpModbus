@@ -407,14 +407,34 @@ async def test_naming_the_inverter_twice_says_so(
         )
 
 
-def test_the_control_test_form_lists_the_modes_as_they_run() -> None:
-    """Its labels show until the translations load, so they must be the same."""
+@pytest.mark.parametrize(
+    ("action", "modes"),
+    (
+        ("set_battery_command", list(ControlFeature)),
+        ("run_control_test", list(RUN_ORDER)),
+    ),
+)
+def test_the_mode_labels_in_the_form_match_the_translations(
+    action: str, modes: list[str]
+) -> None:
+    """They show until the translations load, and the control test's in run order."""
     folder = Path(services.__file__).parent
     actions = load_yaml_dict(str(folder / "services.yaml"))
-    select = actions["run_control_test"]["fields"]["mode"]["selector"]["select"]
+    select = actions[action]["fields"]["mode"]["selector"]["select"]
     strings = json.loads((folder / "translations" / "en.json").read_text())
 
-    assert [option["value"] for option in select["options"]] == list(RUN_ORDER)
+    assert [option["value"] for option in select["options"]] == modes
     assert {o["value"]: o["label"] for o in select["options"]} == strings["selector"][
         select["translation_key"]
     ]["options"]
+
+
+@pytest.mark.parametrize("language", ("en", "de"))
+def test_the_battery_command_modes_are_named_as_battery_mode(language: str) -> None:
+    path = Path(services.__file__).parent / "translations" / f"{language}.json"
+    strings = json.loads(path.read_text())
+
+    assert (
+        strings["selector"]["battery_command_mode"]["options"]
+        == strings["entity"]["select"]["battery_mode"]["state"]
+    )

@@ -15,6 +15,7 @@
 ### Fixed
 
 - The modes of **Run control test** show their names at once, not first as `battery_switch`.
+- The modes of **Set battery command** show their names, not raw values such as `hold_battery`.
 
 ## [2.14.4] - 2026-12-27
 
