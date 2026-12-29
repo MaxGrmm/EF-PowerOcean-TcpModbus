@@ -321,7 +321,8 @@
         "methods": "Steuerungsmethoden",
         "battery_switch": "Batterieschalter",
         "import_limit": "Bezugsgrenze",
-        "battery_reserve": "Reserveregister der Batterie"
+        "battery_reserve": "Reserveregister der Batterie",
+        "new_control": "Neue Steuerungsregister"
       }
     }
   },
@@ -733,6 +734,7 @@
           "testing_battery_reserve": "Testet Reserveregister der Batterie",
           "testing_import_limit": "Testet Bezugsgrenze",
           "testing_battery_switch": "Testet Batterieschalter",
+          "testing_new_control": "Testet neue Steuerungsregister",
           "done": "Fertig",
           "aborted": "Abgebrochen",
           "failed": "Fehlgeschlagen"
@@ -867,7 +869,7 @@
     },
     "run_control_test": {
       "name": "Steuerungstest ausführen",
-      "description": "Prüft, wie die Firmware dieses Wechselrichters der Modbus-Steuerung folgt, und schreibt einen Bericht, der an ein GitHub-Issue angehängt werden kann. Jeder Modus prüft etwas anderes: die Steuerungsmethoden, den Batterieschalter, die Bezugsgrenze oder das Reserveregister der Batterie. Ist die Modbus-Steuerung eingeschaltet, pausiert der gewählte Batteriemodus während des Tests und wird danach fortgesetzt. Am Ende läuft der Wechselrichter mit der Standardmethode, Schalter und Reserve sind wie zuvor, und die EcoFlow-App steuert. Dauert 5 bis 20 Minuten je Modus. Die Aktion kehrt sofort zurück; der Sensor Steuerungstest zeigt den Fortschritt und die Checkliste, und eine Benachrichtigung meldet, wenn die Berichte bereit sind.",
+      "description": "Prüft, wie die Firmware dieses Wechselrichters der Modbus-Steuerung folgt, und schreibt einen Bericht, der an ein GitHub-Issue angehängt werden kann. Jeder Modus prüft etwas anderes: die Steuerungsmethoden, den Batterieschalter, die Bezugsgrenze, das Reserveregister der Batterie oder die neueren Steuerungsregister. Ist die Modbus-Steuerung eingeschaltet, pausiert der gewählte Batteriemodus während des Tests und wird danach fortgesetzt. Am Ende läuft der Wechselrichter mit der Standardmethode, Schalter und Reserve sind wie zuvor, und die EcoFlow-App steuert. Dauert 5 bis 30 Minuten je Modus. Die Aktion kehrt sofort zurück; der Sensor Steuerungstest zeigt den Fortschritt und die Checkliste, und eine Benachrichtigung meldet, wenn die Berichte bereit sind.",
       "fields": {
         "device_id": {
           "name": "Wechselrichter",
@@ -883,7 +885,7 @@
         },
         "power": {
           "name": "Testleistung",
-          "description": "Für die Modi Steuerungsmethoden und Batterieschalter die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Option Maximale Netzleistung. Ohne Angabe gilt der Standard jedes Modus."
+          "description": "Für die Modi Steuerungsmethoden, Batterieschalter und neue Steuerungsregister die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Option Maximale Netzleistung. Ohne Angabe gilt der Standard jedes Modus."
         },
         "confirm": {
           "name": "Bestätigen",

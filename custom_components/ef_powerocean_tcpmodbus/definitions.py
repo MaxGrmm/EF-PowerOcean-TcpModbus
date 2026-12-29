@@ -761,6 +761,7 @@ CONTROL_TEST_SENSOR: Final = EcoflowSensorEntityDescription(
         "testing_battery_reserve",
         "testing_import_limit",
         "testing_battery_switch",
+        "testing_new_control",
         "done",
         "aborted",
         "failed",

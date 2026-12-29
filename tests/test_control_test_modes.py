@@ -19,6 +19,10 @@ from homeassistant.util import dt
 from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
 from custom_components.ef_powerocean_tcpmodbus.heartbeat import Heartbeat
+from custom_components.ef_powerocean_tcpmodbus.modbus import (
+    ModbusReadRejected,
+    ModbusRejected,
+)
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     control_test_checks as checks,
@@ -31,6 +35,9 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks im
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
     BatterySwitch,
     ControlMode,
+)
+from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import (
+    NEW_CONTROL_REGISTERS,
 )
 from custom_components.ef_powerocean_tcpmodbus.tools.control_test import (
     RESERVE_ADDRESS,
@@ -60,7 +67,10 @@ FAST = Timing(
     reserve_s=0.1,
     release_s=0.16,
     switch_after_method_s=0.03,
+    target_s=0.08,
+    target_ramp_s=0.03,
 )
+NEW_CONTROL_ADDRESSES = {r.address for r in NEW_CONTROL_REGISTERS.values()}
 LET_THROUGH = {"switch_1_automatic", "switch_2_charge", "switch_1_discharge"}
 
 
@@ -84,7 +94,13 @@ class SwitchInverter(FakeInverter):
     stuck: bool = False
     polls_since_method_change: int = 99
 
+    async def async_read(self, address: int, count: int) -> list[int]:
+        # Only the newer control registers are read, and this inverter has none.
+        raise ModbusReadRejected(f"refused {count} at {address}", exception_code=2)
+
     async def async_write(self, address: int, words: list[int], *, what: str) -> None:
+        if address in NEW_CONTROL_ADDRESSES:
+            raise ModbusRejected("refused", exception_code=2)
         if address == RESERVE_ADDRESS:
             self.writes.append((address, list(words)))
             self.reserve = words[0]
@@ -549,10 +565,11 @@ async def test_several_modes_run_in_order_and_are_all_kept(
     await test.async_run(None, list(reversed(checks.RUN_ORDER)))
     await hass.async_block_till_done()
 
-    assert shown[:4] == [f"testing_{mode}" for mode in checks.RUN_ORDER]
+    modes = len(checks.RUN_ORDER)
+    assert shown[:modes] == [f"testing_{mode}" for mode in checks.RUN_ORDER]
     # The fake runs take no time, so each mode done brings the end closer.
-    assert ends[:4] == sorted(ends[:4], reverse=True)
-    assert ends[0] > dt.now() + timedelta(minutes=40)
+    assert ends[:modes] == sorted(ends[:modes], reverse=True)
+    assert ends[0] > dt.now() + timedelta(minutes=70)
     assert test.attributes["expected_end"] is None
 
     assert finished == list(test.reports) == list(checks.RUN_ORDER)
