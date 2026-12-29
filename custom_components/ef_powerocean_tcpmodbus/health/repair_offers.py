@@ -14,11 +14,19 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from homeassistant.const import Platform
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt
 
-from ..const import BUG_REPORT_URL, CONF_BATTERY_HOLD, CONF_CALC_GRID_ENERGY, DOMAIN
+from ..const import (
+    BUG_REPORT_URL,
+    CONF_BATTERY_HOLD,
+    CONF_BATTERY_RESERVE,
+    CONF_CALC_GRID_ENERGY,
+    DOMAIN,
+)
+from ..powerocean.const import BATTERY_RESERVE_REGISTER_KEY
 from ..powerocean.control_test_core import DEFAULT_TEST_POWER_W
 from ..powerocean.models import HoldSupport
 from . import issues
@@ -29,6 +37,10 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 SETTINGS_PAGE: Final = f"/config/integrations/integration/{DOMAIN}"
+RESERVE_DOCS_URL: Final = (
+    "https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/"
+    "battery-control.md#native-and-emulated-battery-reserve"
+)
 
 
 class RepairOffer(ABC):
@@ -83,7 +95,7 @@ class ConfirmedOffer(RepairOffer):
         return {"settings_page": SETTINGS_PAGE}
 
     @abstractmethod
-    def fix(self) -> None:
+    async def async_fix(self) -> None:
         """Make the fix the user confirmed."""
 
     def _save_options(self, **changes: Any) -> None:
@@ -163,8 +175,7 @@ class GridEnergyOffer(ConfirmedOffer):
             grid_energy.kwh_while_zero,
         )
 
-    @callback
-    def fix(self) -> None:
+    async def async_fix(self) -> None:
         """Turn grid energy calculation on."""
         _LOGGER.warning(
             "Calculating grid energy from Grid Power, as confirmed in repairs"
@@ -196,11 +207,111 @@ class EmulatedHoldOffer(ConfirmedOffer):
     def placeholders(self) -> dict[str, str]:
         return {**super().placeholders, "report_url": BUG_REPORT_URL}
 
-    @callback
-    def fix(self) -> None:
+    async def async_fix(self) -> None:
         """Hold the battery with a +1 W setpoint."""
         _LOGGER.warning("Using the emulated Battery Hold, as confirmed in repairs")
         self._save_options(**{CONF_BATTERY_HOLD: HoldSupport.EMULATED.value})
+
+
+class FirmwareOffer(ConfirmedOffer):
+    """The firmware supports an option that the entry does not use yet.
+
+    Never changed by itself, as it can change what the inverter does. Ignoring the
+    issue keeps the option as it is. A subclass names the option of a trait that a
+    model has under from_firmware, and its texts say what the change means.
+    """
+
+    ignorable = True
+    # The option's key, which is the trait's OPTION.
+    option: ClassVar[str]
+
+    @property
+    def _supported(self) -> str | None:
+        """Return the option's value for this firmware, if there is one."""
+        coordinator = self.coordinator
+        return coordinator.inverter_model.traits.firmware_options(
+            coordinator.identity.firmware_version
+        ).get(self.option)
+
+    @property
+    def needed(self) -> bool:
+        supported = self._supported
+        return (
+            supported is not None
+            and supported != self.coordinator.traits.option_values()[self.option]
+        )
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        return {
+            **super().placeholders,
+            "firmware": str(self.coordinator.identity.firmware_version),
+        }
+
+    async def async_prepare(self) -> None:
+        """Do what has to happen before the option changes.
+
+        A HomeAssistantError leaves the option and the issue as they are.
+        """
+
+    async def async_fix(self) -> None:
+        """Use what the firmware supports."""
+        supported = self._supported
+        await self.async_prepare()
+        _LOGGER.info(
+            "Setting %s to %s, as confirmed in repairs", self.option, supported
+        )
+        self._save_options(**{self.option: supported})
+
+
+class NativeReserveOffer(FirmwareOffer):
+    """The firmware keeps a written reserve, but the entry still emulates it.
+
+    Below a native reserve the inverter charges from the grid, which an automation
+    that raises an emulated one does not expect.
+    """
+
+    kind = "native_reserve_supported"
+    option = CONF_BATTERY_RESERVE
+
+    @property
+    def needed(self) -> bool:
+        return super().needed and self._app_reserve is not None
+
+    @property
+    def _app_reserve(self) -> int | None:
+        reserve = (self.coordinator.data or {}).get(BATTERY_RESERVE_REGISTER_KEY)
+        return None if reserve is None else round(reserve)
+
+    @property
+    def _battery_reserve(self) -> int:
+        return round(self.coordinator.control.battery_reserve_soc)
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        soc = (self.coordinator.data or {}).get("battery_soc")
+        app = self._app_reserve or 0
+        return {
+            **super().placeholders,
+            "battery_reserve": str(self._battery_reserve),
+            "app_reserve": str(app),
+            "new_reserve": str(max(self._battery_reserve, app)),
+            "soc": "?" if soc is None else f"{soc:.0f}",
+            "docs_url": RESERVE_DOCS_URL,
+        }
+
+    async def async_prepare(self) -> None:
+        """Set the inverter's reserve to the higher of the two.
+
+        A native reserve follows the inverter's, so ours would be lost.
+        """
+        if self.coordinator.control_test.running:
+            # It may have the reserve register at a value of its own.
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="control_test_running"
+            )
+        if self._battery_reserve > (self._app_reserve or 0):
+            await self.coordinator.async_write_app_reserve(self._battery_reserve)
 
 
 class ControlTestOffer(ConfirmedOffer):
@@ -236,8 +347,7 @@ class ControlTestOffer(ConfirmedOffer):
             "power": str(DEFAULT_TEST_POWER_W),
         }
 
-    @callback
-    def fix(self) -> None:
+    async def async_fix(self) -> None:
         """Start the control test, which goes on in the background."""
         self.coordinator.control_test.async_start()
 
@@ -247,6 +357,7 @@ OFFERS: Final[tuple[type[RepairOffer], ...]] = (
     HeldTotalsOffer,
     GridEnergyOffer,
     EmulatedHoldOffer,
+    NativeReserveOffer,
     ControlTestOffer,
 )
 

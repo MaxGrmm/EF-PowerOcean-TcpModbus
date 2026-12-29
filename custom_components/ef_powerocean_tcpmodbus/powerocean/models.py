@@ -96,6 +96,11 @@ class ReserveSource(StrEnum):
 OPTION: Final = "option"
 
 
+def _version(firmware: str) -> tuple[int, ...]:
+    """Return a dotted firmware version as numbers, to compare."""
+    return tuple(int(part) for part in firmware.split("."))
+
+
 @dataclass(frozen=True, slots=True)
 class ModelTraits:
     """What sets one model apart from the rest of the family.
@@ -129,7 +134,7 @@ class ModelTraits:
     # way the guard allows.
     guard_tracks_setpoints: bool = True
     # Whether the Battery Reserve is native. Only once --reserve-probe has shown the
-    # inverter acting on a written reserve; the PowerOcean Plus does not (issue #144).
+    # inverter acting on a written reserve.
     battery_reserve: ReserveSupport = field(
         default=ReserveSupport.EMULATED, metadata={OPTION: "battery_reserve"}
     )
@@ -137,6 +142,13 @@ class ModelTraits:
     # Ocean 2 Three Phase (#295) and a PowerOcean (#301) ignore it.
     battery_hold: HoldSupport = field(
         default=HoldSupport.EMULATED, metadata={OPTION: "battery_hold"}
+    )
+    # The overridable traits an inverter is shown to support from a firmware version
+    # on. A new entry starts with them; an existing one is asked in repairs, as they
+    # can change what the inverter does. The traits above stay those of older firmware.
+    # Each trait used here needs a FirmwareOffer in health/repair_offers.py.
+    from_firmware: Mapping[str, Mapping[str, StrEnum]] = field(
+        default_factory=dict, hash=False
     )
     # Raised when a fix changes how energy counters are read, which resets using the
     # inverters own energy state.
@@ -161,15 +173,32 @@ class ModelTraits:
                 chosen[item.name] = kind(value)
         return replace(self, **chosen)
 
+    def firmware_options(self, firmware: str | None) -> dict[str, str]:
+        """Return the options that turn on what *firmware* supports."""
+        if firmware is None:
+            return {}
+        keys = {item.name: item.metadata[OPTION] for item in self.options()}
+        running = _version(firmware)
+        return {
+            keys[name]: value.value
+            for since in sorted(self.from_firmware, key=_version)
+            if running >= _version(since)
+            for name, value in self.from_firmware[since].items()
+        }
+
+    def option_values(self) -> dict[str, StrEnum]:
+        """Return the value of each overridable trait by its key in the options."""
+        return {
+            item.metadata[OPTION]: getattr(self, item.name) for item in self.options()
+        }
+
     def overrides(self, options: Mapping[str, Any]) -> dict[str, Any]:
         """Return *options* without the choices that are these traits anyway.
 
         Kept out, the model's default applies, so it reaches the entry when a later
         release changes it.
         """
-        defaults = {
-            item.metadata[OPTION]: getattr(self, item.name) for item in self.options()
-        }
+        defaults = self.option_values()
         return {
             key: value
             for key, value in options.items()
@@ -250,6 +279,9 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         # It reads 0 at 40609 whatever the cap (issue #44).
         reports_effective_feed_cap=False,
         battery_hold=HoldSupport.NATIVE,
+        # Older firmware stores a written reserve but ignores it (issue #144).
+        # Versions between that and this one are untested.
+        from_firmware={"3.0.22.23": {"battery_reserve": ReserveSupport.NATIVE}},
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1735192805714/EcoFlow%20PowerOcean%20DC%20Fit_Datasheet_EN_20241225.pdf
     InverterModel.POWEROCEAN_DC_FIT: ModelTraits(

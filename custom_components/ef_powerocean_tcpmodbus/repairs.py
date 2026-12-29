@@ -230,7 +230,7 @@ class ConfirmRepairFlow(RepairsFlow):
                 step_id="confirm", description_placeholders=offer.placeholders
             )
         try:
-            offer.fix()
+            await offer.async_fix()
         except HomeAssistantError as err:
             # Aborting leaves the issue up, to try again later.
             return self.async_abort(

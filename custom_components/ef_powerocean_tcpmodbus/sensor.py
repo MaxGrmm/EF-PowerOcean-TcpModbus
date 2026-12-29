@@ -40,7 +40,7 @@ from .definitions import (
     EcoflowEnergySensorEntityDescription,
     EcoflowSensorEntityDescription,
 )
-from .entity import EcoFlowBaseEntity
+from .entity import EcoFlowBaseEntity, async_remove_entity
 from .fault_names import async_get_fault_names
 from .powerocean.const import (
     BATTERY_RESERVE_REGISTER_KEY,
@@ -72,7 +72,7 @@ VALUE_PRECISION: Final = {
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,  # noqa: ARG001 - required by the platform API
+    hass: HomeAssistant,
     entry: EcoflowConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -95,6 +95,8 @@ async def async_setup_entry(
     # repeat it.
     if coordinator.control.reserve_native:
         controlled_keys.add(BATTERY_RESERVE_REGISTER_KEY)
+        # One left from when the reserve was emulated would stay as unavailable.
+        async_remove_entity(hass, entry, "sensor", BATTERY_RESERVE_REGISTER_KEY)
 
     for sensor in SENSOR_MAP:
         if (

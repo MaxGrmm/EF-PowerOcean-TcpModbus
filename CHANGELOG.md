@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Help wanted
+
+- **Do you have an Ocean 2 or PowerOcean Single Phase?** Help bring the native Battery Reserve to your model. Wait for the firmware update that mentions "AI mode supports dynamic electricity prices" in the EcoFlow app. Then [run the control test](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_control_test) with the mode **Battery reserve register**, after sunset and with the battery between 15 and 85%, and [share the report](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=control_test_report.yml).
+
+### Added
+
+- Native **Battery Reserve** on the PowerOcean Plus from firmware 3.0.22.23, mirrored with the EcoFlow app. Existing installations are asked in Repairs first.
+
 ## [2.14.4] - 2026-12-27
 
 ### Added

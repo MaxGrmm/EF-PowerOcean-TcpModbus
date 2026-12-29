@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
     HoldSupport,
     InverterModel,
@@ -54,3 +56,51 @@ def test_only_choices_that_differ_from_the_model_are_kept() -> None:
         "battery_reserve": "native",
     }
     assert OCEAN.overrides({"battery_hold": "native"}) == {"battery_hold": "native"}
+
+
+@pytest.mark.parametrize(
+    ("firmware", "supported"),
+    (
+        (None, {}),
+        ("3.0.21.24", {}),
+        # Compared as numbers: as text, 9 would come after 22.
+        ("3.0.9.99", {}),
+        ("3.0.22.23", {"battery_reserve": "native"}),
+        ("3.0.100.1", {"battery_reserve": "native"}),
+        ("4.0.0.0", {"battery_reserve": "native"}),
+    ),
+)
+def test_the_plus_keeps_a_written_reserve_from_a_firmware_on(
+    firmware: str | None, supported: dict[str, str]
+) -> None:
+    assert PLUS.firmware_options(firmware) == supported
+    assert PLUS.battery_reserve is ReserveSupport.EMULATED
+
+
+def test_a_later_firmware_rule_wins() -> None:
+    traits = ModelTraits(
+        "Test",
+        startup_voltage=90,
+        from_firmware={
+            "1.0.10.0": {"battery_reserve": ReserveSupport.EMULATED},
+            "1.0.9.0": {
+                "battery_reserve": ReserveSupport.NATIVE,
+                "battery_hold": HoldSupport.NATIVE,
+            },
+        },
+    )
+
+    assert traits.firmware_options("1.0.9.5")["battery_reserve"] == "native"
+    assert traits.firmware_options("1.0.10.0") == {
+        "battery_reserve": "emulated",
+        "battery_hold": "native",
+    }
+
+
+@pytest.mark.parametrize("model", InverterModel)
+def test_every_firmware_rule_sets_valid_options(model: InverterModel) -> None:
+    for since, changes in model.traits.from_firmware.items():
+        options = model.traits.firmware_options(since)
+        chosen = model.traits.with_options(options)
+        for name, value in changes.items():
+            assert getattr(chosen, name) is value

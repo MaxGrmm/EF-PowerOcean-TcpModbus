@@ -86,7 +86,7 @@
           "calc_grid_energy": "In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch calculates grid import and export from Grid Power instead. An estimate: it can differ from your meter by a few percent.",
           "alert_verbosity": "How much the integration raises in Settings \u2192 Repairs. Essential: only what you must act on, such as an inverter that stopped updating. Readings: also readings that cannot be trusted. Detailed: also the connection's health, such as frequent reconnects or late polls. Debug: also every warning and error the integration logs. Each alert can be ignored. Setting it back to Essential forgets the ignored alerts.",
           "firmware_checks": "Reads all registers once in the background, and again after each firmware update of the inverter, and shows which registers were added or removed. Also offers the control test in Settings → Repairs for each firmware. The control test never starts by itself.",
-          "battery_reserve": "Native: the inverter enforces the reserve itself, like the one set in the EcoFlow app, but not every model accepts a change to it over Modbus. Emulated: the integration imitates the app's reserve with its own logic, while Modbus Control is on. Set for your model; change it only to test a model.",
+          "battery_reserve": "Native: the same setting as the backup reserve in the EcoFlow app. A change in either shows in both, and the inverter keeps it itself, charging from the grid when below it. Emulated: the integration keeps a reserve of its own, separate from the app's, while Modbus Control is on. Not every model and firmware supports native. Switching to native here takes over the app's value.",
           "battery_hold": "Emulated: a +1 W setpoint, under which the battery swings a few hundred watts with each load step. Native: the inverter's battery power switch keeps the battery at 0 W, also if Home Assistant goes down while holding. Only the PowerOcean Plus is shown to follow it for now, so Emulated is the default on all other models."
         },
         "sections": {
@@ -178,6 +178,26 @@
         },
         "abort": {
           "not_needed": "The inverter no longer ignores the battery power switch, or the emulated Battery Hold is already in use."
+        }
+      }
+    },
+    "native_reserve_supported": {
+      "title": "Native Battery Reserve available for {host}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Use the native Battery Reserve",
+            "description": "With firmware {firmware}, the inverter keeps a Battery Reserve set from Home Assistant by itself. Until now, the integration emulated it.\n\n**What native means:** the Battery Reserve is the same setting as the backup reserve in the EcoFlow app. They mirror each other: change one and the other follows. The inverter keeps it even with Modbus Control off or Home Assistant down.\n\n**What changes:**\n\n- Below the reserve, the inverter charges the battery **from the grid** up to it. Check automations that raise the reserve only to stop the battery from discharging.\n- The Charge to Battery Reserve switch and the App Backup Reserve sensor go away, as the reserve now does both.\n\nYour Battery Reserve is {battery_reserve}% and the app's is {app_reserve}%. Switching sets both to {new_reserve}%. The battery is at {soc}%.\n\nYou can change this later under the integration's [settings]({settings_page}): choose Configure and set Battery Reserve. [Read more about native and emulated]({docs_url}).",
+            "menu_options": {
+              "fix": "Switch to native",
+              "ignore": "Keep emulated"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "The native Battery Reserve is already in use, or the inverter is not ready.",
+          "cannot_fix": "The Battery Reserve stays emulated: {error}",
+          "ignored": "The Battery Reserve stays emulated. To switch later, choose Configure in the integration's settings and set Battery Reserve to Native."
         }
       }
     },

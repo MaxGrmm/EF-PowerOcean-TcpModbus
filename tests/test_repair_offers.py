@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
@@ -14,11 +16,16 @@ from custom_components.ef_powerocean_tcpmodbus.health import issues
 from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
     OFFERS,
     ConfirmedOffer,
+    FirmwareOffer,
     HeldTotalsOffer,
     RepairOffer,
     RepairOffers,
 )
 from custom_components.ef_powerocean_tcpmodbus.health.watchdog import log_alert
+from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
+    HoldSupport,
+    InverterModel,
+)
 
 KINDS = {
     "battery_switch_ignored",
@@ -26,6 +33,7 @@ KINDS = {
     "energy_totals_held",
     "grid_energy_not_counted",
     "modbus_disabled",
+    "native_reserve_supported",
 }
 
 
@@ -50,7 +58,10 @@ def _coordinator() -> Any:
         ),
         control=SimpleNamespace(battery_switch_ignored=False),
         firmware_checks=SimpleNamespace(control_test_due=False),
-        identity=SimpleNamespace(firmware_version="3.0.21.24"),
+        identity=SimpleNamespace(firmware_version="3.0.22.23"),
+        inverter_model=InverterModel.POWEROCEAN_PLUS,
+        traits=InverterModel.POWEROCEAN_PLUS.traits,
+        data=None,
     )
 
 
@@ -67,11 +78,13 @@ def _start(coordinator: Any, kind: str, there: bool = True) -> None:
             coordinator.control.battery_switch_ignored = there
         case "control_test_due":
             coordinator.firmware_checks.control_test_due = there
+        case "native_reserve_supported":
+            coordinator.data = {"min_soc_limit": 10} if there else None
 
 
 def _id(kind: str) -> str:
     """The control test is offered per firmware, so its issue names one."""
-    firmware = "_3.0.21.24" if kind == "control_test_due" else ""
+    firmware = "_3.0.22.23" if kind == "control_test_due" else ""
     return f"{kind}_entry{firmware}"
 
 
@@ -81,6 +94,47 @@ def _ids(mock: Mock) -> list[str]:
 
 def test_every_offer_is_covered_here() -> None:
     assert {offer.kind for offer in OFFERS} == KINDS
+
+
+def test_every_firmware_rule_is_offered_to_existing_entries() -> None:
+    """A new entry starts with it; without an offer, an existing one never hears."""
+    ruled = {
+        option
+        for model in InverterModel
+        for since in model.traits.from_firmware
+        for option in model.traits.firmware_options(since)
+    }
+    offered = {offer.option for offer in OFFERS if issubclass(offer, FirmwareOffer)}
+
+    assert ruled <= offered, "add a FirmwareOffer for the option, see repair_offers"
+
+
+def test_a_firmware_offer_needs_only_its_option() -> None:
+    """Without preparation or placeholders of its own."""
+
+    class HoldOffer(FirmwareOffer):
+        kind = "hold"
+        option = "battery_hold"
+
+    coordinator = _coordinator()
+    emulated = InverterModel.OCEAN_2_THREE_PHASE.traits
+    native = {"battery_hold": HoldSupport.NATIVE}
+    coordinator.traits = emulated
+    coordinator.inverter_model = SimpleNamespace(
+        traits=replace(emulated, from_firmware={"3.0.22.23": native})
+    )
+    coordinator.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(async_update_entry=Mock())
+    )
+    offer = HoldOffer(coordinator)
+
+    assert offer.needed
+    asyncio.run(offer.async_fix())
+    saved = coordinator.hass.config_entries.async_update_entry.call_args.kwargs
+    assert saved["options"] == {"battery_hold": "native"}
+
+    coordinator.traits = emulated.with_options(saved["options"])
+    assert not offer.needed
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))
