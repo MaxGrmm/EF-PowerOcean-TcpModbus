@@ -874,10 +874,6 @@
           "name": "Entität des Wechselrichters",
           "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
         },
-        "confirm": {
-          "name": "Bestätigen",
-          "description": "Muss eingeschaltet sein. Der Test schreibt Steuerbefehle und pausiert einen gewählten Batteriemodus, die Batterie lädt und entlädt, und Leistung fließt ins und aus dem Netz."
-        },
         "mode": {
           "name": "Modus",
           "description": "Was der Test prüft. Mehrere Modi laufen nacheinander, in der gezeigten Reihenfolge. Die Checkliste jedes Modus steht in docs/battery-control.md."
@@ -885,6 +881,10 @@
         "power": {
           "name": "Testleistung",
           "description": "Für die Modi Steuerungsmethoden und Batterieschalter die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Option Maximale Netzleistung. Ohne Angabe gilt der Standard jedes Modus."
+        },
+        "confirm": {
+          "name": "Bestätigen",
+          "description": "Muss eingeschaltet sein. Der Test schreibt Steuerbefehle und pausiert einen gewählten Batteriemodus, die Batterie lädt und entlädt, und Leistung fließt ins und aus dem Netz."
         }
       }
     },

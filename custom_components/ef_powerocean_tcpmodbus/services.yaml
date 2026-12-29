@@ -61,10 +61,6 @@ run_control_test:
       selector:
         entity:
           integration: ef_powerocean_tcpmodbus
-    confirm:
-      required: true
-      selector:
-        boolean:
     mode:
       default:
         - methods
@@ -89,6 +85,10 @@ run_control_test:
           step: 100
           unit_of_measurement: W
           mode: box
+    confirm:
+      required: true
+      selector:
+        boolean:
 cancel_control_test:
   fields:
     device_id:
