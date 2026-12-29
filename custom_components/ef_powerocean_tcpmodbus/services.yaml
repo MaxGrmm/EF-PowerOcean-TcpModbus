@@ -12,14 +12,24 @@ set_battery_command:
       required: true
       selector:
         select:
+          translation_key: battery_command_mode
+          # Labels as in translations/en.json: Home Assistant shows these until it
+          # has loaded the translations, and the bare values without them.
           options:
-            - automatic
-            - hold_battery
-            - charge_battery
-            - discharge_battery
-            - export_to_grid
-            - import_from_grid
-            - export_solar_first
+            - value: automatic
+              label: Automatic
+            - value: hold_battery
+              label: Hold battery
+            - value: charge_battery
+              label: Charge battery
+            - value: discharge_battery
+              label: Discharge battery
+            - value: export_to_grid
+              label: Export to grid
+            - value: import_from_grid
+              label: Import from grid
+            - value: export_solar_first
+              label: Export solar first
     power:
       selector:
         number:
@@ -51,20 +61,22 @@ run_control_test:
       selector:
         entity:
           integration: ef_powerocean_tcpmodbus
-    confirm:
-      required: true
-      selector:
-        boolean:
     mode:
-      default: methods
+      default:
+        - methods
       selector:
         select:
+          multiple: true
           translation_key: control_test_mode
           options:
-            - methods
-            - battery_switch
-            - import_limit
-            - battery_reserve
+            - value: methods
+              label: Control methods
+            - value: battery_reserve
+              label: Battery reserve register
+            - value: import_limit
+              label: Import limit
+            - value: battery_switch
+              label: Battery power switch
     power:
       selector:
         number:
@@ -73,6 +85,10 @@ run_control_test:
           step: 100
           unit_of_measurement: W
           mode: box
+    confirm:
+      required: true
+      selector:
+        boolean:
 cancel_control_test:
   fields:
     device_id:

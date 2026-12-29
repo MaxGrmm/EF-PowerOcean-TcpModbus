@@ -305,6 +305,17 @@
         "debug": "Fehlersuche"
       }
     },
+    "battery_command_mode": {
+      "options": {
+        "automatic": "Automatisch",
+        "hold_battery": "Batterie halten",
+        "charge_battery": "Batterie laden",
+        "discharge_battery": "Batterie entladen",
+        "export_to_grid": "Ins Netz einspeisen",
+        "import_from_grid": "Aus dem Netz beziehen",
+        "export_solar_first": "Solar zuerst einspeisen"
+      }
+    },
     "control_test_mode": {
       "options": {
         "methods": "Steuerungsmethoden",
@@ -718,7 +729,10 @@
         "name": "Steuerungstest",
         "state": {
           "idle": "Bereit",
-          "running": "Läuft",
+          "testing_methods": "Testet Steuerungsmethoden",
+          "testing_battery_reserve": "Testet Reserveregister der Batterie",
+          "testing_import_limit": "Testet Bezugsgrenze",
+          "testing_battery_switch": "Testet Batterieschalter",
           "done": "Fertig",
           "aborted": "Abgebrochen",
           "failed": "Fehlgeschlagen"
@@ -853,7 +867,7 @@
     },
     "run_control_test": {
       "name": "Steuerungstest ausführen",
-      "description": "Prüft, wie die Firmware dieses Wechselrichters der Modbus-Steuerung folgt, und schreibt einen Bericht, der an ein GitHub-Issue angehängt werden kann. Der Modus wählt, was geprüft wird: die Steuerungsmethoden, den Batterieschalter, die Bezugsgrenze oder das Reserveregister der Batterie. Ist die Modbus-Steuerung eingeschaltet, pausiert der gewählte Batteriemodus während des Tests und wird danach fortgesetzt. Am Ende läuft der Wechselrichter mit der Standardmethode, Schalter und Reserve sind wie zuvor, und die EcoFlow-App steuert. Dauert 10 bis 15 Minuten. Die Aktion kehrt sofort zurück; der Sensor Steuerungstest zeigt den Fortschritt und die Checkliste, und eine Benachrichtigung meldet, wenn der Bericht bereit ist.",
+      "description": "Prüft, wie die Firmware dieses Wechselrichters der Modbus-Steuerung folgt, und schreibt einen Bericht, der an ein GitHub-Issue angehängt werden kann. Jeder Modus prüft etwas anderes: die Steuerungsmethoden, den Batterieschalter, die Bezugsgrenze oder das Reserveregister der Batterie. Ist die Modbus-Steuerung eingeschaltet, pausiert der gewählte Batteriemodus während des Tests und wird danach fortgesetzt. Am Ende läuft der Wechselrichter mit der Standardmethode, Schalter und Reserve sind wie zuvor, und die EcoFlow-App steuert. Dauert 5 bis 20 Minuten je Modus. Die Aktion kehrt sofort zurück; der Sensor Steuerungstest zeigt den Fortschritt und die Checkliste, und eine Benachrichtigung meldet, wenn die Berichte bereit sind.",
       "fields": {
         "device_id": {
           "name": "Wechselrichter",
@@ -863,17 +877,17 @@
           "name": "Entität des Wechselrichters",
           "description": "Eine beliebige Entität des Wechselrichters, etwa sein Batteriemodus, statt des Wechselrichters selbst."
         },
-        "confirm": {
-          "name": "Bestätigen",
-          "description": "Muss eingeschaltet sein. Der Test schreibt Steuerbefehle und pausiert einen gewählten Batteriemodus, die Batterie lädt und entlädt, und Leistung fließt ins und aus dem Netz."
-        },
         "mode": {
           "name": "Modus",
-          "description": "Was der Test prüft. Die Checkliste jedes Modus steht in docs/battery-control.md."
+          "description": "Was der Test prüft. Mehrere Modi laufen nacheinander, in der gezeigten Reihenfolge. Die Checkliste jedes Modus steht in docs/battery-control.md."
         },
         "power": {
           "name": "Testleistung",
-          "description": "Für die Modi Steuerungsmethoden und Batterieschalter die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Option Maximale Netzleistung."
+          "description": "Für die Modi Steuerungsmethoden und Batterieschalter die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Option Maximale Netzleistung. Ohne Angabe gilt der Standard jedes Modus."
+        },
+        "confirm": {
+          "name": "Bestätigen",
+          "description": "Muss eingeschaltet sein. Der Test schreibt Steuerbefehle und pausiert einen gewählten Batteriemodus, die Batterie lädt und entlädt, und Leistung fließt ins und aus dem Netz."
         }
       }
     },

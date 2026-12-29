@@ -6,13 +6,17 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt
 
+from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
 from custom_components.ef_powerocean_tcpmodbus.heartbeat import Heartbeat
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
@@ -192,7 +196,7 @@ async def run(coordinator: FakeCoordinator, mode: ControlTestMode, power=None):
         timing=FAST,
         heartbeat_factory=lambda: cast(Heartbeat, FakeHeartbeat(coordinator.inverter)),
     )
-    report = await test.async_run(power, mode)
+    report = await test.async_run(power, [mode])
     return report, {c["key"]: c["verdict"] for c in report["checks"]}, test
 
 
@@ -293,7 +297,7 @@ async def test_cancelling_after_a_half_lift_still_clears_it(
         timing=FAST,
         heartbeat_factory=lambda: cast(Heartbeat, FakeHeartbeat(coordinator.inverter)),
     )
-    test.async_start(None, ControlTestMode.BATTERY_SWITCH)
+    test.async_start(None, [ControlTestMode.BATTERY_SWITCH])
     await until(coordinator, lambda: inverter.stuck, seconds=30)
 
     await test.async_cancel()
@@ -435,6 +439,10 @@ def test_each_mode_has_its_own_power(
     assert run_power(mode, power) == expected
 
 
+def test_a_power_for_the_import_limit_does_not_bother_the_reserve() -> None:
+    assert run_power(ControlTestMode.BATTERY_RESERVE, 8000) == 1500
+
+
 def test_a_power_above_the_mode_range_is_refused() -> None:
     with pytest.raises(ServiceValidationError):
         run_power(ControlTestMode.BATTERY_SWITCH, 5000)
@@ -505,3 +513,116 @@ def test_a_reserve_with_nothing_to_change_is_inconclusive(
 
 def test_the_methods_mode_has_no_checklist() -> None:
     assert checks.checklist(ControlTestMode.METHODS) == []
+
+
+# ── Several modes in one run ─────────────────────────────────────────────────
+
+
+def combined(coordinator: FakeCoordinator) -> ControlTest:
+    return ControlTest(
+        cast(EcoflowCoordinator, coordinator),
+        timing=FAST,
+        heartbeat_factory=lambda: cast(Heartbeat, FakeHeartbeat(coordinator.inverter)),
+    )
+
+
+async def test_several_modes_run_in_order_and_are_all_kept(
+    hass: HomeAssistant, coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    test = combined(coordinator)
+    finished: list[str] = []
+    hass.bus.async_listen(
+        const.EVENT_CONTROL_TEST_FINISHED,
+        lambda event: finished.append(event.data["mode"]),
+    )
+
+    shown: list[str] = []
+    ends = []
+
+    def follow() -> None:
+        if test.running and test.state not in shown:
+            shown.append(str(test.state))
+            ends.append(test.attributes["expected_end"])
+
+    coordinator.async_add_listener(follow)
+
+    await test.async_run(None, list(reversed(checks.RUN_ORDER)))
+    await hass.async_block_till_done()
+
+    assert shown[:4] == [f"testing_{mode}" for mode in checks.RUN_ORDER]
+    # The fake runs take no time, so each mode done brings the end closer.
+    assert ends[:4] == sorted(ends[:4], reverse=True)
+    assert ends[0] > dt.now() + timedelta(minutes=40)
+    assert test.attributes["expected_end"] is None
+
+    assert finished == list(test.reports) == list(checks.RUN_ORDER)
+    assert test.state == "done"
+    assert not inverter.beating
+    assert inverter.reserve == 20
+    # One takeover for the whole run: the battery mode does not resume in between.
+    coordinator.control.async_begin_test.assert_awaited_once()
+    coordinator.control.end_test.assert_called_once()
+
+    attributes = test.attributes
+    done, total = attributes["progress"].split("/")
+    assert done == total
+    assert len(attributes["checklist"]) == sum(
+        len(checks.checklist(mode)) for mode in checks.RUN_ORDER
+    )
+    assert all(check["result"] for check in attributes["checklist"])
+    (notification,) = persistent_notification._async_get_or_create_notifications(
+        hass
+    ).values()
+    assert all(f"`{mode}`" in notification["message"] for mode in checks.RUN_ORDER)
+
+    restarted = combined(coordinator)
+    await restarted.async_load()
+    assert restarted.reports == test.reports
+
+
+async def test_a_mode_that_ends_early_ends_the_run_and_keeps_the_older_report(
+    hass: HomeAssistant, coordinator: FakeCoordinator, inverter: SwitchInverter
+) -> None:
+    test = combined(coordinator)
+    await test.async_run(None, [ControlTestMode.BATTERY_RESERVE])
+    kept = test.reports
+    test.async_start(
+        None, [ControlTestMode.BATTERY_RESERVE, ControlTestMode.IMPORT_LIMIT]
+    )
+    await until(coordinator, lambda: inverter.beating)
+
+    await test.async_cancel()
+
+    assert test.state == "aborted"
+    assert test.reports == kept
+    assert test.last_report is not None
+    assert test.last_report["mode"] == "battery_reserve"
+    assert test.last_report["outcome"] == "aborted"
+    coordinator.control.end_test.assert_called()
+    (notification,) = persistent_notification._async_get_or_create_notifications(
+        hass
+    ).values()
+    assert "`import_limit`: not run" in notification["message"]
+
+
+async def test_cancelling_between_two_modes_ends_the_run(
+    coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test = combined(coordinator)
+    saving = asyncio.Event()
+
+    async def save(_report: object) -> None:
+        saving.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(test, "_save", save)
+    test.async_start(
+        None, [ControlTestMode.BATTERY_RESERVE, ControlTestMode.IMPORT_LIMIT]
+    )
+    await asyncio.wait_for(saving.wait(), 20)
+
+    await test.async_cancel()
+
+    assert test.state == "aborted"
+    assert not test.running
+    coordinator.control.end_test.assert_called_once()

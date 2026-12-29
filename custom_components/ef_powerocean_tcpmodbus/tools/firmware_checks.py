@@ -31,7 +31,6 @@ from ..powerocean.control_test_checks import ControlTestMode
 from ..powerocean.control_test_core import compare_reports
 from ..powerocean.scan_compare import compare_scans, name_addresses
 from . import device_page
-from .control_test import ControlTestState
 from .register_scan import RegisterScanState
 
 if TYPE_CHECKING:
@@ -174,12 +173,12 @@ class FirmwareChecks:
         if test.finished_at is None or test.finished_at == self._test_seen:
             return
         self._test_seen = test.finished_at
-        report = test.last_report
+        # Only finished ones, and still there after a later run of another mode.
+        report = test.reports.get(ControlTestMode.METHODS)
         if (
             report is None
-            or report["outcome"] != ControlTestState.DONE
-            or report["mode"] != ControlTestMode.METHODS
             or report["firmware_version"] != firmware
+            or any(kept["created_at"] == report["created_at"] for kept in self._tests)
         ):
             return
         self._tests = _with(self._tests, report)

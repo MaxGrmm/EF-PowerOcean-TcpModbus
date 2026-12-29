@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -14,10 +16,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.setup import async_setup_component
+from homeassistant.util.yaml import load_yaml_dict
 
 from custom_components.ef_powerocean_tcpmodbus import services
 from custom_components.ef_powerocean_tcpmodbus.const import DOMAIN
 from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks import (
+    RUN_ORDER,
     ControlTestMode,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import ControlFeature
@@ -198,34 +202,46 @@ async def test_the_control_test_returns_as_soon_as_it_has_started(
     )
 
     inverter.control_test.async_start.assert_called_once_with(
-        1000.0, ControlTestMode.METHODS
+        1000.0, [ControlTestMode.METHODS]
     )
     inverter.control_test.async_run.assert_not_awaited()
 
 
-async def test_the_control_test_takes_a_mode_and_leaves_the_power_to_it(
-    hass: HomeAssistant, inverter: SimpleNamespace
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    (
+        ("import_limit", [ControlTestMode.IMPORT_LIMIT]),
+        (
+            ["battery_switch", "methods"],
+            [ControlTestMode.BATTERY_SWITCH, ControlTestMode.METHODS],
+        ),
+    ),
+)
+async def test_the_control_test_takes_modes_and_leaves_the_power_to_them(
+    hass: HomeAssistant,
+    inverter: SimpleNamespace,
+    mode: str | list[str],
+    expected: list[ControlTestMode],
 ) -> None:
     await hass.services.async_call(
         DOMAIN,
         services.SERVICE_RUN_CONTROL_TEST,
-        {"device_id": inverter.device_id, "confirm": True, "mode": "import_limit"},
+        {"device_id": inverter.device_id, "confirm": True, "mode": mode},
         blocking=True,
     )
 
-    inverter.control_test.async_start.assert_called_once_with(
-        None, ControlTestMode.IMPORT_LIMIT
-    )
+    inverter.control_test.async_start.assert_called_once_with(None, expected)
 
 
-async def test_an_unknown_control_test_mode_is_refused(
-    hass: HomeAssistant, inverter: SimpleNamespace
+@pytest.mark.parametrize("mode", ("everything", ["methods", "everything"], []))
+async def test_an_unknown_or_no_control_test_mode_is_refused(
+    hass: HomeAssistant, inverter: SimpleNamespace, mode: str | list[str]
 ) -> None:
     with pytest.raises(vol.Invalid):
         await hass.services.async_call(
             DOMAIN,
             services.SERVICE_RUN_CONTROL_TEST,
-            {"device_id": inverter.device_id, "confirm": True, "mode": "everything"},
+            {"device_id": inverter.device_id, "confirm": True, "mode": mode},
             blocking=True,
         )
 
@@ -389,3 +405,36 @@ async def test_naming_the_inverter_twice_says_so(
             entity_id=_battery_mode_entity(hass, inverter.entry),
             mode="automatic",
         )
+
+
+@pytest.mark.parametrize(
+    ("action", "modes"),
+    (
+        ("set_battery_command", list(ControlFeature)),
+        ("run_control_test", list(RUN_ORDER)),
+    ),
+)
+def test_the_mode_labels_in_the_form_match_the_translations(
+    action: str, modes: list[str]
+) -> None:
+    """They show until the translations load, and the control test's in run order."""
+    folder = Path(services.__file__).parent
+    actions = load_yaml_dict(str(folder / "services.yaml"))
+    select = actions[action]["fields"]["mode"]["selector"]["select"]
+    strings = json.loads((folder / "translations" / "en.json").read_text())
+
+    assert [option["value"] for option in select["options"]] == modes
+    assert {o["value"]: o["label"] for o in select["options"]} == strings["selector"][
+        select["translation_key"]
+    ]["options"]
+
+
+@pytest.mark.parametrize("language", ("en", "de"))
+def test_the_battery_command_modes_are_named_as_battery_mode(language: str) -> None:
+    path = Path(services.__file__).parent / "translations" / f"{language}.json"
+    strings = json.loads(path.read_text())
+
+    assert (
+        strings["selector"]["battery_command_mode"]["options"]
+        == strings["entity"]["select"]["battery_mode"]["state"]
+    )

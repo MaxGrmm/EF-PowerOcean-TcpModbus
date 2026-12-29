@@ -40,6 +40,7 @@ from .models import AlertVerbosity
 from .powerocean.models import HoldSupport
 from .powerocean.reading_checks import KEYS as READING_CHECK_KEYS
 from .services import async_setup_services
+from .tools.control_test import control_test_store
 from .tools.firmware_checks import firmware_store
 
 _LOGGER = logging.getLogger(__name__)
@@ -198,6 +199,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> b
             await watchdog.async_start(hass, entry, coordinator, verbosity)
         )
 
+    await coordinator.control_test.async_load()
     if entry.options.get(CONF_FIRMWARE_CHECKS, False):
         entry.async_on_unload(await coordinator.firmware_checks.async_start())
 
@@ -234,3 +236,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     outage.async_forget(hass, entry)
     await state_store(hass, entry.entry_id).async_remove()
     await firmware_store(hass, entry.entry_id).async_remove()
+    await control_test_store(hass, entry.entry_id).async_remove()

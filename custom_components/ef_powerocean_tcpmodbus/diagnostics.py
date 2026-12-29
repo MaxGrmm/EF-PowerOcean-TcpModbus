@@ -97,10 +97,12 @@ async def async_get_config_entry_diagnostics(
             "raw_registers": redact_raw_registers(coordinator.raw_registers),
             # Every energy counter as published and as the device reports it.
             "energy": coordinator.energy_report,
-            # The last control test run here, the report to attach to an issue.
+            # The last control test run here, whatever its outcome, and the last
+            # finished one of each mode, kept across restarts.
             "control_test": {
                 "state": str(coordinator.control_test.state),
                 "last_report": coordinator.control_test.last_report,
+                "reports": coordinator.control_test.reports,
             },
             # The last register scan run here, the report to attach to an issue.
             "register_scan": {

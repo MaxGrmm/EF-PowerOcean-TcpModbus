@@ -84,7 +84,7 @@
           "scan_interval": "How often values are polled (2-30 seconds). Below 10 seconds is best for Modbus Control, as the integration balances the battery power at each poll in emulated mode.",
           "calc_solar_power": "In some inverters, the modbus register delivers 0W of solar power. This switch allows the solar power to be calculated from the individual powers of the string.",
           "calc_grid_energy": "In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch calculates grid import and export from Grid Power instead. An estimate: it can differ from your meter by a few percent.",
-          "alert_verbosity": "How much the integration raises in Settings \u2192 Repairs. Essential: only what you must act on, such as an inverter that stopped updating. Readings: also readings that cannot be trusted. Detailed: also the connection's health, such as frequent reconnects or late polls. Debug: also every warning and error the integration logs. Each alert can be ignored. Setting it back to Essential forgets the ignored alerts.",
+          "alert_verbosity": "How much the integration raises in Settings → Repairs. Essential: only what you must act on, such as an inverter that stopped updating. Readings: also readings that cannot be trusted. Detailed: also the connection's health, such as frequent reconnects or late polls. Debug: also every warning and error the integration logs. Each alert can be ignored. Setting it back to Essential forgets the ignored alerts.",
           "firmware_checks": "Reads all registers once in the background, and again after each firmware update of the inverter, and shows which registers were added or removed. Also offers the control test in Settings → Repairs for each firmware. The control test never starts by itself.",
           "battery_reserve": "Native: the same setting as the backup reserve in the EcoFlow app. A change in either shows in both, and the inverter keeps it itself, charging from the grid when below it. Emulated: the integration keeps a reserve of its own, separate from the app's, while Modbus Control is on. Not every model and firmware supports native. Switching to native here takes over the app's value.",
           "battery_hold": "Emulated: a +1 W setpoint, under which the battery swings a few hundred watts with each load step. Native: the inverter's battery power switch keeps the battery at 0 W, also if Home Assistant goes down while holding. Only the PowerOcean Plus is shown to follow it for now, so Emulated is the default on all other models."
@@ -102,11 +102,11 @@
               "remove_corrections": "Reset all totals to the inverter's values"
             },
             "data_description": {
-              "grid_import_total": "Shown as \u201cFrom grid\u201d in [EcoFlow's portal]({portal_url}).",
-              "grid_export_total": "Shown as \u201cTo grid\u201d in [EcoFlow's portal]({portal_url}).",
-              "bat_charged_total": "Shown as \u201cTo battery\u201d in [EcoFlow's portal]({portal_url}).",
-              "bat_discharged_total": "Shown as \u201cFrom battery\u201d in [EcoFlow's portal]({portal_url}).",
-              "solar_total": "Shown as \u201cFrom solar\u201d in [EcoFlow's portal]({portal_url}).",
+              "grid_import_total": "Shown as “From grid” in [EcoFlow's portal]({portal_url}).",
+              "grid_export_total": "Shown as “To grid” in [EcoFlow's portal]({portal_url}).",
+              "bat_charged_total": "Shown as “To battery” in [EcoFlow's portal]({portal_url}).",
+              "bat_discharged_total": "Shown as “From battery” in [EcoFlow's portal]({portal_url}).",
+              "solar_total": "Shown as “From solar” in [EcoFlow's portal]({portal_url}).",
               "remove_corrections": "Removes every correction, so each total shows what the inverter reports. The values above are ignored."
             }
           }
@@ -115,7 +115,7 @@
     },
     "error": {
       "invalid_energy_total": "Enter each energy total as a number, with a comma or a point for decimals and without thousands separators.",
-      "energy_total_lowered": "This would lower a total. Home Assistant records a drop as negative energy, or, if it is more than 10%, as a new meter that adds the whole value to the Energy dashboard. Check the values, then submit again to save them anyway. You can correct the history afterwards under Developer tools \u2192 Statistics \u2192 Adjust sum."
+      "energy_total_lowered": "This would lower a total. Home Assistant records a drop as negative energy, or, if it is more than 10%, as a new meter that adds the whole value to the Energy dashboard. Check the values, then submit again to save them anyway. You can correct the history afterwards under Developer tools → Statistics → Adjust sum."
     }
   },
   "issues": {
@@ -141,7 +141,7 @@
         "step": {
           "init": {
             "title": "Energy totals held for over a day",
-            "description": "These lifetime energy totals have been held for more than 24 hours, because the inverter reports a value the integration does not consider plausible:\n\n{totals}\n\nThis usually means the inverter reset its counter, or a wrong value was accepted earlier.\n\n**Keep Home Assistant's totals** if the inverter reset its counter. Each total stays at its value in Home Assistant and counts on from there: the difference to the inverter is added to every reading from now on, and the Energy dashboard continues without a jump. You can match the totals to EcoFlow's portal later under the integration's [settings]({settings_page}): choose Configure, and on the second page open Correct energy totals.\n\n**Switch to the inverter's totals** sets each total to the inverter's value and counts on from there. The Energy dashboard records the difference in one step. If the inverter's value is lower, Home Assistant records the drop as negative energy, or, if it is more than 10% lower, as a new meter that adds the whole value. You can correct the history afterwards under Developer tools \u2192 Statistics \u2192 Adjust sum.\n\nIf you believe these values are wrong, choose neither. Instead, open the inverter's [device page]({device_page}), choose **Download diagnostics** from its \u22ee menu, and attach the file to this [bug report]({report_url}), which is already filled in.",
+            "description": "These lifetime energy totals have been held for more than 24 hours, because the inverter reports a value the integration does not consider plausible:\n\n{totals}\n\nThis usually means the inverter reset its counter, or a wrong value was accepted earlier.\n\n**Keep Home Assistant's totals** if the inverter reset its counter. Each total stays at its value in Home Assistant and counts on from there: the difference to the inverter is added to every reading from now on, and the Energy dashboard continues without a jump. You can match the totals to EcoFlow's portal later under the integration's [settings]({settings_page}): choose Configure, and on the second page open Correct energy totals.\n\n**Switch to the inverter's totals** sets each total to the inverter's value and counts on from there. The Energy dashboard records the difference in one step. If the inverter's value is lower, Home Assistant records the drop as negative energy, or, if it is more than 10% lower, as a new meter that adds the whole value. You can correct the history afterwards under Developer tools → Statistics → Adjust sum.\n\nIf you believe these values are wrong, choose neither. Instead, open the inverter's [device page]({device_page}), choose **Download diagnostics** from its ⋮ menu, and attach the file to this [bug report]({report_url}), which is already filled in.",
             "menu_options": {
               "keep_shown": "Keep Home Assistant's totals",
               "take_device": "Switch to the inverter's totals"
@@ -306,6 +306,17 @@
         "readings": "Readings",
         "detailed": "Detailed",
         "debug": "Debug"
+      }
+    },
+    "battery_command_mode": {
+      "options": {
+        "automatic": "Automatic",
+        "hold_battery": "Hold battery",
+        "charge_battery": "Charge battery",
+        "discharge_battery": "Discharge battery",
+        "export_to_grid": "Export to grid",
+        "import_from_grid": "Import from grid",
+        "export_solar_first": "Export solar first"
       }
     },
     "control_test_mode": {
@@ -718,7 +729,10 @@
         "name": "Control Test",
         "state": {
           "idle": "Idle",
-          "running": "Running",
+          "testing_methods": "Testing control methods",
+          "testing_battery_reserve": "Testing battery reserve register",
+          "testing_import_limit": "Testing import limit",
+          "testing_battery_switch": "Testing battery power switch",
           "done": "Done",
           "aborted": "Aborted",
           "failed": "Failed"
@@ -845,7 +859,7 @@
     },
     "run_control_test": {
       "name": "Run control test",
-      "description": "Checks how this inverter's firmware follows Modbus control and writes a report to attach to a GitHub issue. The mode chooses what is checked: the control methods, the battery power switch, the grid import limit or the battery reserve register. If Modbus Control is on, the selected battery mode pauses for the test and resumes after it. At the end the inverter is on the default method, the switch and the reserve are as before, and the EcoFlow app is in control. Takes 10 to 15 minutes. The action returns at once; the Control Test sensor follows the run and shows its checklist, and a notification says when the report is ready.",
+      "description": "Checks how this inverter's firmware follows Modbus control and writes a report to attach to a GitHub issue. Each mode checks something else: the control methods, the battery power switch, the grid import limit or the battery reserve register. If Modbus Control is on, the selected battery mode pauses for the test and resumes after it. At the end the inverter is on the default method, the switch and the reserve are as before, and the EcoFlow app is in control. Takes 5 to 20 minutes for each mode. The action returns at once; the Control Test sensor follows the run and shows its checklist, and a notification says when the reports are ready.",
       "fields": {
         "device_id": {
           "name": "Inverter",
@@ -855,17 +869,17 @@
           "name": "Inverter entity",
           "description": "Any entity of the inverter, such as its Battery Mode, instead of the inverter itself."
         },
-        "confirm": {
-          "name": "Confirm",
-          "description": "Must be on. The test writes control commands and pauses any selected battery mode, so the battery charges and discharges and power flows to and from the grid."
-        },
         "mode": {
           "name": "Mode",
-          "description": "What the test checks. See docs/battery-control.md for the checklist of each mode."
+          "description": "What the test checks. Several modes run one after the other, in the order listed. See docs/battery-control.md for the checklist of each mode."
         },
         "power": {
           "name": "Test power",
-          "description": "For the methods and battery switch modes, the power of each command, 600 to 3000 W (default 1500 W). For the import limit, the highest grid draw to try, up to 10000 W (default 5000 W) and never above the Grid Power Max option."
+          "description": "For the methods and battery switch modes, the power of each command, 600 to 3000 W (default 1500 W). For the import limit, the highest grid draw to try, up to 10000 W (default 5000 W) and never above the Grid Power Max option. Leave it out to use the default of each mode."
+        },
+        "confirm": {
+          "name": "Confirm",
+          "description": "Must be on. The test writes control commands and pauses any selected battery mode, so the battery charges and discharges and power flows to and from the grid."
         }
       }
     },

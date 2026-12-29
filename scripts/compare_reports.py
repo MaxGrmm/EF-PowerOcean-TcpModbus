@@ -5,8 +5,8 @@
 
 A report is any of: the JSON the run_control_test action saves under
 config/ef_powerocean_tcpmodbus/, the integration's diagnostics download (its last
-control test is taken), the action's response copied from Developer Tools as YAML,
-or the file control_feature_scan.py --json writes.
+test of the control methods is taken), the action's response copied from Developer
+Tools as YAML, or the file control_feature_scan.py --json writes.
 
 Only behaviour that changed is listed. Lines marked ! are likely the firmware: a
 method that is no longer followed, a method no longer reported, a ramp that got
@@ -41,10 +41,13 @@ def load(path: str) -> dict[str, Any]:
 
     if isinstance(content, dict) and "features" in content:
         return content
-    # A diagnostics download keeps the last report under data.control_test.
-    report = ((content or {}).get("data") or {}).get("control_test", {})
-    if isinstance(report, dict) and (last := report.get("last_report")):
-        return last
+    # A diagnostics download keeps the reports under data.control_test. Only the
+    # control methods can be compared.
+    saved = ((content or {}).get("data") or {}).get("control_test") or {}
+    if report := (saved.get("reports") or {}).get("methods") or saved.get(
+        "last_report"
+    ):
+        return report
     sys.exit(f"{path} holds no control test report.")
 
 

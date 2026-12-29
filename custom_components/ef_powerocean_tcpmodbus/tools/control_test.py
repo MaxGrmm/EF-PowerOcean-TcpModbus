@@ -16,6 +16,9 @@ confirmation set. With Modbus Control on, the test takes over from the control m
 which refuses every command while it runs and sends the selected mode again after.
 It refuses to start only while another controller holds the inverter.
 
+One run can take several modes, one after the other. Each makes a report of its own,
+and the last finished report of each mode is kept across restarts.
+
 The readings come from the coordinator's own polls, so the test adds writes but no
 reads of its own.
 """
@@ -26,21 +29,28 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.components import persistent_notification
 from homeassistant.const import __version__ as HA_VERSION
-from homeassistant.core import CALLBACK_TYPE, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt
 
-from ..const import DOMAIN, EVENT_CONTROL_TEST_FINISHED, EVENT_CONTROL_TEST_STARTED
+from ..const import (
+    DOMAIN,
+    EVENT_CONTROL_TEST_FINISHED,
+    EVENT_CONTROL_TEST_STARTED,
+    STORAGE_VERSION,
+)
 from ..heartbeat import Heartbeat
 from ..modbus import ModbusRejected
 from ..powerocean import control_test_checks as checks
@@ -55,6 +65,7 @@ from ..powerocean.const import (
     SWITCH_AFTER_METHOD_S,
 )
 from ..powerocean.control_test_checks import (
+    RUN_ORDER,
     CheckResult,
     CheckVerdict,
     ControlTestMode,
@@ -113,7 +124,11 @@ SCRIPT_ONLY: Final = {
 
 class ControlTestState(StrEnum):
     IDLE = "idle"
-    RUNNING = "running"
+    # While it runs, the mode it is at.
+    TESTING_METHODS = "testing_methods"
+    TESTING_BATTERY_RESERVE = "testing_battery_reserve"
+    TESTING_IMPORT_LIMIT = "testing_import_limit"
+    TESTING_BATTERY_SWITCH = "testing_battery_switch"
     DONE = "done"
     ABORTED = "aborted"
     FAILED = "failed"
@@ -137,6 +152,13 @@ class Timing:
     reserve_s: float = checks.RESERVE_S
     release_s: float = checks.RELEASE_S
     switch_after_method_s: float = SWITCH_AFTER_METHOD_S
+
+
+def control_test_store(
+    hass: HomeAssistant, entry_id: str
+) -> Store[dict[str, dict[str, Any]]]:
+    """Return the store that keeps an entry's last report of each mode."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.control_tests")
 
 
 class AbortTest(Exception):
@@ -168,7 +190,11 @@ class ControlTest:
         self._state = ControlTestState.IDLE
         self._step = ""
         self._progress = (0, 0)
-        self._mode = ControlTestMode.METHODS
+        # The modes of the run, in order, and the reports it made so far.
+        self._modes: list[ControlTestMode] = [ControlTestMode.METHODS]
+        self._run_reports: list[ControlTestReport] = []
+        # The last finished report of each mode.
+        self._reports: dict[str, dict[str, Any]] = {}
         # What the other modes leave to undo, whatever ends the run.
         self._switch_set = False
         # Set once a switch was lifted without a heartbeat, which can leave the
@@ -177,6 +203,7 @@ class ControlTest:
         self._reserve_original: int | None = None
         self._started_at: datetime | None = None
         self._finished_at: datetime | None = None
+        self._expected_end: datetime | None = None
         self._report: ControlTestReport | None = None
         self._report_path: str | None = None
         self._heartbeat: Heartbeat | None = None
@@ -203,25 +230,47 @@ class ControlTest:
         return self._report.to_dict() if self._report else None
 
     @property
+    def reports(self) -> dict[str, dict[str, Any]]:
+        """Return the last finished report of each mode, from earlier runs too."""
+        return self._reports
+
+    @property
+    def _store(self) -> Store[dict[str, dict[str, Any]]]:
+        coordinator = self._coordinator
+        return control_test_store(coordinator.hass, coordinator.config_entry.entry_id)
+
+    async def async_load(self) -> None:
+        """Load the reports saved before a restart."""
+        self._reports = await self._store.async_load() or {}
+
+    @property
     def attributes(self) -> dict[str, Any]:
         done, total = self._progress
         report = self._report
-        found = {c["key"]: c["verdict"] for c in report.checks} if report else {}
+        found = {c["key"]: c["verdict"] for r in self._run_reports for c in r.checks}
         return {
-            "mode": str(self._mode),
+            "mode": report.mode if report else str(self._modes[0]),
+            "modes": [str(mode) for mode in self._modes],
             "checklist": [
                 {"check": name, "result": found.get(key)}
-                for key, name in checks.checklist(self._mode)
+                for mode in self._modes
+                for key, name in checks.checklist(mode)
             ]
             or None,
             "step": self._step or None,
             "progress": f"{done}/{total}" if total else None,
             "started_at": self._started_at,
+            "expected_end": self._expected_end if self.running else None,
             "finished_at": self._finished_at,
             "firmware_version": report.firmware_version if report else None,
             "report_file": self._report_path,
             "abort_reason": report.abort_reason if report else None,
-            "verdicts": report.summary() if report else None,
+            "verdicts": {
+                name: verdict
+                for r in self._run_reports
+                for name, verdict in r.summary().items()
+            }
+            or None,
         }
 
     # ── Starting and stopping ─────────────────────────────────────────────────
@@ -256,22 +305,22 @@ class ControlTest:
     def async_start(
         self,
         power: float | None = None,
-        mode: ControlTestMode = ControlTestMode.METHODS,
+        modes: Sequence[ControlTestMode] = (ControlTestMode.METHODS,),
     ) -> None:
-        """Start a run in the background."""
-        power = run_power(mode, power)
+        """Start a run of these modes in the background, in RUN_ORDER."""
+        runs = [(mode, run_power(mode, power)) for mode in RUN_ORDER if mode in modes]
         self.check_preconditions()
         self._task = self._coordinator.hass.async_create_background_task(
-            self._async_run(power, mode), name=f"{DOMAIN} control test"
+            self._async_run(runs), name=f"{DOMAIN} control test"
         )
 
     async def async_run(
         self,
         power: float | None = None,
-        mode: ControlTestMode = ControlTestMode.METHODS,
+        modes: Sequence[ControlTestMode] = (ControlTestMode.METHODS,),
     ) -> dict[str, Any]:
-        """Run the test to its end and return the report, for callers that wait."""
-        self.async_start(power, mode)
+        """Run the test to its end and return its last report, for callers that wait."""
+        self.async_start(power, modes)
         assert self._task is not None
         return await asyncio.shield(self._task)
 
@@ -286,32 +335,70 @@ class ControlTest:
 
     # ── The run ──────────────────────────────────────────────────────────────
 
-    async def _async_run(self, power: float, mode: ControlTestMode) -> dict[str, Any]:
+    async def _async_run(
+        self, runs: Sequence[tuple[ControlTestMode, float]]
+    ) -> dict[str, Any]:
+        """Run each mode with its power. One that does not finish ends the run."""
         coordinator = self._coordinator
         loop = asyncio.get_running_loop()
         self._loop_start = loop.time()
-        self._state = ControlTestState.RUNNING
         self._started_at, self._finished_at = dt.now(), None
-        self._report_path = None
-        self._wrote = self._switch_set = self._needs_clean_lift = False
-        self._reserve_original = None
-        self._mode = mode
-        tests = list(CORE_TESTS)
-        self._progress = (0, len(tests) + 2)
-        if mode is not ControlTestMode.METHODS:
-            self._progress = (0, len(checks.checklist(mode)))
-        report = self._report = await self._new_report(power, mode)
-        saver = False
-        originals: dict[str, int] = {}
+        self._modes = [mode for mode, _ in runs]
+        self._run_reports = []
+        self._report = None
+        self._progress = (0, sum(_step_count(mode) for mode in self._modes))
+        self._enter_mode(self._modes[0])
+        paths: list[str] = []
+        state = ControlTestState.DONE
 
-        report.parameters["took_over_modbus_control"] = coordinator.control.enabled
+        self.dismiss_notification()
+        # Held across the modes, so the selected battery mode does not resume between
+        # them.
+        took_over = coordinator.control.enabled
         await coordinator.control.async_begin_test()
         # Polled for the run even with their entities disabled; the next poll
         # follows at once, and is the first one read below.
         release = coordinator.async_require(
             REQUIRED_KEYS | {BATTERY_RESERVE_REGISTER_KEY}
         )
-        self.dismiss_notification()
+        try:
+            for mode, power in runs:
+                state = await self._async_run_mode(mode, power, took_over)
+                if self._report_path:
+                    paths.append(self._report_path)
+                if state is not ControlTestState.DONE:
+                    break
+        except asyncio.CancelledError:
+            # Between two modes, where the inverter is already handed back.
+            if task := asyncio.current_task():
+                task.uncancel()
+            state = ControlTestState.ABORTED
+        finally:
+            release()
+            coordinator.control.end_test()
+
+        self._state = state
+        self._finished_at = dt.now()
+        self._set_step("")
+        self._notify(paths)
+        return self.last_report or {}
+
+    async def _async_run_mode(
+        self, mode: ControlTestMode, power: float, took_over: bool
+    ) -> ControlTestState:
+        """Run one mode, leave the inverter as found, and save the report."""
+        coordinator = self._coordinator
+        self._enter_mode(mode)
+        self._report_path = None
+        self._wrote = self._switch_set = self._needs_clean_lift = False
+        self._reserve_original = None
+        tests = list(CORE_TESTS)
+        report = self._report = await self._new_report(power, mode)
+        self._run_reports.append(report)
+        saver = False
+        originals: dict[str, int] = {}
+
+        report.parameters["took_over_modbus_control"] = took_over
         self._fire(EVENT_CONTROL_TEST_STARTED, {"power": power, "mode": str(mode)})
         try:
             frame = await self._next_frame()
@@ -343,45 +430,38 @@ class ControlTest:
                     )
                     for test in tests
                 ]
-            report.outcome = str(ControlTestState.DONE)
-            self._state = ControlTestState.DONE
+            state = ControlTestState.DONE
         except asyncio.CancelledError:
             # Taken as the request to stop: what follows still has to run.
             if task := asyncio.current_task():
                 task.uncancel()
-            report.outcome = str(ControlTestState.ABORTED)
             report.abort_reason = "cancelled"
-            self._state = ControlTestState.ABORTED
+            state = ControlTestState.ABORTED
         except AbortTest as reason:
-            report.outcome = str(ControlTestState.ABORTED)
             report.abort_reason = str(reason)
-            self._state = ControlTestState.ABORTED
+            state = ControlTestState.ABORTED
         except Exception as err:
             _LOGGER.exception("The control test failed")
-            report.outcome = str(ControlTestState.FAILED)
             report.abort_reason = repr(err)
-            self._state = ControlTestState.FAILED
+            state = ControlTestState.FAILED
         finally:
             await self._restore(saver, originals)
-            release()
-            coordinator.control.end_test()
 
-        self._finished_at = dt.now()
-        report.finished_at = self._finished_at.isoformat()
-        self._set_step("")
+        report.outcome = str(state)
+        report.finished_at = dt.now().isoformat()
         await self._save(report)
-        self._notify(report)
+        self._set_step("")
         self._fire(
             EVENT_CONTROL_TEST_FINISHED,
             {
+                "mode": report.mode,
                 "outcome": report.outcome,
                 "abort_reason": report.abort_reason,
                 "verdicts": report.summary(),
                 "report_file": self._report_path,
             },
         )
-        coordinator.async_update_listeners()
-        return report.to_dict()
+        return state
 
     async def _new_report(
         self, power: float, mode: ControlTestMode
@@ -1020,6 +1100,13 @@ class ControlTest:
 
     # ── Reporting ────────────────────────────────────────────────────────────
 
+    def _enter_mode(self, mode: ControlTestMode) -> None:
+        """Show the mode the run is at, and when the ones left should be done."""
+        self._state = ControlTestState(f"testing_{mode}")
+        left = self._modes[self._modes.index(mode) :]
+        minutes = sum(checks.MODE_MINUTES[mode] for mode in left)
+        self._expected_end = dt.now() + timedelta(minutes=minutes)
+
     def _set_step(self, step: str) -> None:
         self._step = step
         self._coordinator.async_update_listeners()
@@ -1039,25 +1126,25 @@ class ControlTest:
             self._coordinator.hass, self._notification_id()
         )
 
-    def _notify(self, report: ControlTestReport) -> None:
+    def _notify(self, paths: Sequence[str]) -> None:
         """Say the run the user started has ended, as they may have left the page."""
-        counts: dict[str, int] = {}
-        for verdict in report.summary().values():
-            counts[verdict] = counts.get(verdict, 0) + 1
-        lines = [
-            f"Firmware {report.firmware_version}: "
-            + (
-                ", ".join(
-                    f"{count} {verdict.replace('_', ' ')}"
-                    for verdict, count in sorted(counts.items())
-                )
-                if report.outcome == ControlTestState.DONE
-                else f"{report.outcome}, {report.abort_reason}"
-            )
-            + "."
-        ]
-        if self._report_path:
-            lines.append(f"The report is saved as `{self._report_path}`.")
+        reports = self._run_reports
+        firmware = self._coordinator.identity.firmware_version
+        if len(self._modes) == 1:
+            lines = [f"Firmware {firmware}: {_result(r)}." for r in reports]
+        else:
+            done = {report.mode: _result(report) for report in reports}
+            lines = [
+                f"Firmware {firmware}:",
+                "\n".join(
+                    f"- `{mode}`: {done.get(str(mode), 'not run')}"
+                    for mode in self._modes
+                ),
+            ]
+        if paths:
+            files = ", ".join(f"`{path}`" for path in paths)
+            what = "report is" if len(paths) == 1 else "reports are"
+            lines.append(f"The {what} saved as {files}.")
         lines.append(
             f"To share it, open the inverter's {device_page(self._coordinator)}, "
             "choose **Download diagnostics** from its ⋮ menu, and attach the file to a "
@@ -1077,13 +1164,20 @@ class ControlTest:
         )
 
     async def _save(self, report: ControlTestReport) -> None:
-        """Keep the report beside the configuration, named for what was tested."""
+        """Keep the report beside the configuration, named for what was tested.
+
+        A finished one also replaces the mode's last in the diagnostics.
+        """
         hass = self._coordinator.hass
         stamp = dt.now().strftime("%Y%m%d-%H%M%S")
         firmware = (report.firmware_version or "unknown").replace("/", "-")
-        name = f"control_test_{report.model}_{firmware}_{stamp}.json"
+        name = f"control_test_{report.model}_{firmware}_{report.mode}_{stamp}.json"
         path = Path(hass.config.path(REPORT_DIRECTORY, name))
         content = json.dumps(report.to_dict(), indent=2, default=str)
+
+        if report.outcome == ControlTestState.DONE:
+            self._reports = {**self._reports, report.mode: json.loads(content)}
+            await self._store.async_save(self._reports)
 
         def _write() -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -1097,12 +1191,31 @@ class ControlTest:
         self._report_path = str(path)
 
 
+def _result(report: ControlTestReport) -> str:
+    """Return how many of each verdict a report has, or why it ended early."""
+    if report.outcome != ControlTestState.DONE:
+        return f"{report.outcome}, {report.abort_reason}"
+    counts = Counter(report.summary().values())
+    return ", ".join(
+        f"{count} {verdict.replace('_', ' ')}"
+        for verdict, count in sorted(counts.items())
+    )
+
+
+def _step_count(mode: ControlTestMode) -> int:
+    """Return the steps a mode's progress counts."""
+    if mode is ControlTestMode.METHODS:
+        return len(CORE_TESTS) + 2  # Taking control and handing back.
+    return len(checks.checklist(mode))
+
+
 def run_power(mode: ControlTestMode, power: float | None) -> float:
     """Return the power a run uses, refusing one outside the mode's range."""
     high, default = MAX_TEST_POWER_W, DEFAULT_TEST_POWER_W
     if mode is ControlTestMode.IMPORT_LIMIT:
         high, default = checks.MAX_IMPORT_LIMIT_W, checks.DEFAULT_IMPORT_LIMIT_W
-    if power is None:
+    # The reserve takes no power, so one meant for another mode of the run is fine.
+    if power is None or mode is ControlTestMode.BATTERY_RESERVE:
         return float(default)
     if not MIN_TEST_POWER_W <= power <= high:
         raise ServiceValidationError(
