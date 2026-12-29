@@ -56,15 +56,23 @@ run_control_test:
       selector:
         boolean:
     mode:
-      default: methods
+      default:
+        - methods
       selector:
         select:
+          multiple: true
           translation_key: control_test_mode
+          # Labels as in translations/en.json: Home Assistant shows these until it
+          # has loaded the translations, and the bare values without them.
           options:
-            - methods
-            - battery_switch
-            - import_limit
-            - battery_reserve
+            - value: methods
+              label: Control methods
+            - value: battery_reserve
+              label: Battery reserve register
+            - value: import_limit
+              label: Import limit
+            - value: battery_switch
+              label: Battery power switch
     power:
       selector:
         number:

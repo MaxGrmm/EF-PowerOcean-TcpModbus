@@ -276,24 +276,26 @@ EcoFlow firmware updates can change how the inverter follows Modbus control. The
 **Run control test** action checks this and writes a report that you can attach to an
 issue. Then a change in behaviour shows before it surprises an automation.
 
-1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_control_test), with **Confirm** on. Select a **Mode** (the default is `methods`):
+1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_control_test), with **Confirm** on. Select one or more **Modes** (the default is `methods`):
 
    ```yaml
    action: ef_powerocean_tcpmodbus.run_control_test
    data:
      confirm: true
-     mode: methods
-     power: 1500
+     mode:
+       - methods
+       - battery_reserve
    ```
 
 2. Follow the **Control Test** sensor (diagnostic), or wait for the notification. The
-   sensor's `checklist` attribute shows each check of the mode and its result when
+   sensor's `checklist` attribute shows each check of the modes and its result when
    it is done.
 3. When it shows **Done**, open a
    [Control test report](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=control_test_report.yml) issue and
    attach the report: either **Download diagnostics** on the device page, or the file
    named in the sensor's `report_file` attribute, under
-   `config/ef_powerocean_tcpmodbus/`.
+   `config/ef_powerocean_tcpmodbus/`. The download has the last finished report of
+   each mode, kept across restarts, so you can also run the modes on different days.
 
 Modbus Control can stay on: a selected battery mode pauses for the test, Control
 Status shows **Control test**, and the mode is sent again when the test ends. The
@@ -332,14 +334,17 @@ and are part of the diagnostics download.
 ### Modes
 
 Each mode checks a behaviour that the integration cannot yet confirm on every model.
+Several modes in one run go in the order of this table, whatever order you select them
+in, and each makes its own report. If one is cancelled or stops early, the rest do not
+run. **Power** applies to every mode that takes one; leave it out for the defaults.
 Except for `methods`, use them only if you can watch the inverter for the full run.
 
 | Mode                | Time    | Power                         | Checks                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------- | ------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `methods` (default) | ~10 min | 600-3000 W, default 1500 W    | Each control method in each direction, the heartbeat and the hand back.                                                                                                                                                                                                                                                                                                                |
-| `battery_switch`    | ~20 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Switch 3 right after leaving a charge command, as on a change from Charge battery to Hold battery. Then whether switch 3 stays after the heartbeat stops, and lifts without one. Ends with switch 3 set and lifted under a heartbeat, and a check that the battery covers the house again. |
-| `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                                                                                                                                                                                                                                     |
 | `battery_reserve`   | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                                                                                                                                                                                                                                 |
+| `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                                                                                                                                                                                                                                     |
+| `battery_switch`    | ~20 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Switch 3 right after leaving a charge command, as on a change from Charge battery to Hold battery. Then whether switch 3 stays after the heartbeat stops, and lifts without one. Ends with switch 3 set and lifted under a heartbeat, and a check that the battery covers the house again. |
 
 - `battery_switch` expects what EcoFlow describes: 1 stops charging, 2 stops
   discharging, 3 stops both. The checks in Automatic need the house to use more than

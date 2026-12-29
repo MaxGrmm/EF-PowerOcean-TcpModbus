@@ -179,6 +179,8 @@ def finish_test(
     report = ControlTestReport(**values)
     report.features = [FeatureResult.for_test(CORE_TESTS[0], verdict, "for the test")]
     coordinator.control_test._report = report
+    if report.outcome == "done":
+        coordinator.control_test._reports[report.mode] = report.to_dict()
     coordinator.control_test._finished_at = dt.now()
     coordinator.async_update_listeners()
     coordinator.repair_offers.update()
@@ -454,6 +456,29 @@ async def test_a_finished_control_test_ends_the_offer_and_is_kept(
     assert notification(hass, entry) is None
     await reload(hass, entry)
     assert offers(hass) == []
+
+
+async def test_a_run_of_several_modes_keeps_its_control_methods(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    entry = await set_up()
+    test = entry.runtime_data.control_test
+    # As a run leaves them that did the control methods first, then another mode.
+    test._reports["methods"] = {
+        "mode": "methods",
+        "outcome": "done",
+        "firmware_version": OLD,
+        "created_at": "2026-12-29T12:00:00",
+        "features": [],
+    }
+
+    finish_test(entry, OLD, mode="battery_switch")
+    assert offers(hass) == []
+
+    # A later run of another mode does not count the old one again.
+    kept = entry.runtime_data.firmware_checks.tests
+    finish_test(entry, OLD, mode="import_limit")
+    assert entry.runtime_data.firmware_checks.tests is kept
 
 
 async def test_saved_reports_it_cannot_read_never_stop_the_updates(

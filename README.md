@@ -487,8 +487,8 @@ This integration follows the standard removal process:
    `custom_components/ef_powerocean_tcpmodbus` for a manual installation, then restart
    Home Assistant.
 
-Deleting the entry also deletes the energy counters and control state the integration
-saved. Reports of control tests stay in the `ef_powerocean_tcpmodbus` folder of your
+Deleting the entry also deletes the energy counters, control state and test results the
+integration saved. Reports of control tests stay in the `ef_powerocean_tcpmodbus` folder of your
 configuration directory; delete it if you no longer need them.
 
 ## Technical Details

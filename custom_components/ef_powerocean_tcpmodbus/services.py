@@ -66,8 +66,11 @@ RUN_CONTROL_TEST_SCHEMA: Final = vol.Schema(
     {
         **INVERTER_FIELDS,
         vol.Required(ATTR_CONFIRM): cv.boolean,
-        vol.Optional(ATTR_MODE, default=str(ControlTestMode.METHODS)): vol.In(
-            [str(mode) for mode in ControlTestMode]
+        # One mode, or a list of them.
+        vol.Optional(ATTR_MODE, default=[str(ControlTestMode.METHODS)]): vol.All(
+            cv.ensure_list,
+            vol.Length(min=1),
+            [vol.In([str(mode) for mode in ControlTestMode])],
         ),
         # Each mode checks its own range when the run starts.
         vol.Optional(ATTR_POWER): vol.All(
@@ -138,7 +141,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def async_run_control_test(call: ServiceCall) -> None:
         """Start the control test and return at once.
 
-        A run takes ten to fifteen minutes, depending on the mode. Waiting for it
+        A run takes 5 to 20 minutes for each mode. Waiting for it
         here would tie it to the caller: the app's connection drops when the
         phone locks, and Developer Tools then shows an error for a test that is
         in fact still running. The Control Test sensor follows the run, and a
@@ -150,7 +153,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
             )
         control_test = _coordinator_for(hass, call.data).control_test
         control_test.async_start(
-            call.data.get(ATTR_POWER), ControlTestMode(call.data[ATTR_MODE])
+            call.data.get(ATTR_POWER),
+            [ControlTestMode(mode) for mode in call.data[ATTR_MODE]],
         )
 
     async def async_cancel_control_test(call: ServiceCall) -> None:

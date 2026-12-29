@@ -33,6 +33,18 @@ class ControlTestMode(StrEnum):
     BATTERY_RESERVE = "battery_reserve"
 
 
+# How a run takes several modes. The control methods come first, as the other modes
+# rely on them. The import limit charges the battery, so it follows the reserve, which
+# needs room above the SOC. The switch comes last: it is the one that can leave the
+# battery blocked, which would spoil the modes after it.
+RUN_ORDER: Final = (
+    ControlTestMode.METHODS,
+    ControlTestMode.BATTERY_RESERVE,
+    ControlTestMode.IMPORT_LIMIT,
+    ControlTestMode.BATTERY_SWITCH,
+)
+
+
 class CheckVerdict(StrEnum):
     PASSED = "passed"
     FAILED = "failed"
