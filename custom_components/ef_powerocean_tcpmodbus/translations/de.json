@@ -182,7 +182,7 @@
       }
     },
     "native_reserve_supported": {
-      "title": "Der Wechselrichter unter {host} unterstützt jetzt die native Batteriereserve",
+      "title": "Native Batteriereserve verfügbar für {host}",
       "fix_flow": {
         "step": {
           "init": {

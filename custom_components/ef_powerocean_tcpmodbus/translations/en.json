@@ -182,7 +182,7 @@
       }
     },
     "native_reserve_supported": {
-      "title": "The inverter at {host} now supports the native Battery Reserve",
+      "title": "Native Battery Reserve available for {host}",
       "fix_flow": {
         "step": {
           "init": {
