@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -13,6 +14,7 @@ import pytest
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt
 
 from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
@@ -534,8 +536,24 @@ async def test_several_modes_run_in_order_and_are_all_kept(
         lambda event: finished.append(event.data["mode"]),
     )
 
+    shown: list[str] = []
+    ends = []
+
+    def follow() -> None:
+        if test.running and test.state not in shown:
+            shown.append(str(test.state))
+            ends.append(test.attributes["expected_end"])
+
+    coordinator.async_add_listener(follow)
+
     await test.async_run(None, list(reversed(checks.RUN_ORDER)))
     await hass.async_block_till_done()
+
+    assert shown[:4] == [f"testing_{mode}" for mode in checks.RUN_ORDER]
+    # The fake runs take no time, so each mode done brings the end closer.
+    assert ends[:4] == sorted(ends[:4], reverse=True)
+    assert ends[0] > dt.now() + timedelta(minutes=40)
+    assert test.attributes["expected_end"] is None
 
     assert finished == list(test.reports) == list(checks.RUN_ORDER)
     assert test.state == "done"

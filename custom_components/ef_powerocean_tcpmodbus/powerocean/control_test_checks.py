@@ -43,6 +43,13 @@ RUN_ORDER: Final = (
     ControlTestMode.IMPORT_LIMIT,
     ControlTestMode.BATTERY_SWITCH,
 )
+# About how long each takes, as docs/battery-control.md says.
+MODE_MINUTES: Final = {
+    ControlTestMode.METHODS: 10,
+    ControlTestMode.BATTERY_RESERVE: 5,
+    ControlTestMode.IMPORT_LIMIT: 7,
+    ControlTestMode.BATTERY_SWITCH: 20,
+}
 
 
 class CheckVerdict(StrEnum):

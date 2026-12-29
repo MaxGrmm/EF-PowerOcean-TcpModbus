@@ -32,7 +32,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
@@ -124,7 +124,11 @@ SCRIPT_ONLY: Final = {
 
 class ControlTestState(StrEnum):
     IDLE = "idle"
-    RUNNING = "running"
+    # While it runs, the mode it is at.
+    TESTING_METHODS = "testing_methods"
+    TESTING_BATTERY_RESERVE = "testing_battery_reserve"
+    TESTING_IMPORT_LIMIT = "testing_import_limit"
+    TESTING_BATTERY_SWITCH = "testing_battery_switch"
     DONE = "done"
     ABORTED = "aborted"
     FAILED = "failed"
@@ -199,6 +203,7 @@ class ControlTest:
         self._reserve_original: int | None = None
         self._started_at: datetime | None = None
         self._finished_at: datetime | None = None
+        self._expected_end: datetime | None = None
         self._report: ControlTestReport | None = None
         self._report_path: str | None = None
         self._heartbeat: Heartbeat | None = None
@@ -255,6 +260,7 @@ class ControlTest:
             "step": self._step or None,
             "progress": f"{done}/{total}" if total else None,
             "started_at": self._started_at,
+            "expected_end": self._expected_end if self.running else None,
             "finished_at": self._finished_at,
             "firmware_version": report.firmware_version if report else None,
             "report_file": self._report_path,
@@ -336,12 +342,12 @@ class ControlTest:
         coordinator = self._coordinator
         loop = asyncio.get_running_loop()
         self._loop_start = loop.time()
-        self._state = ControlTestState.RUNNING
         self._started_at, self._finished_at = dt.now(), None
         self._modes = [mode for mode, _ in runs]
         self._run_reports = []
         self._report = None
         self._progress = (0, sum(_step_count(mode) for mode in self._modes))
+        self._enter_mode(self._modes[0])
         paths: list[str] = []
         state = ControlTestState.DONE
 
@@ -382,6 +388,7 @@ class ControlTest:
     ) -> ControlTestState:
         """Run one mode, leave the inverter as found, and save the report."""
         coordinator = self._coordinator
+        self._enter_mode(mode)
         self._report_path = None
         self._wrote = self._switch_set = self._needs_clean_lift = False
         self._reserve_original = None
@@ -1092,6 +1099,13 @@ class ControlTest:
             await self._next_frame()
 
     # ── Reporting ────────────────────────────────────────────────────────────
+
+    def _enter_mode(self, mode: ControlTestMode) -> None:
+        """Show the mode the run is at, and when the ones left should be done."""
+        self._state = ControlTestState(f"testing_{mode}")
+        left = self._modes[self._modes.index(mode) :]
+        minutes = sum(checks.MODE_MINUTES[mode] for mode in left)
+        self._expected_end = dt.now() + timedelta(minutes=minutes)
 
     def _set_step(self, step: str) -> None:
         self._step = step

@@ -729,7 +729,10 @@
         "name": "Control Test",
         "state": {
           "idle": "Idle",
-          "running": "Running",
+          "testing_methods": "Testing control methods",
+          "testing_battery_reserve": "Testing battery reserve register",
+          "testing_import_limit": "Testing import limit",
+          "testing_battery_switch": "Testing battery power switch",
           "done": "Done",
           "aborted": "Aborted",
           "failed": "Failed"

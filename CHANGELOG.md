@@ -12,6 +12,10 @@
 - **Run control test** can run several modes in one go, in a fixed order.
 - The diagnostics download has the last finished control test of each mode, kept across restarts.
 
+### Changed
+
+- **Breaking change:** The Control Test sensor shows what it is testing, such as **Testing import limit**, instead of **Running**, and has an `expected_end` attribute. Automations that wait for `running` need the new states, such as `testing_import_limit`.
+
 ### Fixed
 
 - The modes of **Run control test** show their names at once, not first as `battery_switch`.

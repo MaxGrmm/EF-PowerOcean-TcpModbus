@@ -287,7 +287,9 @@ issue. Then a change in behaviour shows before it surprises an automation.
        - battery_reserve
    ```
 
-2. Follow the **Control Test** sensor (diagnostic), or wait for the notification. The
+2. Follow the **Control Test** sensor (diagnostic), or wait for the notification. It
+   shows the mode being tested, and its attributes the current `step`, the `progress`
+   in steps and about when the run ends (`expected_end`). The
    sensor's `checklist` attribute shows each check of the modes and its result when
    it is done.
 3. When it shows **Done**, open a

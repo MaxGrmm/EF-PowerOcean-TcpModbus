@@ -755,7 +755,16 @@ CONTROL_TEST_SENSOR: Final = EcoflowSensorEntityDescription(
     key="control_test",
     device_class=SensorDeviceClass.ENUM,
     entity_category=EntityCategory.DIAGNOSTIC,
-    options=["idle", "running", "done", "aborted", "failed"],
+    options=[
+        "idle",
+        "testing_methods",
+        "testing_battery_reserve",
+        "testing_import_limit",
+        "testing_battery_switch",
+        "done",
+        "aborted",
+        "failed",
+    ],
 )
 
 

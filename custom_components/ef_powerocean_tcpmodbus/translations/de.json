@@ -729,7 +729,10 @@
         "name": "Steuerungstest",
         "state": {
           "idle": "Bereit",
-          "running": "Läuft",
+          "testing_methods": "Testet Steuerungsmethoden",
+          "testing_battery_reserve": "Testet Reserveregister der Batterie",
+          "testing_import_limit": "Testet Bezugsgrenze",
+          "testing_battery_switch": "Testet Batterieschalter",
           "done": "Fertig",
           "aborted": "Abgebrochen",
           "failed": "Fehlgeschlagen"

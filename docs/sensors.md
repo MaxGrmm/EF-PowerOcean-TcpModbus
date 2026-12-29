@@ -112,7 +112,7 @@ so the integration disables them, and enables them again once a meter reports.
 | Modbus Control       |                                                                | The device is accepting our commands                        |
 | Control Status       |                                                                | What the selected battery mode is achieving                 |
 | Battery Power Switch | Both ways / No charging / No discharging / Held                | The switch last sent, with native Battery Hold (diagnostic) |
-| Control Test         | Idle / Running / Done / Aborted                                | The last run of the control test (diagnostic)               |
+| Control Test         | Idle / Testing and what it tests / Done / Aborted / Failed     | The last run of the control test (diagnostic)               |
 | Reading Check        | Problem / OK                                                   | A check shows readings wrong (diagnostic)                   |
 
 _Operating Mode_ shows the mode set in the EcoFlow app, also while Modbus Control is on.
