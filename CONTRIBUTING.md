@@ -268,7 +268,7 @@ Each Battery Mode is one entry in `MODES` in [plans.py](custom_components/ef_pow
 
 - a `ControlFeature` value in [powerocean/models.py](custom_components/ef_powerocean_tcpmodbus/powerocean/models.py) and a `CONTROL_FEATURES` entry in [powerocean/const.py](custom_components/ef_powerocean_tcpmodbus/powerocean/const.py), with a `default_power` if it has a power setting;
 - its name in the translations and in the `mode` options of [services.yaml](custom_components/ef_powerocean_tcpmodbus/services.yaml);
-- a row in each outcome table in [test_control_behaviour.py](tests/test_control_behaviour.py), and in the mode table in [README.md](README.md).
+- a row in each outcome table in [test_control_behaviour.py](tests/test_control_behaviour.py), in the mode table in [README.md](README.md), and in the picture above it, [battery-modes.svg](docs/images/battery-modes.svg).
 
 ### Entities and Translations
 
