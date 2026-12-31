@@ -26,7 +26,8 @@ step, and can return to Automatic on its own after a set time.
   the IDs under Settings → Devices & services.
 - Placeholders to replace: `switch.your_device` for the device you switch,
   `sensor.electricity_price` for your price sensor (for example from Tibber or Nord
-  Pool), and `notify.mobile_app_your_phone` for your notify service.
+  Pool), `sensor.energy_production_today` for your solar forecast (the name Forecast.Solar
+  uses), and `notify.mobile_app_your_phone` for your notify service.
 - The reacting examples only read values and work with **Modbus Control** off. The
   controlling examples need it on.
 - Run one controller at a time. The controlling examples all set the Battery Mode, so
@@ -215,31 +216,36 @@ actions:
 mode: single
 ```
 
-### Export solar once the battery is nearly full
+### Keep the battery free for the midday peak
 
-Once the battery reaches 90 % during the day, surplus solar goes to the grid up to your
-**Solar Export Limit** until 17:00. Only what is above the limit still charges the
-battery, so nothing is curtailed when production outruns the export. The mode returns
-to Automatic at 17:00 by itself.
+With a limit on your grid export, a battery that is full before noon cannot take the
+midday peak, and that solar is lost. On a sunny day, this exports the morning surplus
+up to your **Solar Export Limit** and stores only what is above it. At 14:00 the mode
+returns to Automatic by itself, and the afternoon sun fills the battery.
+
+It also helps if your export price is better in the morning. Without either, Automatic
+does just as well.
 
 ```yaml
-alias: Export solar once the battery is nearly full
+alias: Keep the battery free for the midday peak
 triggers:
-  - trigger: numeric_state
-    entity_id: sensor.ecoflow_powerocean_battery_soc
-    above: 90
+  - trigger: time
+    at: "07:00:00"
 conditions:
-  - condition: time
-    after: "10:00:00"
-    before: "16:55:00"
+  - condition: numeric_state
+    entity_id: sensor.energy_production_today
+    above: 40
 actions:
   - action: ef_powerocean_tcpmodbus.set_battery_command
     data:
       entity_id: select.ecoflow_powerocean_battery_mode
       mode: export_solar_first
-      expire_in: "{{ (today_at('17:00') - now()).total_seconds() | int }}"
+      expire_in: "{{ (today_at('14:00') - now()).total_seconds() | int }}"
 mode: single
 ```
+
+- The forecast is in kWh. Set the 40 to what your system makes on a sunny day.
+- If the battery is often not full by the evening, use an earlier time than 14:00.
 
 ## Events
 
