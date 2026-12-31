@@ -4,6 +4,8 @@ How the guards, the control status and the battery actions work. Turning on Modb
 Control and choosing a Battery Mode are described in the
 [README](../README.md#battery-control).
 
+![Battery, grid, solar and house power in each battery mode at 3 kW of solar and 1 kW of house use](images/battery-modes.svg)
+
 <!-- toc -->
 
 ## Contents
