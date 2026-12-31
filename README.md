@@ -42,14 +42,14 @@ It reads and controls the inverter directly over your network, without the EcoFl
 
 <table>
   <tr>
-    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-cheap-prices.svg" /><br/><b>Charge at cheap prices</b><br/>Fill the battery from the grid while electricity is cheap.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-from-the-grid-while-power-is-cheap">Example</a></td>
-    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-negative-prices.svg" /><br/><b>Stop export at negative prices</b><br/>Turn off Grid Feed-in while exporting would cost money.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices">Example</a></td>
-    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-surplus-solar.svg" /><br/><b>Use surplus solar</b><br/>Run a heater, pool pump or wallbox while there is solar to spare.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/use-case-cheap-prices.svg" /><br/><b>Charge at cheap prices</b><br/>Fill the battery from the grid while electricity is cheap.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-from-the-grid-while-power-is-cheap">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/use-case-negative-prices.svg" /><br/><b>Stop export at negative prices</b><br/>Turn off Grid Feed-in while exporting would cost money.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/use-case-surplus-solar.svg" /><br/><b>Use surplus solar</b><br/>Run a heater, pool pump or wallbox while there is solar to spare.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar">Example</a></td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-nearly-full.svg" /><br/><b>Export when nearly full</b><br/>Send surplus solar to the grid first and store only the rest.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#export-solar-once-the-battery-is-nearly-full">Example</a></td>
-    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-alerts.svg" /><br/><b>Get alerts</b><br/>Hear about faults, grid outages and a disconnected battery.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults">Example</a></td>
-    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-energy.svg" /><br/><b>Track your energy</b><br/>Use the lifetime totals in Home Assistant's Energy dashboard.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#energy--lifetime">Sensors</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/use-case-nearly-full.svg" /><br/><b>Export when nearly full</b><br/>Send surplus solar to the grid first and store only the rest.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#export-solar-once-the-battery-is-nearly-full">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/use-case-alerts.svg" /><br/><b>Get alerts</b><br/>Hear about faults, grid outages and a disconnected battery.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/use-case-energy.svg" /><br/><b>Track your energy</b><br/>Use the lifetime totals in Home Assistant's Energy dashboard.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#energy--lifetime">Sensors</a></td>
   </tr>
 </table>
 
@@ -60,10 +60,10 @@ All examples are in [docs/automations.md](https://github.com/MaxGrmm/EF-PowerOce
 <table>
   <tr>
     <td valign="top">
-      <img width="380" alt="Controls" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/controls.jpg" />
+      <img width="380" alt="Controls" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/controls.jpg" />
     </td>
     <td valign="top">
-      <img width="380" alt="Configuration" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/configuration.jpg" />
+      <img width="380" alt="Configuration" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/configuration.jpg" />
     </td>
   </tr>
 </table>
@@ -242,7 +242,7 @@ The app then controls the inverter again.
 
 #### Battery modes
 
-<img alt="Battery, grid, solar and house power in each battery mode, with the numbers of the examples below" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/battery-modes.svg" />
+<img alt="Battery, grid, solar and house power in each battery mode, with the numbers of the examples below" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/docs/visual-readme/docs/images/battery-modes.svg" />
 
 | Battery Mode       | Power setting           | Function                                                                                                                                                                                                                                                |
 | ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
