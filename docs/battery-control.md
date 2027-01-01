@@ -46,17 +46,17 @@ Battery Mode to **Hold battery** for a minute and back to **Automatic**.
 
 ## Guards
 
-| Guard           | Stops the battery from       | Off at |
-| --------------- | ---------------------------- | ------ |
-| Charge Limit    | charging above this level    | 100 %  |
-| Battery Reserve | discharging below this level | 0 %    |
+| Guard                | Stops the battery from       | Off at |
+| -------------------- | ---------------------------- | ------ |
+| Battery Charge Limit | charging above this level    | 100 %  |
+| Battery Reserve      | discharging below this level | 0 %    |
 
 The guards apply in every mode and only ever stop the battery, never reverse it. In
-Automatic, the battery can still power the house under the Charge Limit, and still
-charge from solar under the Battery Reserve. A guard releases once the charge has moved
-5 % back, and stays on across a restart until then. Until it does, the battery can
+Automatic, the battery can still power the house under the Battery Charge Limit, and
+still charge from solar under the Battery Reserve. A guard releases once the charge has
+moved 5 % back, and stays on across a restart until then. Until it does, the battery can
 still use that band: charge it took above the reserve can be discharged again down to
-the reserve, and a battery a little below the Charge Limit can refill up to it. Once
+the reserve, and a battery a little below the Battery Charge Limit can refill up to it. Once
 stopped at a limit, it has to move 2 % away first, so a state of charge flickering by a
 percent does not charge and discharge it in turn. Both are off by default.
 
@@ -109,9 +109,9 @@ reserve.
 
 With an emulated reserve, turn on **Charge to Battery Reserve** to also charge from the
 grid up to it, as the app's backup reserve does. Below the reserve the battery then
-charges at the Charge Battery power, whatever mode is selected, and the reserve holds it
-from there. The Charge Limit still applies, and a Charge Battery power of 0 W leaves the
-reserve a floor only. A native reserve does this in the inverter, so it has no such
+charges at the Battery Charge Power, whatever mode is selected, and the reserve holds it
+from there. The Battery Charge Limit still applies, and a Battery Charge Power of 0 W
+leaves the reserve a floor only. A native reserve does this in the inverter, so it has no such
 switch.
 
 While the battery is below the backup reserve set in the EcoFlow app, the inverter
@@ -141,8 +141,8 @@ as clouds pass. See
 
 A **Poll interval** below 10 s is best for Modbus Control; the default is 5 s.
 
-- With an emulated Battery Reserve, or while the Charge Limit stops the battery, the
-  integration balances the battery power itself. It corrects the setpoint only at a
+- With an emulated Battery Reserve, or while the Battery Charge Limit stops the battery,
+  the integration balances the battery power itself. It corrects the setpoint only at a
   poll, so with a longer interval the battery follows the house and the sun later.
 - The inverter closes a connection that is idle for about 10 s. The integration opens it
   again for the next poll, heartbeat or command, so control keeps working.
@@ -157,7 +157,7 @@ A **Poll interval** below 10 s is best for Modbus Control; the default is 5 s.
 | Active                                | The selected mode is working                                     |
 | Ramping                               | The inverter hasn't reached the target yet                       |
 | Limited by inverter                   | The inverter goes the other way or past the target               |
-| Charge limit reached                  | The Charge Limit is stopping the battery                         |
+| Charge limit reached                  | The Battery Charge Limit is stopping the battery                 |
 | Reserve reached                       | The Battery Reserve is stopping the battery                      |
 | Charging to battery reserve           | Charge to Battery Reserve is charging up to it                   |
 | Below solar export limit              | Export solar first is exporting the whole surplus                |
@@ -201,8 +201,8 @@ itself:
 
 A check counts once it fails three polls in a row. While one does, control hands the
 inverter its own self-consumption and resumes the selected mode once it passes again.
-A frame whose readings contradict each other never moves the Charge Limit or Battery
-Reserve, so one bad read can't set them off.
+A frame whose readings contradict each other never moves the Battery Charge Limit or
+Battery Reserve, so one bad read can't set them off.
 
 The checks run whether or not Modbus Control is on, since a bad reading also misleads
 the sensors. A reading a check shows to be wrong, and anything calculated from it,
@@ -242,8 +242,8 @@ attach them to a bug report.
 
 ## Commanding the battery from automations
 
-The **Set battery command** action sets the Battery Mode, its power and the Charge
-Limit in one step:
+The **Set battery command** action sets the Battery Mode, its power and the Battery
+Charge Limit in one step:
 
 ```yaml
 action: ef_powerocean_tcpmodbus.set_battery_command
@@ -257,7 +257,8 @@ data:
 - `power` is required for Charge, Discharge, Export and Import, and optional for Export
   solar first, where it sets the Solar Export Limit. It must be above 0 W and is capped
   at the inverter's maximum.
-- `charge_limit_soc` is optional and applied together with the mode.
+- `charge_limit_soc` is optional and applied together with the mode. It stays set after
+  the mode ends, until you change it.
 - With `expire_in` (60 to 86400 s), the mode returns to Automatic unless the command is
   sent again in time. Control Status shows the deadline as `expires_at`, and the
   `ef_powerocean_tcpmodbus_command_expired` event fires when it passes. Choosing a mode
@@ -358,7 +359,7 @@ Except for `methods`, use them only if you can watch the inverter for the full r
   inverter can ignore a switch that comes right after a method change. A switch with
   nothing to stop, such as switch 2 while the battery charges, shows as
   **inconclusive**.
-- `import_limit` never goes above the **Grid Power Max** option, or above what the
+- `import_limit` never goes above the **Maximum grid power** setting, or above what the
   battery can charge. Make sure that your main fuse is good for the power you set.
   Two steps that stop at the same value show a cap. On an Ocean 2 Plus that was
   a 16 A Circuit Breaker Capacity kept for Modbus mode, fixed with the

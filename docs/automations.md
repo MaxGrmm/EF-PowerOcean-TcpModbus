@@ -5,8 +5,8 @@ then change the entities marked below to match your system.
 
 For your own automations, the
 [Set battery command](battery-control.md#commanding-the-battery-from-automations)
-action is convenient: it sets the Battery Mode, its power and the Charge Limit in one
-step, and can return to Automatic on its own after a set time.
+action is convenient: it sets the Battery Mode, its power and the Battery Charge Limit
+in one step, and can return to Automatic on its own after a set time.
 
 <!-- toc -->
 
@@ -154,9 +154,8 @@ mode: queued
 ### Charge from the grid while power is cheap
 
 Charges the battery from the grid at 3 kW up to 80 % while the price is below
-0.15 €/kWh. The command is resent every five minutes with a 15-minute expiry. When the
-price goes up, it is simply not sent again and the battery returns to Automatic on its
-own. The same happens if Home Assistant restarts or the price sensor stops updating.
+0.15 €/kWh, and leaves the rest of the battery for solar. Once the price goes up, the
+battery returns to Automatic and the **Battery Charge Limit** to 100 %.
 
 ```yaml
 alias: Charge battery while power is cheap
@@ -165,20 +164,35 @@ triggers:
     minutes: /5
   - trigger: state
     entity_id: sensor.electricity_price
-conditions:
-  - condition: numeric_state
-    entity_id: sensor.electricity_price
-    below: 0.15
 actions:
-  - action: ef_powerocean_tcpmodbus.set_battery_command
-    data:
-      entity_id: select.ecoflow_powerocean_battery_mode
-      mode: charge_battery
-      power: 3000
-      charge_limit_soc: 80
-      expire_in: 900
+  - if:
+      - condition: numeric_state
+        entity_id: sensor.electricity_price
+        below: 0.15
+    then:
+      - action: ef_powerocean_tcpmodbus.set_battery_command
+        data:
+          entity_id: select.ecoflow_powerocean_battery_mode
+          mode: charge_battery
+          power: 3000
+          charge_limit_soc: 80
+          expire_in: 900
+    else:
+      - condition: numeric_state
+        entity_id: number.ecoflow_powerocean_battery_charge_limit
+        below: 100
+      - action: ef_powerocean_tcpmodbus.set_battery_command
+        data:
+          entity_id: select.ecoflow_powerocean_battery_mode
+          mode: automatic
+          charge_limit_soc: 100
 mode: single
 ```
+
+- The limit has to be set back, because it stays when a mode ends. If you always use a
+  limit of your own, such as 90 %, put it in place of both 100s.
+- The command is sent again every five minutes and ends by itself after 15. If the
+  automation stops running, the battery does not keep charging.
 
 ### Stop exporting at negative prices
 

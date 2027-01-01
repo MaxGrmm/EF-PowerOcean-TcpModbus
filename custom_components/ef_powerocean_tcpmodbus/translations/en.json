@@ -877,7 +877,7 @@
         },
         "power": {
           "name": "Test power",
-          "description": "For the methods, battery switch and new control modes, the power of each command, 600 to 3000 W (default 1500 W). For the import limit, the highest grid draw to try, up to 10000 W (default 5000 W) and never above the Grid Power Max option. Leave it out to use the default of each mode."
+          "description": "For the methods, battery switch and new control modes, the power of each command, 600 to 3000 W (default 1500 W). For the import limit, the highest grid draw to try, up to 10000 W (default 5000 W) and never above the Maximum grid power setting. Leave it out to use the default of each mode."
         },
         "confirm": {
           "name": "Confirm",
