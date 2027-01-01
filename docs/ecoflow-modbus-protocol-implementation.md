@@ -18,6 +18,7 @@ this integration's register handling.
 - [Connection](#connection)
 - [Data types and word order](#data-types-and-word-order)
 - [How the integration reads](#how-the-integration-reads)
+- [Polling and reconnecting](#polling-and-reconnecting)
 - [Not yet mapped](#not-yet-mapped)
 - [Where the specification and the hardware disagree](#where-the-specification-and-the-hardware-disagree)
 - [Values only available in the Cloud API](#values-only-available-in-the-cloud-api)
@@ -63,14 +64,15 @@ Modbus stays off until the inverter is switched into Modbus control mode:
 
 ## Connection
 
-| Parameter      | Value                                                     |
-| -------------- | --------------------------------------------------------- |
-| Protocol       | Modbus TCP                                                |
-| Port           | 502                                                       |
-| Unit / slave   | 1 (the device answers on effectively any unit ID)         |
-| Functions      | `0x03` read holding registers, `0x06` / `0x10` for writes |
-| Addressing     | Direct 4xxxx addresses (specification address + 40001)    |
-| Address window | 40001–44096, and nothing outside it                       |
+| Parameter       | Value                                                     |
+| --------------- | --------------------------------------------------------- |
+| Protocol        | Modbus TCP                                                |
+| Port            | 502                                                       |
+| Unit / slave    | 1 (the device answers on effectively any unit ID)         |
+| Functions       | `0x03` read holding registers, `0x06` / `0x10` for writes |
+| Addressing      | Direct 4xxxx addresses (specification address + 40001)    |
+| Address window  | 40001–44096, and nothing outside it                       |
+| Tested firmware | 3.0.19.19, and 3.0.20.54 on the PowerOcean Plus           |
 
 The window was measured by probing 0–60000 and bisecting the edges. `0x04` read
 input registers answers over exactly the same range, and `0x01` / `0x02` answer
@@ -158,6 +160,25 @@ the default entities:
 (`energy_in_watt_hours` in the model traits). Over 22 minutes its solar-today
 counter rose by 189 while the solar power register averaged 517 W, which
 integrates to 190 Wh.
+
+## Polling and reconnecting
+
+The integration polls the inverter over your local network every **Poll Interval**
+(5 seconds by default, 2–30 configurable). Each poll reads only the registers that
+enabled entities, the control loop and the reading checks need, so disabling sensors
+you don't use makes polls lighter. The serial number and firmware are read again each
+time the connection opens.
+
+A request the connection loses, such as when the inverter closes an idle connection, is
+sent once more on a new connection. If a poll still fails, the entities become
+unavailable until the next one succeeds. A lost connection is retried within the poll
+after 0, 5, 10 and 20 seconds, then again 30 seconds later. If the inverter can't be
+reached when Home Assistant starts, the setup is retried automatically in the
+background.
+
+With Modbus Control on, a heartbeat is written to the inverter independently of the
+polls, to keep control from passing back to the EcoFlow app. The entities stay
+available while an idle connection is closed: the next write or heartbeat reopens it.
 
 ## Not yet mapped
 

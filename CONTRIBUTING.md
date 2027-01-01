@@ -85,7 +85,7 @@ Keep changes within the layer that owns the behavior and place tests alongside t
 
 Register changes need stronger evidence than a field name or a successful read:
 
-- Read the [technical details](README.md#technical-details) and [protocol notes](docs/ecoflow-modbus-protocol-implementation.md) before changing register handling.
+- Read the [protocol notes](docs/ecoflow-modbus-protocol-implementation.md) before changing register handling.
 - Add decoding and block-planning tests where the change affects either behavior.
 - Treat missing or invalid telemetry as unavailable, as [Reporting a Problem](#reporting-a-problem) describes.
 - Use synthetic values and placeholder identifiers in tests and fixtures.
@@ -196,7 +196,7 @@ Use the portal's `errorName` as the name, and leave out serial numbers.
 
 [scripts/register_scan.py](scripts/register_scan.py) compares a live inverter against the register map in [powerocean/registers.py](custom_components/ef_powerocean_tcpmodbus/powerocean/registers.py) and prints a report to attach to an issue. It is read-only: it never writes a register and never takes Modbus control away from the EcoFlow app. The map, the decoding and the block planning are imported from the integration, so the report cannot drift from the code.
 
-When requesting support for a new inverter model, this is the script that should be run to compare the registers. Users without a computer at hand can run the **Run register scan** action instead: it reads the same map, candidates and ranges once from Home Assistant and puts the raw words in the diagnostics download, under `register_scan`. The repeated sampling and `--watch` stay in the script.
+When requesting support for a new inverter model, this is the script that should be run to compare the registers. Users without a computer at hand can run the [**Run register scan** action](docs/register-scan.md) instead: it reads the same map, candidates and ranges once from Home Assistant and puts the raw words in the diagnostics download, under `register_scan`. The repeated sampling and `--watch` stay in the script.
 
 To run it:
 

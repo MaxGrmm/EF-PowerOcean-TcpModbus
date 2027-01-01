@@ -19,6 +19,7 @@ To install the integration and set it up, start with the [README](../README.md).
   happens then
 - [Control Test](control-test.md): check which controls the inverter still follows after a
   firmware update
+- [Register Scan](register-scan.md): help add support for a model that is not tested yet
 
 ## Develop
 
