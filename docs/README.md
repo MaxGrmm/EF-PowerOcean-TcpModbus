@@ -6,8 +6,8 @@ To install the integration and set it up, start with the [README](../README.md).
 
 - [Sensors](sensors.md): the ones you probably need, the full list, and how to correct an
   energy total
-- [Battery Control](battery-control.md): the guards, what each Control Status means, and the
-  Set battery command action
+- [Battery Control](battery-control.md): how to start, the battery modes and guards, what each
+  Control Status means, and the Set battery command action
 - [Automation Examples](automations.md): ready to paste, for cheap prices, negative prices,
   surplus solar and alerts
 

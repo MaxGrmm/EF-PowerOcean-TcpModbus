@@ -212,91 +212,31 @@ directly.
 [the ones you probably need](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#the-ones-you-probably-need), lists all of them, and
 explains how to correct an energy total.
 
-The values update every 5 seconds by default. Each poll reads only what the enabled sensors
-and the battery control need, so you can turn off sensors that you don't use.
+Each update reads only what the enabled sensors and the battery control need, so you can
+turn off sensors that you don't use.
 
 ### Battery Control
 
-Battery control is off by default. When you turn it on, the integration controls the
-battery through Modbus. The EcoFlow app continues to show all data and the state of the
-inverter, but the app cannot control the inverter.
+Battery control is off by default. When you turn it on, Home Assistant decides what the
+battery does. The EcoFlow app continues to show all data, but it cannot control the
+inverter.
 
-> [!IMPORTANT]
-> It is recommended to turn off all automations in the EcoFlow app before you use
-> battery control. If you do not turn them off, the behavior of the battery can be
-> inconsistent.
+<img alt="Battery, grid, solar and house power in each battery mode at 3 kW of solar and 1 kW of house use" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/battery-modes.svg" />
 
-#### Start battery control
+To start:
 
-1. Turn on **Modbus Control**.
-2. Set the power of the mode that you want to use.
-3. Select the mode in **Battery Mode**.
-4. Look at **Control Status**. It always shows what the battery control does at this
-   time. For the meaning of each status, see
-   [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status).
+1. Turn off all automations in the EcoFlow app. Otherwise, the battery can behave
+   inconsistently.
+2. Turn on **Modbus Control**.
+3. Set the power of the mode that you want to use, then select the mode in **Battery Mode**.
 
-#### Stop battery control
+To give control back to the app, turn off **Modbus Control**.
 
-1. Turn off **Modbus Control**.
-2. Wait approximately 60 seconds. During this time, Control Status shows **Handing back
-   to the app**.
+<a id="battery-modes"></a><a id="guards"></a><a id="grid-feed-in"></a>
 
-The app then controls the inverter again.
-
-#### Battery modes
-
-<img alt="Battery, grid, solar and house power in each battery mode, with the numbers of the examples below" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/battery-modes.svg" />
-
-| Battery Mode       | Power setting           | Function                                                                                                                                                                                                                                                |
-| ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Automatic          | –                       | The inverter uses its usual self-consumption. This is the same as the Self-powered mode in the app.<br>_Example: solar 3 kW, house 1 kW → battery charges with the remaining 2 kW, grid 0 kW._                                                          |
-| Hold battery       | –                       | The battery does not charge or discharge. The grid supplies the house or receives the surplus solar power.<br>_Example: solar 3 kW, house 1 kW → battery 0 kW, grid receives the remaining 2 kW._                                                       |
-| Charge battery     | Battery Charge Power    | The battery charges at the set power. If the solar power is not sufficient, the grid supplies the difference.<br>_Example: solar 3 kW, house 1 kW, set to 4 kW → battery charges at 4 kW, grid supplies the missing 2 kW._                              |
-| Discharge battery  | Battery Discharge Power | The battery discharges at the set power. The inverter exports the power that the house does not use.<br>_Example: solar 3 kW, house 1 kW, set to 1 kW → battery discharges at 1 kW, grid receives the remaining 3 kW._                                  |
-| Export to grid     | Grid Export Power       | The export to the grid stays at the set power. The battery charges or discharges to supply the difference.<br>_Example: solar 3 kW, house 1 kW, set to 0.5 kW → grid receives 0.5 kW, battery charges with the remaining 1.5 kW._                       |
-| Import from grid   | Grid Import Power       | The import from the grid stays at the set power. The battery charges or discharges to supply the difference.<br>_Example: solar 3 kW, house 1 kW, set to 0.5 kW → grid supplies 0.5 kW, battery charges with the remaining 2.5 kW._                     |
-| Export solar first | Solar Export Limit      | The inverter exports the surplus solar power up to the set limit. The battery charges only with the solar power above the limit.<br>_Example: solar 3 kW, house 1 kW, set to 1.5 kW → grid receives 1.5 kW, battery charges with the remaining 0.5 kW._ |
-
-- You can set the power of each mode before you select the mode. The integration sends
-  only the power of the selected mode.
-- If you set Battery Charge Power or Battery Discharge Power to 0 W, the battery does
-  not charge or discharge.
-- If the battery is full and there is surplus solar power, Hold battery lets the
-  inverter operate in Automatic. This prevents a limit on the solar power. Control
-  Status then shows **Battery full, hold not needed**.
-- Export solar first keeps its limit 100 W below the export limit of the inverter. This
-  prevents a limit on the solar power. **Active Control Method** shows the method that
-  the inverter uses at this time.
-
-#### Guards
-
-| Guard                | Function                                              | Off at |
-| -------------------- | ----------------------------------------------------- | ------ |
-| Battery Charge Limit | Stops the charge when the battery is at this level    | 100 %  |
-| Battery Reserve      | Stops the discharge when the battery is at this level | 0 %    |
-
-The guards operate in all battery modes. A guard only stops the battery. A guard does
-not reverse the direction of the battery. Both guards are off by default.
-
-#### Grid Feed-in
-
-Turn off **Grid Feed-in** to stop all export to the grid, for example when the grid
-price is below zero. Turn it on again to restore the export settings that the inverter
-had before. The switch operates only when Modbus Control is on.
-
-When Grid Feed-in is off:
-
-- Hold battery cannot export the surplus solar power. The inverter then limits the solar
-  power.
-- Export solar first operates the same as Automatic.
-
-#### More about battery control
-
-[Battery Control](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) explains the guards, each Control Status and how to
-command the battery from your automations. There are
-[ready-made examples](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) to paste. The
-[Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md) checks which controls the inverter still follows after a
-firmware update.
+[Battery Control](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) explains each mode, the charge limit and the
+reserve, Grid Feed-in, and what Control Status means. To control the battery from
+automations, start with the [examples](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md).
 
 ### Troubleshooting
 

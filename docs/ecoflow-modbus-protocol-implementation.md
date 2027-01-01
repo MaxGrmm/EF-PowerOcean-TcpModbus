@@ -57,10 +57,8 @@ this integration's register handling.
 
 ## Enabling Modbus
 
-Modbus stays off until the inverter is switched into Modbus control mode:
-
-1. Open the **EcoFlow Pro** app.
-2. Select the inverter and change its control mode to **Modbus control**.
+Modbus stays off until an installer changes the control mode of the inverter to **Modbus
+control** in the EcoFlow Pro app. See [Prerequisites](../README.md#prerequisites).
 
 ## Connection
 
@@ -82,8 +80,6 @@ is reachable through `0x03`.
 The specification gives its addresses from 0x0000 and says "Starting address:
 40001 (Decimal) onwards". That is literal: register 0x0206 is read at address
 40519 on the wire, not at 518 as the usual 4xxxx convention would have it.
-
-Best practice is to configure a static IP in your router's admin interface. Otherwise there is a risk that the integration stops working if the inverter gets a new IP.
 
 ## Data types and word order
 
@@ -163,8 +159,7 @@ integrates to 190 Wh.
 
 ## Polling and reconnecting
 
-The integration polls the inverter over your local network every **Poll Interval**
-(5 seconds by default, 2–30 configurable). Each poll reads only the registers that
+The integration polls the inverter every **Poll Interval**. Each poll reads only the registers that
 enabled entities, the control loop and the reading checks need, so disabling sensors
 you don't use makes polls lighter. The serial number and firmware are read again each
 time the connection opens.
@@ -330,13 +325,11 @@ inverter ignores the switch, and Repairs offers the emulated hold. Time below co
 four times, and the time adds up across holds. Only polls with at least 300 W of net
 demand and a battery that is not full or at the inverter's reserve in that direction
 count. An inverter that lets a load step through for a minute or two and 70-90 W for
-longer (#275) still follows the switch, as the grid supplies the rest. The switch is lifted on the default method before control is given up or a command
-follows, a release that fails is retried at every poll, and the first poll after a start lifts a switch that may be left set, keeping battery saver.
-With Modbus Control on, a release goes out under a heartbeat; control is never taken
-only to release. On a PowerOcean Plus a release without one
-let the battery charge again but not discharge, and a default word under a heartbeat
-did not clear that; only switch 3 lifted again under a heartbeat did. Bit 2 and
-bits 10-31 are undescribed and refused like bits 0-1.
+longer (#275) still follows the switch, as the grid supplies the rest. When the
+switch is lifted is described in [Hold battery](battery-control.md#hold-battery). Once a
+release without a heartbeat had left a PowerOcean Plus charging but not discharging, a
+default word under a heartbeat did not clear that; only switch 3 lifted again under a
+heartbeat did. Bit 2 and bits 10-31 are undescribed and refused like bits 0-1.
 `scripts/control_feature_scan.py` checks a model with its **battery hold switch**
 test, and with `--switch-probe` measures each switch value in detail.
 
