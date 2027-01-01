@@ -410,6 +410,9 @@ class ControlManager:
         self._test_running = False
         # Whether the test may have set a battery power switch it has yet to lift.
         self._test_switch_set = False
+        # Whether the test lifted a switch without a heartbeat and has yet to repair
+        # the battery, which may not discharge until then.
+        self._test_repair_needed = False
         # Once stopped for good, nothing is sent any more, such as by a poll that was
         # still running.
         self._stopped_for_good = False
@@ -476,6 +479,16 @@ class ControlManager:
         """
         if may_be_set != self._test_switch_set:
             self._test_switch_set = may_be_set
+            self._save_state()
+
+    @property
+    def test_repair_needed(self) -> bool:
+        return self._test_repair_needed
+
+    def note_test_repair(self, needed: bool) -> None:
+        """Remember that the battery needs the control test's repair, across a crash."""
+        if needed != self._test_repair_needed:
+            self._test_repair_needed = needed
             self._save_state()
 
     def _lift_test_switch(self) -> None:
@@ -782,6 +795,7 @@ class ControlManager:
             "test_switch_set": (
                 self._test_switch_set or self._sender.release_with_heartbeat
             ),
+            "test_repair_needed": self._test_repair_needed,
             "timed_command": (
                 {
                     "feature": str(self._feature),
@@ -827,6 +841,7 @@ class ControlManager:
         )
         if stored.get("test_switch_set"):
             self._lift_test_switch()
+        self._test_repair_needed = bool(stored.get("test_repair_needed"))
         self._grid_feed_restore = stored.get("grid_feed_restore") or None
         self._grid_feed_stopped = bool(stored.get("grid_feed_stopped"))
         # Inside a guard's band the next frame cannot tell whether it was on, so it

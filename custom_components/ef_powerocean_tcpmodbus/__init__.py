@@ -207,6 +207,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> b
         )
 
     await coordinator.control_test.async_load()
+    coordinator.control_test.async_start_repair()
     if entry.options.get(CONF_FIRMWARE_CHECKS, False):
         entry.async_on_unload(await coordinator.firmware_checks.async_start())
 

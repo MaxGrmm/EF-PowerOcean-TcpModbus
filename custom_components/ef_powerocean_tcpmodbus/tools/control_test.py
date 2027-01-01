@@ -339,6 +339,48 @@ class ControlTest:
         assert self._task is not None
         return await asyncio.shield(self._task)
 
+    @callback
+    def async_start_repair(self) -> None:
+        """Let the battery discharge again after a run that was cut off.
+
+        Does nothing unless one was. Until it ends, control stands aside for it as for
+        a run.
+        """
+        if self._coordinator.control.test_repair_needed and not self.running:
+            self._task = self._coordinator.hass.async_create_background_task(
+                self._async_repair(), name=f"{DOMAIN} control test repair"
+            )
+
+    async def _async_repair(self) -> dict[str, Any]:
+        control = self._coordinator.control
+        self._loop_start = asyncio.get_running_loop().time()
+        await control.async_begin_test()
+        _LOGGER.info("Repairing the battery after a control test that was cut off")
+        try:
+            saver = bool((await self._next_frame()).get("battery_saver_mode_ena"))
+            self._heartbeat = self._heartbeat_factory()
+            await self._clean_lift(saver)
+        except (AbortTest, HomeAssistantError) as err:
+            _LOGGER.debug("The repair stopped: %r", err)
+        finally:
+            # Cut off as well: at least the hold of the repair must not stay.
+            if self._switch_set:
+                await self._ensure_fresh()
+                await self._write_control_word(
+                    compose_control_word(
+                        ControlMode.DEFAULT, control.battery_saver_commanded
+                    )
+                )
+            await self._stop_heartbeat()
+            control.end_test()
+        if control.test_repair_needed:
+            _LOGGER.warning(
+                "Could not repair the battery after a control test that was cut off; "
+                "trying again at the next start. If it does not discharge, set "
+                "Battery Mode to Hold battery for a minute and back to Automatic"
+            )
+        return {}
+
     async def async_cancel(self) -> None:
         """Stop a run; it hands control back before it ends."""
         if not self.running:
@@ -785,6 +827,7 @@ class ControlTest:
         await self._write_control_word(default)
         await self._stop_heartbeat()
         self._wrote = self._needs_clean_lift = False
+        self._coordinator.control.note_test_repair(False)
 
     async def _check_released(
         self,
@@ -869,7 +912,9 @@ class ControlTest:
         await self._await_handback(report, last_beat)
         kept = checks.battery_did(await self._watch(self._timing.phase_s))
         # From here the battery may charge but not discharge, until the clean lift.
+        # Saved first, as stopping Home Assistant leaves no time for that lift.
         self._needs_clean_lift = True
+        self._coordinator.control.note_test_repair(True)
         await self._write_control_word(compose_control_word(ControlMode.DEFAULT, saver))
         samples = await self._watch(self._timing.release_s, keep=True)
         moved = next(
