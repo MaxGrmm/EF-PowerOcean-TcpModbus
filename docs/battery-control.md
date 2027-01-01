@@ -2,27 +2,74 @@
 
 # Battery Control
 
-How the guards, the control status and the battery actions work. Turning on Modbus
-Control and choosing a Battery Mode are described in the
-[README](../README.md#battery-control).
+With battery control, Home Assistant decides what the battery does: when it charges,
+discharges, or stands still. It is off by default.
 
-![Battery, grid, solar and house power in each battery mode at 3 kW of solar and 1 kW of house use](images/battery-modes.svg)
-
-<!-- toc -->
+<!-- toc depth=3 -->
 
 ## Contents
 
-- [Hold battery](#hold-battery)
+- [Start and stop](#start-and-stop)
+- [Battery modes](#battery-modes)
+  - [Hold battery](#hold-battery)
 - [Guards](#guards)
-- [Poll interval](#poll-interval)
+  - [Native and emulated Battery Reserve](#native-and-emulated-battery-reserve)
+- [Grid Feed-in](#grid-feed-in)
 - [Control Status](#control-status)
 - [Commanding the battery from automations](#commanding-the-battery-from-automations)
 - [Other controls](#other-controls)
+- [Poll interval](#poll-interval)
 - [Testing the controls after a firmware update](#testing-the-controls-after-a-firmware-update)
 
 <!-- tocstop -->
 
-## Hold battery
+## Start and stop
+
+> [!IMPORTANT]
+> Turn off all automations in the EcoFlow app before you use battery control. Otherwise,
+> the battery can behave inconsistently.
+
+To start:
+
+1. Turn on **Modbus Control**. The EcoFlow app continues to show all data, but it cannot
+   control the inverter.
+2. Set the power of the mode that you want to use.
+3. Select the mode in **Battery Mode**.
+4. Look at [Control Status](#control-status). It always shows what the battery control does
+   now.
+
+To stop:
+
+1. Turn off **Modbus Control**.
+2. Wait approximately 60 seconds. During this time, Control Status shows **Handing back
+   to the app**. The app then controls the inverter again.
+
+## Battery modes
+
+![Battery, grid, solar and house power in each battery mode at 3 kW of solar and 1 kW of house use](images/battery-modes.svg)
+
+| Battery Mode       | Power setting           | Function                                                                                                                                                                                                                                                |
+| ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automatic          | –                       | The inverter uses its usual self-consumption. This is the same as the Self-powered mode in the app.<br>_Example: solar 3 kW, house 1 kW → battery charges with the remaining 2 kW, grid 0 kW._                                                          |
+| Hold battery       | –                       | The battery does not charge or discharge. The grid supplies the house or receives the surplus solar power.<br>_Example: solar 3 kW, house 1 kW → battery 0 kW, grid receives the remaining 2 kW._                                                       |
+| Charge battery     | Battery Charge Power    | The battery charges at the set power. If the solar power is not sufficient, the grid supplies the difference.<br>_Example: solar 3 kW, house 1 kW, set to 4 kW → battery charges at 4 kW, grid supplies the missing 2 kW._                              |
+| Discharge battery  | Battery Discharge Power | The battery discharges at the set power. The inverter exports the power that the house does not use.<br>_Example: solar 3 kW, house 1 kW, set to 1 kW → battery discharges at 1 kW, grid receives the remaining 3 kW._                                  |
+| Export to grid     | Grid Export Power       | The export to the grid stays at the set power. The battery charges or discharges to supply the difference.<br>_Example: solar 3 kW, house 1 kW, set to 0.5 kW → grid receives 0.5 kW, battery charges with the remaining 1.5 kW._                       |
+| Import from grid   | Grid Import Power       | The import from the grid stays at the set power. The battery charges or discharges to supply the difference.<br>_Example: solar 3 kW, house 1 kW, set to 0.5 kW → grid supplies 0.5 kW, battery charges with the remaining 2.5 kW._                     |
+| Export solar first | Solar Export Limit      | The inverter exports the surplus solar power up to the set limit. The battery charges only with the solar power above the limit.<br>_Example: solar 3 kW, house 1 kW, set to 1.5 kW → grid receives 1.5 kW, battery charges with the remaining 0.5 kW._ |
+
+- You can set the power of each mode before you select the mode. The integration sends
+  only the power of the selected mode.
+- If you set Battery Charge Power or Battery Discharge Power to 0 W, the battery does
+  not charge or discharge.
+- If the battery is full and there is surplus solar power, Hold battery lets the
+  inverter operate in Automatic. This prevents a limit on the solar power. Control
+  Status then shows **Battery full, hold not needed**.
+- Export solar first keeps its limit 100 W below the export limit of the inverter. This
+  prevents a limit on the solar power. **Active Control Method** shows the method that
+  the inverter uses at this time.
+
+### Hold battery
 
 How the battery is held is the **Battery Hold** integration option. Only the
 PowerOcean Plus is shown to follow Native for now, so Emulated is the default on all
@@ -47,10 +94,11 @@ Battery Mode to **Hold battery** for a minute and back to **Automatic**.
 <summary>How the battery power switch is released</summary>
 
 The inverter keeps the switch after the heartbeat stops, even under the app. The
-integration releases it whenever it gives up control, retries a release that failed at
-every poll, and releases one left by a crash when it starts. With Modbus Control on,
-it releases under a heartbeat: on a PowerOcean Plus, a release without one let the
-battery charge again but not discharge. It never takes control only to release.
+integration releases it on the default method whenever it gives up control or sends
+another command, retries a release that failed at every poll, and releases one left by a
+crash when it starts. With Modbus Control on, it releases under a heartbeat: on a
+PowerOcean Plus, a release without one let the battery charge again but not discharge. It
+never takes control only to release.
 
 </details>
 
@@ -162,15 +210,17 @@ a manual command can be below the app's.
 
 </details>
 
-## Poll interval
+## Grid Feed-in
 
-A **Poll Interval** below 10 s is best for Modbus Control; the default is 5 s.
+Turn off **Grid Feed-in** to stop all export to the grid, for example when the grid
+price is below zero. Turn it on again to restore the export settings that the inverter
+had before. The switch operates only when Modbus Control is on.
 
-- With an emulated Battery Reserve, or while the Battery Charge Limit stops the battery,
-  the integration balances the battery power itself. It corrects the setpoint only at a
-  poll, so with a longer interval the battery follows the house and the sun later.
-- The inverter closes a connection that is idle for about 10 s. The integration opens it
-  again for the next poll, heartbeat or command, so control keeps working.
+When Grid Feed-in is off:
+
+- Hold battery cannot export the surplus solar power. The inverter then limits the solar
+  power.
+- Export solar first operates the same as Automatic.
 
 ## Control Status
 
@@ -275,6 +325,16 @@ These also work while Modbus Control is off.
 
 The **Circuit Breaker Capacity Setting** is described under
 [Inverter Limits](sensors.md#inverter-limits-diagnostic).
+
+## Poll interval
+
+A **Poll Interval** below 10 s, such as the default, is best for Modbus Control.
+
+- With an emulated Battery Reserve, or while the Battery Charge Limit stops the battery,
+  the integration balances the battery power itself. It corrects the setpoint only at a
+  poll, so with a longer interval the battery follows the house and the sun later.
+- The inverter closes a connection that is idle for about 10 s. The integration opens it
+  again for the next poll, heartbeat or command, so control keeps working.
 
 ## Testing the controls after a firmware update
 
