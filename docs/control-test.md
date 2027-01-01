@@ -68,7 +68,9 @@ notification says when the report is ready. **Cancel control test** stops a run 
 hands control back.
 
 Every run ends with the default method, no battery power switch, the reserve as
-before and the EcoFlow app in control, also when cancelled. A check shows as
+before and the EcoFlow app in control, also when cancelled. If Home Assistant stops
+during the battery power switch test, the next start finishes its clean-up. Battery modes
+may be refused for about a minute then. A check shows as
 **refused** when the inverter does not accept the write,
 **skipped** when the battery has no room, and as **inconclusive** when the house and
 the sun gave nothing to see. These are not failures.

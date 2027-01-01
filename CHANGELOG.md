@@ -11,7 +11,7 @@
 - Settings changed since the last restart, such as the Battery Charge Limit, are no longer lost after a power cut or crash.
 - Two commands sent at the same moment no longer mix, which could leave the battery running without its power limit.
 - Stopping or restarting Home Assistant during a native Battery Hold releases the battery.
-- Stopping Home Assistant during the **Battery power switch** control test no longer leaves the battery blocked.
+- Stopping Home Assistant during the **Battery power switch** control test no longer leaves the battery blocked. If the test could not finish its clean-up, the next start does, which takes about a minute.
 - Modbus control no longer pauses when the system clock is set back.
 - Removing the integration also deletes the saved choices of ignored alerts.
 

@@ -313,8 +313,15 @@ async def test_cancelling_after_a_half_lift_still_clears_it(
         timing=FAST,
         heartbeat_factory=lambda: cast(Heartbeat, FakeHeartbeat(coordinator.inverter)),
     )
+    needed_when_noted: list[bool] = []
+    coordinator.control.note_test_repair = lambda needed: needed_when_noted.append(
+        needed and not inverter.stuck
+    )
     test.async_start(None, [ControlTestMode.BATTERY_SWITCH])
     await until(coordinator, lambda: inverter.stuck, seconds=30)
+
+    # Before the lift, so a crash at any moment after it is known to the next start.
+    assert needed_when_noted == [True]
 
     await test.async_cancel()
 
