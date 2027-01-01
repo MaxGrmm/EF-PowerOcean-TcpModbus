@@ -62,15 +62,14 @@ control** in the EcoFlow Pro app. See [Prerequisites](../README.md#prerequisites
 
 ## Connection
 
-| Parameter       | Value                                                     |
-| --------------- | --------------------------------------------------------- |
-| Protocol        | Modbus TCP                                                |
-| Port            | 502                                                       |
-| Unit / slave    | 1 (the device answers on effectively any unit ID)         |
-| Functions       | `0x03` read holding registers, `0x06` / `0x10` for writes |
-| Addressing      | Direct 4xxxx addresses (specification address + 40001)    |
-| Address window  | 40001–44096, and nothing outside it                       |
-| Tested firmware | 3.0.19.19, and 3.0.20.54 on the PowerOcean Plus           |
+| Parameter      | Value                                                     |
+| -------------- | --------------------------------------------------------- |
+| Protocol       | Modbus TCP                                                |
+| Port           | 502                                                       |
+| Unit / slave   | 1 (the device answers on effectively any unit ID)         |
+| Functions      | `0x03` read holding registers, `0x06` / `0x10` for writes |
+| Addressing     | Direct 4xxxx addresses (specification address + 40001)    |
+| Address window | 40001–44096, and nothing outside it                       |
 
 The window was measured by probing 0–60000 and bisecting the edges. `0x04` read
 input registers answers over exactly the same range, and `0x01` / `0x02` answer
@@ -146,6 +145,7 @@ the default entities:
 | Block       | Start | Words | Contents                               |
 | ----------- | ----- | ----- | -------------------------------------- |
 | Device info | 40002 | 12    | Product type, serial number, firmware  |
+| Reactive    | 40024 | 1     | Inverter reactive power                |
 | Grid code   | 40513 | 1     | Grid connection code                   |
 | Live        | 40519 | 89    | Power, limits, voltages, currents, PV  |
 | Feed-in cap | 40609 | 2     | Effective export cap                   |
@@ -241,9 +241,26 @@ browser's network tab. The extra data falls roughly into these groups:
 
 ## Writing registers
 
-Writable registers are declared in `WRITABLE_NUMBERS_MAP`. Each entry names the
-register it reads from, and the write address is resolved from that same
-`RegisterDef`, so read and write addresses cannot diverge. 16-bit registers are
+> [!CAUTION]
+> In `40534`, **bit 0 forces the system off-grid and bit 1 shuts it down.** Never write
+> this register by hand. The integration refuses any command with these bits, or with
+> bits nobody has described (`CONTROL_COMMAND_UNSAFE_BITS`).
+
+What the integration writes:
+
+| Register         | What it does                                        | Written by                                   |
+| ---------------- | --------------------------------------------------- | -------------------------------------------- |
+| `40534`          | Control method, battery saver, battery power switch | `command_sender.py`                          |
+| `40542`, `40571` | Power setpoints of the system and the battery       | `command_sender.py`                          |
+| `40608`          | Heartbeat: the inverter obeys for 60 s after it     | `heartbeat.py`                               |
+| `40536`          | Battery reserve, the app's backup reserve           | `control.py`, when the reserve is native     |
+| `40537`-`40539`  | Export mode and export limit                        | `control.py`, for Grid Feed-in               |
+| `40540`, `40541` | Breaker capacity and LED brightness                 | Number entities, from `WRITABLE_NUMBERS_MAP` |
+| `40544`          | Power setpoint of the inverter                      | The control test only                        |
+| `45633`-`45655`  | Newer power targets and limits                      | The control test only                        |
+
+The number entities resolve the write address from the `RegisterDef` they read, so read
+and write addresses cannot diverge. 16-bit registers are
 written with function code `0x06`, 32-bit ones with `0x10` and the high word first
 (`encode_register`).
 

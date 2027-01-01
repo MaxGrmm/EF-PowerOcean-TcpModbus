@@ -49,13 +49,23 @@ def test_a_real_inverter_is_read_as_recorded(path: Path) -> None:
         if address in serial and word is not None
     ]
 
+    readings = decode(raw, model)
+    # Mapped since the recording was made, which holds no words for them. One whose
+    # words it does hold is decoded, so it has to be in the expected readings.
+    unrecorded = {
+        register.key
+        for register in MODBUS_REGISTERS
+        if register.key not in readings and register.key not in inverter["expected"]
+    }
+    assert readings.keys() | unrecorded == {
+        register.key for register in MODBUS_REGISTERS
+    }
     if path.stem not in SCANS:
         assert {int(start): len(words) for start, words in raw.items()} == {
-            block.start: block.count for block in register_blocks_for(model)
+            block.start: block.count
+            for block in register_blocks_for(model, exclude=unrecorded)
         }
 
-    readings = decode(raw, model)
-    assert readings.keys() == {register.key for register in MODBUS_REGISTERS}
     derived = calculate_derived_values(
         TelemetryData.from_mapping(readings),
         calculate_solar_power=False,
