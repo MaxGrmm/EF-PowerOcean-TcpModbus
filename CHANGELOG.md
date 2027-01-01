@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A command sent with **Expire in** now continues after a restart of Home Assistant until its time is over. A mode selected without it still returns to Automatic.
+
 ## [2.15.0] - 2026-12-29
 
 ### Help wanted

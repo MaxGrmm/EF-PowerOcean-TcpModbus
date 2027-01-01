@@ -159,7 +159,8 @@ mode: queued
 ### Hold the battery at night
 
 Keeps the charge in the battery from 22:00 to 06:00, while the grid supplies the house.
-After 8 hours (28800 seconds), the mode returns to Automatic by itself.
+After 8 hours (28800 seconds), the mode returns to Automatic by itself. Because it has an
+end, the hold also continues after a restart of Home Assistant.
 
 ```yaml
 alias: Hold the battery at night

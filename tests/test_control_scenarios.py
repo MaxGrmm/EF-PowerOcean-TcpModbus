@@ -10,7 +10,9 @@ from __future__ import annotations
 import asyncio
 import copy
 import itertools
+import json
 import math
+from typing import Any
 
 import pytest
 
@@ -22,9 +24,12 @@ from tests.simulation import (
     POLL_S,
     SYSTEM_FEED,
     Simulation,
+    SwitchSimulation,
     select,
     sunny_day,
 )
+
+Feature = device_models.ControlFeature
 
 
 def test_a_charge_limit_holds_through_a_cycling_load(
@@ -435,6 +440,77 @@ def test_a_guard_latched_inside_its_band_survives_a_restart(
 
     assert run.battery == expected.battery
     assert run.status == expected.status
+
+
+def test_a_timed_command_continues_after_a_restart_until_it_expires(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = Simulation(monkeypatch)
+    asyncio.run(
+        before.control.async_set_command(
+            Feature.CHARGE_BATTERY, power=2000.0, expire_in_s=600
+        )
+    )
+    saved = json.loads(json.dumps(before.control.dump_state()))
+
+    restarted = Simulation(monkeypatch)
+    restarted.control.load_state(saved)
+    restarted.run(polls=10, solar=0, house=500)
+
+    assert restarted.control.selected_feature is Feature.CHARGE_BATTERY
+    assert restarted.inverter.battery == pytest.approx(2000, abs=100)
+
+    restarted.run(polls=int(600 / POLL_S), solar=0, house=500)
+
+    assert restarted.control.selected_feature is Feature.AUTOMATIC
+    restarted.command_expired.assert_called_once_with(Feature.CHARGE_BATTERY)
+
+
+def test_a_timed_native_hold_continues_after_a_restart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The switch left from before is lifted at a start, which must not end the hold."""
+    before = SwitchSimulation(monkeypatch)
+    asyncio.run(before.control.async_set_command(Feature.HOLD_BATTERY, expire_in_s=600))
+    before.run(polls=3, solar=0, house=500)
+    saved = before.control.dump_state()
+    assert saved["switch_may_be_set"]
+
+    restarted = SwitchSimulation(monkeypatch)
+    restarted.control.load_state(saved)
+    restarted.run(polls=5, solar=0, house=500)
+
+    assert restarted.inverter.switch == device_models.BatterySwitch.HOLD
+
+
+@pytest.mark.parametrize(
+    "change",
+    (
+        {
+            "timed_command": {
+                "feature": "charge_battery",
+                "expires_at": "2000-01-01T00:00:00+00:00",
+            }
+        },
+        {"timed_command": {"feature": "a_newer_mode"}},
+        {"modbus_control": False},
+    ),
+    ids=("expired meanwhile", "unknown mode", "control off"),
+)
+def test_a_timed_command_that_no_longer_applies_does_not_come_back(
+    monkeypatch: pytest.MonkeyPatch, change: dict[str, Any]
+) -> None:
+    sim = Simulation(monkeypatch)
+    asyncio.run(sim.control.async_set_command(Feature.CHARGE_BATTERY, expire_in_s=600))
+    saved = sim.control.dump_state()
+    if command := change.get("timed_command"):
+        change = {"timed_command": saved["timed_command"] | command}
+
+    restarted = Simulation(monkeypatch)
+    restarted.control.load_state(saved | change)
+
+    assert restarted.control.selected_feature is Feature.AUTOMATIC
+    assert restarted.control.expires_at is None
 
 
 def test_a_discharge_the_export_limit_cuts_short_says_so(

@@ -288,6 +288,37 @@ async def test_a_command_that_runs_out_returns_to_automatic_and_says_why(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+async def test_only_a_command_with_an_expiry_continues_after_a_reload(
+    hass: HomeAssistant, set_up: SetUp, hass_storage: dict[str, Any]
+) -> None:
+    entry = await set_up(**{const.CONF_MODBUS_CONTROL: True})
+    select_id = _entity_id(hass, entry, "select", definitions.BATTERY_MODE_SELECT.key)
+
+    async def command_and_reload(**data: Any) -> str:
+        await hass.services.async_call(
+            const.DOMAIN,
+            SERVICE_SET_BATTERY_COMMAND,
+            {"entity_id": select_id, "mode": "hold_battery", **data},
+            blocking=True,
+        )
+        await asyncio.sleep(0)
+        await hass.async_block_till_done()
+        saved = next(
+            store["data"]["timed_command"]
+            for store in hass_storage.values()
+            if "timed_command" in store["data"]
+        )
+        # On disk before the reload, as a crash leaves no time to save.
+        assert (saved is not None) == (ATTR_EXPIRE_IN in data)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        return _state(hass, select_id)
+
+    assert await command_and_reload(**{ATTR_EXPIRE_IN: 600}) == "hold_battery"
+    assert await command_and_reload() == "automatic"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 @pytest.mark.parametrize(
     ("hold", "expected"),
     (

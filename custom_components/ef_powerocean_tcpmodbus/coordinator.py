@@ -247,6 +247,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             on_refresh=self.async_refresh,
             write_setting=self._async_write_register,
             on_command_expired=self._command_expired,
+            save_state=self._save_state_now,
             # A background task of the entry's: Home Assistant cancels it when the
             # entry unloads or its setup fails, and does not wait for it at startup.
             start_task=lambda coro, name: config_entry.async_create_background_task(
@@ -368,6 +369,14 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **self._energy_processor.dump_state(),
             "grid_energy": self._grid_energy.dump_state(),
         }
+
+    @callback
+    def _save_state_now(self) -> None:
+        """Save a changed command at once, so that a crash cannot bring an old one back.
+
+        The save after each poll does not do: every poll puts it off again.
+        """
+        self._store.async_delay_save(self._persisted_state)
 
     async def async_load_persisted_state(self) -> None:
         """Seed the state from disk so the first poll is validated."""

@@ -47,6 +47,9 @@ To stop:
 If Home Assistant stops or loses the connection, the inverter also returns to the app's
 settings after approximately 60 seconds. Only a native [hold](#hold-battery) continues.
 
+After a restart, the mode is Automatic again. Only a command sent with
+[Expire in](#commanding-the-battery-from-automations) continues until its time is over.
+
 ## Battery modes
 
 ![Battery, grid, solar and house power in each battery mode at 3 kW of solar and 1 kW of house use](images/battery-modes.svg)
