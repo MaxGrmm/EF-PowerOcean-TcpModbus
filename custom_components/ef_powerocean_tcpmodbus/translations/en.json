@@ -831,7 +831,7 @@
   "services": {
     "set_battery_command": {
       "name": "Set battery command",
-      "description": "Sets the Battery Mode, its power and the Charge Limit in one step, optionally for a limited time. Meant for automations and battery planners.",
+      "description": "Sets the Battery Mode, its power and the Battery Charge Limit in one step, optionally for a limited time. Meant for automations and battery planners.",
       "fields": {
         "device_id": {
           "name": "Inverter",
@@ -851,7 +851,7 @@
         },
         "charge_limit_soc": {
           "name": "Charge limit",
-          "description": "Sets the Charge Limit. Left as it is when omitted. The integration never changes it back by itself."
+          "description": "Sets the Battery Charge Limit. Left as it is when omitted. The integration never changes it back by itself."
         },
         "expire_in": {
           "name": "Expire in",

@@ -172,8 +172,14 @@ events you can use in automations.
 
 ## Commanding the battery from automations
 
-The **Set battery command** action sets the Battery Mode, its power and the Battery
-Charge Limit in one step:
+The [Set battery command](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.set_battery_command)
+action sets the Battery Mode, its power and the Battery Charge Limit in one step. In the
+automation editor, add it as an action and fill in the same form:
+
+<img width="520" alt="The Set battery command action, set to charge at 3000 W up to 80 % for 900 seconds" src="images/set-battery-command.jpg" />
+
+<details>
+<summary>The same action in YAML</summary>
 
 ```yaml
 action: ef_powerocean_tcpmodbus.set_battery_command
@@ -184,19 +190,21 @@ data:
   expire_in: 900
 ```
 
-- `power` is required for Charge, Discharge, Export and Import, and optional for Export
+</details>
+
+- **Power** is required for Charge, Discharge, Export and Import, and optional for Export
   solar first, where it sets the Solar Export Limit. It must be above 0 W and is capped
   at the inverter's maximum.
-- `charge_limit_soc` is optional and applied together with the mode. It stays set after
-  the mode ends, until you change it.
-- With `expire_in` (60 to 86400 s), the mode returns to Automatic unless the command is
+- **Charge limit** is optional and applied together with the mode. It stays set after the
+  mode ends, until you change it.
+- With **Expire in** (60 to 86400 s), the mode returns to Automatic unless the command is
   sent again in time. Control Status shows the deadline as `expires_at`, and the
   `ef_powerocean_tcpmodbus_command_expired` event fires when it passes. Choosing a mode
   by hand cancels it.
-- Only `mode: automatic` works while Modbus Control is off.
-- With one inverter set up, the action needs no name for it. With several, name it with
-  `device_id`, or with `entity_id` and any of its entities, such as
-  `select.ecoflow_powerocean_battery_mode`. All the integration's actions accept these.
+- Only the mode **Automatic** works while Modbus Control is off.
+- With one inverter set up, the action needs no name for it. With several, select the
+  **Inverter** (`device_id`), or any of its entities under **Inverter entity**
+  (`entity_id`), such as `select.ecoflow_powerocean_battery_mode`.
 
 Run one controller at a time; the action doesn't arbitrate between them.
 

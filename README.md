@@ -311,11 +311,18 @@ When Grid Feed-in is off:
 
 The **Run register scan** action reads all registers that the integration knows for your model. It also reads the registers from EcoFlow's newer point table that the integration does not poll yet, and the address ranges near them. It does not write to the inverter. Use it to help add support for an untested model.
 
-1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_register_scan):
+1. Open the [Run register scan](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_register_scan) action in Home Assistant and select **Perform action**. Name the inverter only if you have more than one.
+
+   <img width="520" alt="The Run register scan action" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/run-register-scan.jpg" />
+
+   <details>
+   <summary>The same action in YAML</summary>
 
    ```yaml
    action: ef_powerocean_tcpmodbus.run_register_scan
    ```
+
+   </details>
 
 2. Wait for the notification. The scan takes 1 to 2 minutes.
 3. On the device page, select **Download diagnostics**.
@@ -451,7 +458,13 @@ page, after checking it for anything you would rather not share.
 
 To show what led to the problem, run the [**Export history** action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.export_history) first. It adds the
 powers, the state of charge and the battery control of a period of up to 24 hours to the
-diagnostics download. Without times, it takes the last hour:
+diagnostics download. Turn on **Start** and **End** to choose the period. Without them, it
+takes the last hour.
+
+<img width="520" alt="The Export history action with a start and an end time" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/export-history.jpg" />
+
+<details>
+<summary>The same action in YAML</summary>
 
 ```yaml
 action: ef_powerocean_tcpmodbus.export_history
@@ -459,6 +472,8 @@ data:
   start_time: "2026-12-24 17:00:00"
   end_time: "2026-12-24 18:00:00"
 ```
+
+</details>
 
 #### Alert verbosity
 
