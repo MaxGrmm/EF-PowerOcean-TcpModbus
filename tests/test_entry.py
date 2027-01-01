@@ -308,9 +308,44 @@ async def test_settings_are_saved_while_polls_keep_coming(
         saved = hass_storage.get(f"{const.DOMAIN}.{entry.entry_id}.state")
         return saved and saved["data"]["charge_limit_soc"]
 
-    # Twice, as the next save has to follow the first.
+    # Several times, as the next save has to follow the last one, also after a changed
+    # command was saved at once.
     assert await saved_limit_after_polling(80.0) == 80.0
+    entry.runtime_data._schedule_save()
+    entry.runtime_data._save_state_now()
+    await asyncio.sleep(0.05)
     assert await saved_limit_after_polling(70.0) == 70.0
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_only_a_command_with_an_expiry_continues_after_a_reload(
+    hass: HomeAssistant, set_up: SetUp, hass_storage: dict[str, Any]
+) -> None:
+    entry = await set_up(**{const.CONF_MODBUS_CONTROL: True})
+    select_id = _entity_id(hass, entry, "select", definitions.BATTERY_MODE_SELECT.key)
+
+    async def command_and_reload(**data: Any) -> str:
+        await hass.services.async_call(
+            const.DOMAIN,
+            SERVICE_SET_BATTERY_COMMAND,
+            {"entity_id": select_id, "mode": "hold_battery", **data},
+            blocking=True,
+        )
+        await asyncio.sleep(0)
+        await hass.async_block_till_done()
+        saved = next(
+            store["data"]["timed_command"]
+            for store in hass_storage.values()
+            if "timed_command" in store["data"]
+        )
+        # On disk before the reload, as a crash leaves no time to save.
+        assert (saved is not None) == (ATTR_EXPIRE_IN in data)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        return _state(hass, select_id)
+
+    assert await command_and_reload(**{ATTR_EXPIRE_IN: 600}) == "hold_battery"
+    assert await command_and_reload() == "automatic"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
