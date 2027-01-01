@@ -247,6 +247,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             on_refresh=self.async_refresh,
             write_setting=self._async_write_register,
             on_command_expired=self._command_expired,
+            save_state=self._save_state_now,
             # A background task of the entry's: Home Assistant cancels it when the
             # entry unloads or its setup fails, and does not wait for it at startup.
             start_task=lambda coro, name: config_entry.async_create_background_task(
@@ -389,6 +390,14 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return the state as it is when the store writes it, not when asked to."""
         self._save_waiting = False
         return self._persisted_state()
+
+    @callback
+    def _save_state_now(self) -> None:
+        """Save a changed command at once, so that a crash cannot bring an old one back.
+
+        It replaces the save that may be waiting, so it clears that one's mark too.
+        """
+        self._store.async_delay_save(self._state_to_save)
 
     async def async_load_persisted_state(self) -> None:
         """Seed the state from disk so the first poll is validated."""

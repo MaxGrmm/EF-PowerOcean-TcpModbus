@@ -126,6 +126,12 @@ class CommandExpired(Protocol):
     def __call__(self, feature: ControlFeature) -> None: ...
 
 
+class SaveState(Protocol):
+    """Writes what must survive a restart to disk without waiting."""
+
+    def __call__(self) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ControlInputs:
     """The values from a poll the control loop acts on.
@@ -316,6 +322,7 @@ class ControlManager:
         on_refresh: RequestRefresh,
         write_setting: WriteSetting,
         on_command_expired: CommandExpired,
+        save_state: SaveState = lambda: None,
         heartbeat: Heartbeat | None = None,
         start_task: StartTask | None = None,
         traits: ModelTraits,
@@ -328,6 +335,7 @@ class ControlManager:
         self._on_refresh = on_refresh
         self._write_setting = write_setting
         self._on_command_expired = on_command_expired
+        self._save_state = save_state
         # Where the reserve is native, the inverter keeps it and _reserve mirrors
         # its register; otherwise the reserve guard keeps it.
         self._reserve_native = traits.battery_reserve is ReserveSupport.NATIVE
@@ -350,7 +358,8 @@ class ControlManager:
 
         # A restart stops the heartbeat, so the inverter has already handed control
         # back to the app by the time we get here: automatic is the truth, not a
-        # guess. The parameters are restored from disk, the mode deliberately is not.
+        # guess. The parameters are restored from disk, the mode only while a command's
+        # expiry still lies ahead: see load_state.
         self._feature = ControlFeature.AUTOMATIC
         self._feature_power: dict[ControlFeature, float] = {
             feature: definition.default_power
@@ -736,10 +745,22 @@ class ControlManager:
                 "reserve_stopped": self._reserve.stopped,
             },
             "switch_may_be_set": self._sender.switch_may_be_set,
+            "timed_command": (
+                {
+                    "feature": str(self._feature),
+                    "expires_at": self._expires_at.isoformat(),
+                }
+                if self._expires_at is not None
+                else None
+            ),
         }
 
     def load_state(self, stored: dict[str, Any]) -> None:
-        """Restore what each mode would command, but never which one was selected."""
+        """Restore what each mode would command, and a command yet to expire.
+
+        Any other mode was selected without saying until when, so it does not come
+        back: after a long outage it could do what nobody wants any more.
+        """
         if (enabled := stored.get("modbus_control")) is not None:
             self._enabled = bool(enabled)
             if self._enabled:
@@ -776,6 +797,20 @@ class ControlManager:
         self._charge_limit.stopped = bool(latches.get("charge_stopped"))
         self._reserve.on = bool(latches.get("reserve_guard"))
         self._reserve.stopped = bool(latches.get("reserve_stopped"))
+        self._resume_timed_command(stored.get("timed_command") or {})
+
+    def _resume_timed_command(self, command: dict[str, Any]) -> None:
+        expires_at = dt.parse_datetime(command.get("expires_at") or "")
+        # A mode this version does not know can come from a newer one.
+        if (
+            not self._enabled
+            or expires_at is None
+            or expires_at <= dt.now()
+            or (feature := command.get("feature", "")) not in ControlFeature
+        ):
+            return
+        self._feature = ControlFeature(feature)
+        self._expires_at = expires_at
 
     def start(self) -> None:
         """Begin holding control authority, if the user switched control on."""
@@ -814,6 +849,7 @@ class ControlManager:
             self._handback = GuardHandback()
             self._expires_at = None
             self._monitor.reset_deviation()
+        self._save_state()
         self._on_update()
 
     def mark_stale(self) -> None:
@@ -864,6 +900,7 @@ class ControlManager:
         self._feature = feature
         self._handback = GuardHandback()
         self._expires_at = None
+        self._save_state()
         await self.async_apply(force=True)
 
     async def async_set_command(
@@ -895,6 +932,7 @@ class ControlManager:
             if expire_in_s is None or feature is ControlFeature.AUTOMATIC
             else dt.now() + timedelta(seconds=expire_in_s)
         )
+        self._save_state()
         await self.async_apply(force=True)
 
     async def async_set_feature_power(
@@ -902,6 +940,7 @@ class ControlManager:
     ) -> None:
         """Set a mode's power. Editable whether or not that mode is selected."""
         self._feature_power[feature] = self._clamp_power(watts, feature, live=False)
+        self._save_state()
         await self.async_apply(force=True)
 
     async def async_set_charge_limit_soc(self, soc: float) -> None:
