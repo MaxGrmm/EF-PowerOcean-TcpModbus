@@ -55,7 +55,7 @@ jobs:
 
       - name: Create GitHub release
         if: steps.notes.outputs.tag != ''
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.notes.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -95,7 +95,7 @@ jobs:
         run: zip -r "$RUNNER_TEMP/ef_powerocean_tcpmodbus.zip" . -x "__pycache__/*" "*/__pycache__/*"
 
       - name: Create GitHub pre-release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.notes.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -170,7 +170,7 @@ jobs:
         run: zip -r "$RUNNER_TEMP/ef_powerocean_tcpmodbus.zip" . -x "__pycache__/*" "*/__pycache__/*"
 
       - name: Create GitHub pre-release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.notes.outputs.tag }}
           target_commitish: ${{ github.event.pull_request.head.sha }}
