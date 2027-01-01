@@ -49,7 +49,7 @@ It reads and controls the inverter directly over your network, without the EcoFl
   <tr>
     <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-midday-peak.svg" /><br/><b>Save the midday peak</b><br/>Export the morning sun first and keep the battery free for the solar above your export limit.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#keep-the-battery-free-for-the-midday-peak">Example</a></td>
     <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-alerts.svg" /><br/><b>Get alerts</b><br/>Hear about faults, grid outages and a disconnected battery.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults">Example</a></td>
-    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-energy.svg" /><br/><b>Track your energy</b><br/>Use the lifetime totals in Home Assistant's Energy dashboard.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#energy--lifetime">Sensors</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-energy.svg" /><br/><b>Track your energy</b><br/>Use the lifetime totals in Home Assistant's Energy dashboard.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#the-ones-you-probably-need">Sensors</a></td>
   </tr>
 </table>
 
@@ -207,6 +207,7 @@ directly.
 The full list, and how the energy totals are checked and corrected, is in
 [docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md):
 
+- [The ones you probably need](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#the-ones-you-probably-need)
 - [Sensor groups](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#contents)
 - [Inverter side and grid side](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-side-and-grid-side)
 - [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power)
