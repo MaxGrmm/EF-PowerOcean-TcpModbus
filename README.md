@@ -166,6 +166,12 @@ Or install it from within Home Assistant:
 2. Copy the `custom_components/ef_powerocean_tcpmodbus` folder to your HA `config/custom_components/` directory
 3. Restart Home Assistant
 
+To check that `ef_powerocean_tcpmodbus.zip` from a release after 2.15.0 was built from this repository, use the [GitHub CLI](https://cli.github.com). Betas made from a pull request are not signed.
+
+```bash
+gh attestation verify ef_powerocean_tcpmodbus.zip -R MaxGrmm/EF-PowerOcean-TcpModbus
+```
+
 ### Configuration
 
 #### Add the inverter

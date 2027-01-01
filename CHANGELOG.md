@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Releases are signed with a build attestation, so you can [check a downloaded zip](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#manual).
+
 ### Changed
 
 - A command sent with **Expire in** now continues after a restart of Home Assistant until its time is over. A mode selected without it still returns to Automatic.
