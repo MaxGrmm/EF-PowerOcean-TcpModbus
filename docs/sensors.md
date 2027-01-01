@@ -77,7 +77,7 @@ checked and corrected. For setup and battery control, see the
 | Grid Connection Code       | –    | Grid standard code set by the installer (diagnostic)                 |
 
 The _Grid Connection Code_ is the grid standard the inverter was commissioned with, as a
-raw number. EcoFlow doesn't document which standard each number stands for and (in my testing)
+raw number. EcoFlow doesn't document which standard each number stands for, and
 the mapping used by other EcoFlow products doesn't fully match the PowerOcean series, so ask
 your installer if you need to know.
 
@@ -143,7 +143,7 @@ history in the EcoFlow portal. To add one, see
 | Inverter Rated Power               | W    | Nameplate system power                                                        |
 | Maximum Inverter Power (DC to AC)  | W    | Nameplate inverter (discharge direction) capacity                             |
 | Maximum Rectifier Power (AC to DC) | W    | Nameplate rectifier (charge direction) capacity                               |
-| Maximum feed-in Power              | W    | The export cap in force, which bounds Export to Grid                          |
+| Maximum feed-in Power              | W    | The export cap in force, which bounds Export to grid                          |
 | Maximum feed-in Power (Configured) | W    | Export cap as configured (40538)                                              |
 | Maximum feed-in Power (Effective)  | W    | Export cap after the safety rules (40609), not on the PO Plus or Ocean 2 Plus |
 | Maximum feed-in Power (Percent)    | %    | Export cap as a share of the rated power, not on the PO Plus                  |

@@ -885,7 +885,7 @@
         },
         "power": {
           "name": "Testleistung",
-          "description": "Für die Modi Steuerungsmethoden, Batterieschalter und neue Steuerungsregister die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Option Maximale Netzleistung. Ohne Angabe gilt der Standard jedes Modus."
+          "description": "Für die Modi Steuerungsmethoden, Batterieschalter und neue Steuerungsregister die Leistung jedes Befehls, 600 bis 3000 W (Standard 1500 W). Für die Bezugsgrenze der höchste Netzbezug, der versucht wird, bis 10000 W (Standard 5000 W) und nie über der Einstellung Maximale Netz-Leistung. Ohne Angabe gilt der Standard jedes Modus."
         },
         "confirm": {
           "name": "Bestätigen",
