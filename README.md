@@ -389,6 +389,45 @@ Coordinator Status shows why the last poll failed.
 </details>
 
 <details>
+<summary><b>The values stop updating</b></summary>
+
+Some inverters stop refreshing their Modbus readings for a while. The connection still
+works, and so does the EcoFlow app. The cause is in the inverter, so the integration can
+only detect it.
+
+1. Look at the **Reading Check** sensor. During such a stall, it shows a problem, and the
+   affected sensors become unavailable. If the stall lasts for 30 minutes, Repairs shows
+   "The inverter stopped updating its readings".
+2. If the values do not come back, restart the inverter according to its manual.
+3. If it keeps happening, [report it](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=bug_report.yml)
+   with the diagnostics download and the firmware version of the inverter.
+
+</details>
+
+<details>
+<summary><b>The values differ from the EcoFlow app</b></summary>
+
+The integration shows what the inverter reports over Modbus. The app and the portal
+get their data through the EcoFlow cloud, so small differences are normal. House
+consumption is always calculated, so it also differs when one of the other values does.
+
+Larger differences usually have one of these causes:
+
+- **Solar Power shows 0 W or too little:** turn on **Calculation of solar power** in the
+  [settings](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#change-the-settings).
+- **Grid import and export stay at 0 kWh:** turn on **Calculation of grid energy**. See
+  [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power).
+- **A total is lower than in the portal, or stopped rising:** the inverter may have reset
+  its counter, for example after a firmware update. See
+  [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+
+To see if the inverter itself reports the difference, compare the total with its
+**(Device)** sensor, such as Solar Yield Total (Device). That sensor shows the value of the
+inverter without checks or corrections.
+
+</details>
+
+<details>
 <summary><b>A battery mode has no effect</b></summary>
 
 1. Make sure that **Modbus Control** is on.
