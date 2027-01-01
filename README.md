@@ -94,7 +94,7 @@ Every sensor is listed in [docs/sensors.md](https://github.com/MaxGrmm/EF-PowerO
   disabled; see [Inverter side and grid side](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-side-and-grid-side).
 - **The protocol is EcoFlow's trial version.** A firmware update can change which
   controls the inverter follows; see
-  [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update).
+  [Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md).
 
 ## Getting Started
 
@@ -186,7 +186,7 @@ Or install it from within HACS:
 1. Go to **Settings → Devices & Services → EF-PowerOcean-TcpModbus**.
 2. Select **Configure**.
 
-Configure also has **Battery Reserve**, **Battery Hold**, **Alert verbosity** and [**Check after firmware updates**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#checking-each-firmware-automatically). Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+Configure also has **Battery Reserve**, **Battery Hold**, **Alert verbosity** and [**Check after firmware updates**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md#checking-each-firmware-automatically). Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
 
 #### Change the IP address
 
@@ -298,22 +298,31 @@ When Grid Feed-in is off:
   when a guard releases, the native and the emulated reserve, and Charge to Battery
   Reserve
 - [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status):
-  the meaning of each status, and the reading checks that stop control
+  the meaning of each status
 - [Commanding the battery from automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations):
   the Set battery command action, and
   [example automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md)
-- [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update):
-  the Run control test action
+- [Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md):
+  check which controls the inverter still follows after a firmware update
+- [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/reading-checks.md):
+  how wrong or stalled values are found, and what happens then
 
 ### Register Scan
 
 The **Run register scan** action reads all registers that the integration knows for your model. It also reads the registers from EcoFlow's newer point table that the integration does not poll yet, and the address ranges near them. It does not write to the inverter. Use it to help add support for an untested model.
 
-1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_register_scan):
+1. Open the [Run register scan](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_register_scan) action in Home Assistant and select **Perform action**. Name the inverter only if you have more than one.
+
+   <img width="520" alt="The Run register scan action" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/run-register-scan.jpg" />
+
+   <details>
+   <summary>The same action in YAML</summary>
 
    ```yaml
    action: ef_powerocean_tcpmodbus.run_register_scan
    ```
+
+   </details>
 
 2. Wait for the notification. The scan takes 1 to 2 minutes.
 3. On the device page, select **Download diagnostics**.
@@ -398,7 +407,8 @@ only detect it.
 
 1. Look at the **Reading Check** sensor. During such a stall, it shows a problem, and the
    affected sensors become unavailable. If the stall lasts for 30 minutes, Repairs shows
-   "The inverter stopped updating its readings".
+   "The inverter stopped updating its readings". See
+   [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/reading-checks.md).
 2. If the values do not come back, restart the inverter according to its manual.
 3. If it keeps happening, [report it](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=bug_report.yml)
    with the diagnostics download and the firmware version of the inverter.
@@ -433,7 +443,7 @@ inverter without checks or corrections.
 
 1. Make sure that **Modbus Control** is on.
 2. Look at **Control Status**. It shows why the mode does not operate, for example a guard, a full or empty battery, or the export limit. For the meaning of each status, see [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status).
-3. If the inverter had a firmware update, run the [control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update). The test shows which control methods the inverter still follows.
+3. If the inverter had a firmware update, run the [control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md). The test shows which control methods the inverter still follows.
 
 </details>
 
@@ -448,7 +458,13 @@ page, after checking it for anything you would rather not share.
 
 To show what led to the problem, run the [**Export history** action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.export_history) first. It adds the
 powers, the state of charge and the battery control of a period of up to 24 hours to the
-diagnostics download. Without times, it takes the last hour:
+diagnostics download. Turn on **Start** and **End** to choose the period. Without them, it
+takes the last hour.
+
+<img width="520" alt="The Export history action with a start and an end time" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/export-history.jpg" />
+
+<details>
+<summary>The same action in YAML</summary>
 
 ```yaml
 action: ef_powerocean_tcpmodbus.export_history
@@ -456,6 +472,8 @@ data:
   start_time: "2026-12-24 17:00:00"
   end_time: "2026-12-24 18:00:00"
 ```
+
+</details>
 
 #### Alert verbosity
 
