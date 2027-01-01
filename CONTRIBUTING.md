@@ -39,6 +39,13 @@ uv run mypy
 uv run pre-commit run --all-files
 ```
 
+`uv run pytest -n logical` uses all CPU cores. CI also fails if a module is less than 95 % covered by tests:
+
+```shell
+uv run pytest -n logical --cov=custom_components/ef_powerocean_tcpmodbus --cov-report=term-missing --cov-report=json
+uv run python .github/scripts/check_coverage.py coverage.json
+```
+
 Mypy checks types in strict mode for `custom_components/` and `tests/`, with the settings in [pyproject.toml](pyproject.toml). It is not a pre-commit hook, so run it yourself before you push. It is a required step in CI. Add type hints to new and changed functions in `custom_components/`; tests need none of their own. If a line needs `# type: ignore`, give the error code, such as `# type: ignore[attr-defined]`.
 
 Pre-commit runs Ruff checks and formatting, Prettier for Markdown, the contents lists between `<!-- toc -->` markers (`<!-- toc depth=3 -->` nests third-level headings; the README's list sits between `ha-marketplace:exclude` markers, since the Home Assistant Marketplace can't follow links within a page), and basic YAML, JSON, whitespace, and line-ending checks. It's recommended to have pre-commit installed (see above) so that it runs automatically on commit. This is a required step in CI and it will fail on any deviation. Pull requests are also validated by HACS and hassfest.
@@ -47,7 +54,9 @@ All checks should pass before requesting review.
 
 ## Releases
 
-Keep unreleased user-facing changes under the `Unreleased` heading in [CHANGELOG.md](CHANGELOG.md). When it is time to publish, run the `Prepare Release` workflow from the Actions tab and enter the version without a `v` prefix. It verifies that the Unreleased section is not empty, moves it to a dated version heading, updates the integration manifest, and opens a release pull request.
+Keep unreleased user-facing changes under the `Unreleased` heading in [CHANGELOG.md](CHANGELOG.md). That is all a contributor has to do; the rest of this section is for maintainers.
+
+When it is time to publish, run the `Prepare Release` workflow from the Actions tab and enter the version without a `v` prefix. It verifies that the Unreleased section is not empty, moves it to a dated version heading, updates the integration manifest, and opens a release pull request.
 
 After that pull request is merged and `Validate` passes on `main`, the `Publish Release` workflow creates the matching `v<version>` tag and GitHub release. The release description starts with that version's changelog section, followed by GitHub's generated release notes. Versions containing a hyphen, such as `2.6.0-beta.7`, are published as prereleases.
 
@@ -70,6 +79,22 @@ Next to it, `health` holds how the integration watches itself and tells the user
 
 The control manager in `control.py` decides what the inverter should do. `command_sender.py` sends it, in the order the inverter needs. `follow_monitor.py` judges whether the inverter does it, and never writes.
 
+For example, this is how Battery Power gets on the screen:
+
+1. `powerocean/registers.py` defines it as register 40525.
+2. At each poll, `coordinator.py` reads it together with its neighbors, through `modbus.py`.
+3. `powerocean/telemetry.py` turns the raw words into a number, such as 1500 W.
+4. `sensor.py` shows it, with the unit that `definitions.py` gives it.
+
+And this is what happens when you select **Charge battery** at 3000 W:
+
+1. `select.py` passes the mode on. When an automation sends it, `services.py` does.
+2. `control.py` looks up what the mode does in `powerocean/plans.py`: charge at the set power.
+3. `control.py` then checks the guards. If the battery is at its charge limit, it does not charge.
+4. `command_sender.py` writes the power first and the control method second, so that the inverter never acts on an old power.
+5. `heartbeat.py` writes every 20 seconds, or the inverter goes back to the app's settings.
+6. At the next polls, `follow_monitor.py` checks that the battery really charges.
+
 Keep changes within the layer that owns the behavior and place tests alongside the corresponding behavior in the test suite. Follow existing nearby code when deciding where new functionality belongs.
 
 ## Coding Guidelines
@@ -89,6 +114,15 @@ Register changes need stronger evidence than a field name or a successful read:
 - Add decoding and block-planning tests where the change affects either behavior.
 - Treat missing or invalid telemetry as unavailable, as [Reporting a Problem](#reporting-a-problem) describes.
 - Use synthetic values and placeholder identifiers in tests and fixtures.
+
+A new sensor for a register needs:
+
+- a `RegisterDef` in `MODBUS_REGISTERS` in [registers.py](custom_components/ef_powerocean_tcpmodbus/powerocean/registers.py), with `optional=True` unless every model is known to have it, and a `signal` if it is a live measurement. If the register is in `CANDIDATE_REGISTERS`, move it from there;
+- what [Entities and Translations](#entities-and-translations) lists: an entry in `SENSOR_MAP`, the translations and a row in [docs/sensors.md](docs/sensors.md);
+- its value under `expected` in the files in [tests/inverters](tests/inverters) that hold its words, as a failing test tells you. A file without them needs no change;
+- a changelog entry.
+
+Each register outside the blocks that are read already adds a read to every poll. `test_the_powerocean_reads_optional_registers_without_extra_requests` counts them for the PowerOcean Plus. Raise its number only if the sensor is worth that read.
 
 ### Reporting a Problem
 
@@ -153,7 +187,8 @@ The `Summarize diagnostics` workflow posts this when a download is attached to a
 
 The `raw_registers` section of a diagnostics download is every word the last poll
 read, undecoded, with the serial number's words left out as `null`. `FakeInverter.load_diagnostics()` in
-[tests/fake_inverter.py](tests/fake_inverter.py) serves them again, so a decoding
+[tests/fake_inverter.py](tests/fake_inverter.py) takes the `data` part of the
+download and serves them again, so a decoding
 bug on a model you do not own can be reproduced in a test from the reporter's
 download. Trim the download to what the test needs and replace any identifiers
 with placeholders before committing it.
@@ -167,11 +202,17 @@ jq -r '.data.history_export.csv[]' diagnostics.json > history.csv
 
 ### Adding a Real Inverter
 
-Each file in [tests/inverters](tests/inverters) holds the words of one real inverter, and `tests/test_real_inverters.py` decodes them all. A new model needs a new file, not new test code:
+Each file in [tests/inverters](tests/inverters) holds the words of one real inverter, and `tests/test_real_inverters.py` decodes them all. A new inverter needs a new file, not new test code:
 
 1. Take a diagnostics download with solar, battery and grid all in use.
 2. Write a new file with only the fields of the existing ones: the issue number, the model, the firmware, `raw_registers` and the `expected` readings. Do not trim the download, as something personal could stay in. Words of the serial number must be `null`.
 3. Check `expected` by hand, since it comes from our own decoding: about 230 V and 50 Hz, energy today below the total, and solar, battery, grid and house power that roughly add up.
+
+If the integration does not know the model yet, also add:
+
+- an `InverterModel` value and its `MODEL_TRAITS` in [models.py](custom_components/ef_powerocean_tcpmodbus/powerocean/models.py);
+- its name under `selector.inverter_model` in both translations;
+- the model in the device lists of the [issue forms](.github/ISSUE_TEMPLATE) and in the Supported Devices table in [README.md](README.md).
 
 If the words come from a register scan, name the file in `SCANS` in the test.
 
@@ -267,7 +308,9 @@ Keep Modbus control opt-in and fail-safe. New control paths must respect control
 Each Battery Mode is one entry in `MODES` in [plans.py](custom_components/ef_powerocean_tcpmodbus/powerocean/plans.py), saying what it runs depending on the solar surplus. The control manager carries out every mode by the same rules, guards included, so a new mode should not need changes there. Besides its entry, a new mode needs:
 
 - a `ControlFeature` value in [powerocean/models.py](custom_components/ef_powerocean_tcpmodbus/powerocean/models.py) and a `CONTROL_FEATURES` entry in [powerocean/const.py](custom_components/ef_powerocean_tcpmodbus/powerocean/const.py), with a `default_power` if it has a power setting;
-- its name in the translations and in the `mode` options of [services.yaml](custom_components/ef_powerocean_tcpmodbus/services.yaml);
+- its name in the translations and in the `mode` options of [services.yaml](custom_components/ef_powerocean_tcpmodbus/services.yaml), and its icon in [icons.json](custom_components/ef_powerocean_tcpmodbus/icons.json);
+- with a power setting, the name and the icon of its number entity, `<mode>_power`;
+- if it does something else depending on the surplus, an exception in `test_a_mode_that_always_runs_one_command` in [test_plans.py](tests/test_plans.py), and a test of its own there;
 - a row in each outcome table in [test_control_behaviour.py](tests/test_control_behaviour.py), in the mode table in [docs/battery-control.md](docs/battery-control.md), and in the picture above it, [battery-modes.svg](docs/images/battery-modes.svg).
 
 ### Entities and Translations
