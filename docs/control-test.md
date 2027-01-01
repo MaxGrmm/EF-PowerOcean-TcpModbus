@@ -20,7 +20,17 @@ battery modes and guards, see [Battery Control](battery-control.md).
 
 ## Run the test
 
-1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_control_test), with **Confirm** on. Select one or more **Modes** (the default is `methods`):
+1. Open the [Run control test](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_control_test)
+   action in Home Assistant.
+2. To test more than the control methods, turn on **Mode** and select the
+   [modes](#modes). Leave the other fields off, unless you have more than one inverter or
+   want another test power.
+3. Turn on **Confirm** and select **Perform action**.
+
+   <img width="520" alt="The Run control test action with two modes selected and Confirm turned on" src="images/run-control-test.jpg" />
+
+   <details>
+   <summary>The same action in YAML</summary>
 
    ```yaml
    action: ef_powerocean_tcpmodbus.run_control_test
@@ -31,12 +41,14 @@ battery modes and guards, see [Battery Control](battery-control.md).
        - battery_reserve
    ```
 
-2. Follow the **Control Test** sensor (diagnostic), or wait for the notification. It
+   </details>
+
+4. Follow the **Control Test** sensor (diagnostic), or wait for the notification. It
    shows the mode being tested, and its attributes the current `step`, the `progress`
    in steps and about when the run ends (`expected_end`). The
    sensor's `checklist` attribute shows each check of the modes and its result when
    it is done.
-3. When it shows **Done**, open a
+5. When it shows **Done**, open a
    [Control test report](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=control_test_report.yml) issue and
    attach the report: either **Download diagnostics** on the device page, or the file
    named in the sensor's `report_file` attribute, under
@@ -83,30 +95,31 @@ and are part of the diagnostics download.
 Each mode checks a behaviour that the integration cannot yet confirm on every model.
 Several modes in one run go in the order of this table, whatever order you select them
 in, and each makes its own report. If one is cancelled or stops early, the rest do not
-run. **Power** applies to every mode that takes one; leave it out for the defaults.
-Except for `methods`, use them only if you can watch the inverter for the full run.
+run. **Test power** applies to every mode that takes one; leave it out for the defaults.
+Except for **Control methods**, use them only if you can watch the inverter for the full
+run. The second name of each mode is the one for YAML.
 
-| Mode                | Time    | Power                         | Checks                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------- | ------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `methods` (default) | ~10 min | 600-3000 W, default 1500 W    | Each control method in each direction, the heartbeat and the hand back.                                                                                                                                                                                                                                                                                                                |
-| `battery_reserve`   | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                                                                                                                                                                                                                                 |
-| `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                                                                                                                                                                                                                                     |
-| `battery_switch`    | ~20 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Switch 3 right after leaving a charge command, as on a change from Charge battery to Hold battery. Then whether switch 3 stays after the heartbeat stops, and lifts without one. Ends with switch 3 set and lifted under a heartbeat, and a check that the battery covers the house again. |
-| `new_control`       | ~30 min | 600-3000 W, default 1500 W    | Each control point (battery, meter, inverter, grid port) with a positive and a negative target. A battery target of 0 W. The battery charge and discharge limits at half the power and at 0 W. Whether a target and a limit stay active after the heartbeat stops.                                                                                                                     |
+| Mode                                           | Time    | Power                         | Checks                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------- | ------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Control methods (default)<br/>`methods`        | ~10 min | 600-3000 W, default 1500 W    | Each control method in each direction, the heartbeat and the hand back.                                                                                                                                                                                                                                                                                                                |
+| Battery reserve register<br/>`battery_reserve` | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                                                                                                                                                                                                                                 |
+| Import limit<br/>`import_limit`                | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                                                                                                                                                                                                                                     |
+| Battery power switch<br/>`battery_switch`      | ~20 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Switch 3 right after leaving a charge command, as on a change from Charge battery to Hold battery. Then whether switch 3 stays after the heartbeat stops, and lifts without one. Ends with switch 3 set and lifted under a heartbeat, and a check that the battery covers the house again. |
+| New control registers<br/>`new_control`        | ~30 min | 600-3000 W, default 1500 W    | Each control point (battery, meter, inverter, grid port) with a positive and a negative target. A battery target of 0 W. The battery charge and discharge limits at half the power and at 0 W. Whether a target and a limit stay active after the heartbeat stops.                                                                                                                     |
 
-- `battery_switch` expects what EcoFlow describes: 1 stops charging, 2 stops
+- **Battery power switch** expects what EcoFlow describes: 1 stops charging, 2 stops
   discharging, 3 stops both. The checks in Automatic need the house to use more than
   the solar makes. Each switch goes out once the method has settled, because the
   inverter can ignore a switch that comes right after a method change. A switch with
   nothing to stop, such as switch 2 while the battery charges, shows as
   **inconclusive**.
-- `import_limit` never goes above the **Maximum grid power** setting, or above what the
+- **Import limit** never goes above the **Maximum grid power** setting, or above what the
   battery can charge. Make sure that your main fuse is good for the power you set.
   Two steps that stop at the same value show a cap. On an Ocean 2 Plus that was
   a 16 A Circuit Breaker Capacity kept for Modbus mode, fixed with the
   Circuit Breaker Capacity Setting (#144).
-- `new_control` tests the newer control registers (45633-45655) that EcoFlow lists for
-  the Ocean 2 and the single phase PowerOcean. It runs on every model: an inverter
+- **New control registers** tests the newer control registers (45633-45655) that EcoFlow
+  lists for the Ocean 2 and the single phase PowerOcean. It runs on every model: an inverter
   without them shows **refused** and nothing changes. The battery must be between 10 %
   and 90 %. EcoFlow does not say which sign charges, so a target followed with the sign
   reversed passes, and the report says so. A battery limit of 0 W blocks the battery, so
@@ -115,7 +128,7 @@ Except for `methods`, use them only if you can watch the inverter for the full r
   or could not be read. If Home Assistant stops during the run, run the mode again: the
   registers may keep their values. Then check `registers_before` in the report for a
   limit you did not set.
-- `battery_reserve` writes 40536 under Modbus and sets it back after each check.
+- **Battery reserve register** writes 40536 under Modbus and sets it back after each check.
 
 The checks that need the EcoFlow app open, or that change the export settings, are
 left to [scripts/control_feature_scan.py](../CONTRIBUTING.md#control-test).
