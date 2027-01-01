@@ -277,5 +277,5 @@ no event type to type in. Every event carries the inverter's `device_id`.
 | Firmware changed           | `ef_powerocean_tcpmodbus_firmware_changed`      | The inverter reports a new firmware version               | `from`, `to`                                                 |
 
 After a firmware change, run the
-[control test](battery-control.md#testing-the-controls-after-a-firmware-update) to see
+[control test](control-test.md) to see
 whether control still works.

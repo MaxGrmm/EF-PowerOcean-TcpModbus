@@ -36,12 +36,8 @@ other models.
 - **Emulated**: a +1 W battery setpoint. The inverter corrects towards it in its own
   loop, so the battery swings a few hundred watts with each load step.
 
-The inverter keeps the switch after the heartbeat stops, even under the app. The
-integration releases it whenever it gives up control, retries a release that failed at
-every poll, and releases one left by a crash when it starts. With Modbus Control on,
-it releases under a heartbeat: on a PowerOcean Plus, a release without one let the
-battery charge again but not discharge. It never takes control only to release. If Home Assistant stays down while holding, the battery stays at 0 W until
-the integration runs again. If the battery then charges but does not discharge, set
+If Home Assistant stops during a native hold, the battery stays at 0 W until the
+integration runs again. If the battery then charges but does not discharge, set
 Battery Mode to **Hold battery** for a minute and back to **Automatic**.
 
 ## Guards
@@ -120,22 +116,8 @@ until the battery gets there; its `set_by_app_backup_reserve` attribute says so.
 Automatic, an app reserve at or above the Battery Reserve is left to the inverter to
 charge to.
 
-<details>
-<summary>How the guards work</summary>
-
-The inverter has no charge limit setting, so while a guard is on, the integration runs
-self-consumption itself and blocks the forbidden direction. When the battery only needs
-to move the allowed way, it hands control back to the inverter, which reacts faster, and
-takes over again when the power flow turns. Single-phase models hand back immediately.
-Loads that cycle on and off, like an oven, make it wait longer each time.
-
 The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. Where a guard holds the battery, a native
-[Battery Hold](#hold-battery) keeps it at 0 W; otherwise it drifts a few hundred watts
-as clouds pass. See
-[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
-
-</details>
+it is caught. See [How the guards work](how-control-works.md#guards).
 
 ## Poll interval
 
@@ -179,66 +161,14 @@ firmware limit or its own protection: asked to charge, the battery discharges, o
 discharges more than asked. A command is given 30 seconds to turn the battery around
 before it counts.
 
-The inverter reports which control method it follows. Once it has shown that it does,
-a mismatch for three polls sends the command again, which recovers from an inverter
-restart or Modbus mode being toggled in the installer app. After two resends the status
-shows **Not accepted by inverter**. A model that doesn't report these is controlled as
-before.
+**Not accepted by inverter** means the command was sent again twice without effect. Run
+the [control test](control-test.md) to see which controls the inverter still follows.
 
-Every poll is also checked for conditions in which the inverter is best left to
-itself:
-
-| Check               | Fails when                                                                                | Control Status                        |
-| ------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------- |
-| `off_grid`          | The inverter reports running off-grid                                                     | Control paused, off-grid              |
-| `grid_voltage`      | The grid-side voltage is gone while the inverter still reports on-grid                    | Control paused, off-grid              |
-| `bms`               | The inverter reports its battery disconnected, after it reported one                      | Control paused, battery disconnected  |
-| `telemetry_stalled` | `frozen` and `counter_stalled` fail; without counters, most readings still for 30 minutes | Control paused, readings inconsistent |
-| `battery_soc`       | The system Battery SOC drops to 0 % from a level no battery empties from                  | Control paused, readings inconsistent |
-| `soc_out_of_range`  | The system or a battery module reports a charge level outside 0–100%                      | Control paused, readings inconsistent |
-| `frozen`            | Most voltages and the frequency, an AC voltage among them, haven't changed for 5 minutes  | Control paused, readings inconsistent |
-| `counter_stalled`   | No solar, grid import or battery discharge counter moved for 20 minutes                   | None on its own                       |
-
-A check counts once it fails three polls in a row. While one does, control hands the
-inverter its own self-consumption and resumes the selected mode once it passes again.
-A frame whose readings contradict each other never moves the Battery Charge Limit or
-Battery Reserve, so one bad read can't set them off.
-
-The checks run whether or not Modbus Control is on, since a bad reading also misleads
-the sensors. A reading a check shows to be wrong, and anything calculated from it,
-shows unavailable until it makes sense again: the system Battery SOC for `battery_soc`,
-each invalid charge level for `soc_out_of_range`,
-each voltage or frequency that stopped changing for `frozen`, and every measured reading
-that stopped changing for `telemetry_stalled`. Energy counters stay shown as the
-inverter counts them. A sustained `soc_out_of_range` finding raises a Repairs warning.
-`counter_stalled` only counts as evidence for
-`telemetry_stalled`, since some models may update a counter late. A house draws about
-100 W or more at any hour, from the sun, the grid or the battery, and the counters step
-in 0.01 kWh, so one of them moves every few minutes; 20 minutes is about three missed
-steps. How long each reading has stood still survives a reload. After a restart longer
-than a minute, the readings count from the restart, so the downtime does not count.
-
-The `ef_powerocean_tcpmodbus_reading_check_failed` and
-`ef_powerocean_tcpmodbus_reading_check_cleared` events, also shown in the logbook,
-carry the `check` and the `status` it stands for; use them to be notified. Each check
-is announced on its own, so a stall that follows frozen voltages is announced too, and
-each is logged once when it fails and once when it passes again.
-
-The Reading Check diagnostic sensor is on while a check shows readings to be wrong,
-also while Modbus Control is off, with the `check`, `since` when and the `distrusted`
-readings as attributes. Off-grid and a disconnected battery are the inverter's state,
-so they don't turn it on.
-
-Only `telemetry_stalled` is raised in repairs, once it has lasted 30 minutes, since
-restarting the inverter is the fix. The other checks reflect the inverter's state, such
-as an outage or the battery saver turning the battery off, not something to fix.
-
-While `battery_soc` fails, the **Battery SOC** sensor shows unavailable rather than
-0 %, so history, automations and the Energy dashboard don't take it for an empty
-battery. Each time a check starts failing, the readings of that poll and the one before
-are kept, also across restarts, and included in the diagnostics download. If a check
-fails unexpectedly, download diagnostics from the device page whenever you notice and
-attach them to a bug report.
+**Control paused** means the integration leaves the inverter to its own
+self-consumption, because of an outage, a disconnected battery or readings that cannot be
+right. The selected mode resumes by itself. See
+[Reading checks](how-control-works.md#reading-checks) for what is checked, and for the
+events you can use in automations.
 
 ## Commanding the battery from automations
 
@@ -272,109 +202,8 @@ Run one controller at a time; the action doesn't arbitrate between them.
 
 ## Testing the controls after a firmware update
 
-To be offered this test for each new firmware, see
-[Checking each firmware automatically](#checking-each-firmware-automatically).
+<a id="checking-each-firmware-automatically"></a>
 
-EcoFlow firmware updates can change how the inverter follows Modbus control. The
-**Run control test** action checks this and writes a report that you can attach to an
-issue. Then a change in behaviour shows before it surprises an automation.
-
-1. Run the [action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_control_test), with **Confirm** on. Select one or more **Modes** (the default is `methods`):
-
-   ```yaml
-   action: ef_powerocean_tcpmodbus.run_control_test
-   data:
-     confirm: true
-     mode:
-       - methods
-       - battery_reserve
-   ```
-
-2. Follow the **Control Test** sensor (diagnostic), or wait for the notification. It
-   shows the mode being tested, and its attributes the current `step`, the `progress`
-   in steps and about when the run ends (`expected_end`). The
-   sensor's `checklist` attribute shows each check of the modes and its result when
-   it is done.
-3. When it shows **Done**, open a
-   [Control test report](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=control_test_report.yml) issue and
-   attach the report: either **Download diagnostics** on the device page, or the file
-   named in the sensor's `report_file` attribute, under
-   `config/ef_powerocean_tcpmodbus/`. The download has the last finished report of
-   each mode, kept across restarts, so you can also run the modes on different days.
-
-Modbus Control can stay on: a selected battery mode pauses for the test, Control
-Status shows **Control test**, and the mode is sent again when the test ends. The
-test refuses to start only while another Modbus controller holds the inverter;
-nothing is written in that case. While it runs, battery modes, switching Modbus
-Control on and Battery Saver are refused.
-
-The action returns as soon as the test has started, so the page can be closed; a
-notification says when the report is ready. **Cancel control test** stops a run and
-hands control back.
-
-Every run ends with the default method, no battery power switch, the reserve as
-before and the EcoFlow app in control, also when cancelled. A check shows as
-**refused** when the inverter does not accept the write,
-**skipped** when the battery has no room, and as **inconclusive** when the house and
-the sun gave nothing to see. These are not failures.
-
-### Checking each firmware automatically
-
-Turn on **Check after firmware updates** in the integration's settings, before an update
-if you can. It is off by default. The integration then:
-
-1. Scans the registers once in the background and saves the result. The scan only reads
-   and takes 1 to 2 minutes.
-2. Scans again about 30 minutes after it sees a new firmware, also if the inverter
-   updated while Home Assistant was down.
-3. Shows a notification if registers now answer or no longer answer, with a link to a
-   filled-in report. Without a change, there is no notification.
-4. Offers the control test under Settings → Repairs, once for each firmware. It never
-   starts by itself. Run it before an update too, so there is something to compare with.
-
-To run the test later, close the dialog. To skip it for this firmware, choose
-**Ignore for this firmware** in it.
-The scans and tests of the current and the previous firmware are kept across restarts,
-and are part of the diagnostics download.
-
-### Modes
-
-Each mode checks a behaviour that the integration cannot yet confirm on every model.
-Several modes in one run go in the order of this table, whatever order you select them
-in, and each makes its own report. If one is cancelled or stops early, the rest do not
-run. **Power** applies to every mode that takes one; leave it out for the defaults.
-Except for `methods`, use them only if you can watch the inverter for the full run.
-
-| Mode                | Time    | Power                         | Checks                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------- | ------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `methods` (default) | ~10 min | 600-3000 W, default 1500 W    | Each control method in each direction, the heartbeat and the hand back.                                                                                                                                                                                                                                                                                                                |
-| `battery_reserve`   | ~5 min  | -                             | A reserve above the SOC charges the battery; a reserve at the SOC stops the discharge.                                                                                                                                                                                                                                                                                                 |
-| `import_limit`      | ~7 min  | up to 10000 W, default 5000 W | Grid draw in steps of 1500 W, and the highest grid import reached.                                                                                                                                                                                                                                                                                                                     |
-| `battery_switch`    | ~20 min | 600-3000 W, default 1500 W    | Switches 1, 2 and 3 in Automatic, against a charge command and against a discharge command. Switch 3 right after leaving a charge command, as on a change from Charge battery to Hold battery. Then whether switch 3 stays after the heartbeat stops, and lifts without one. Ends with switch 3 set and lifted under a heartbeat, and a check that the battery covers the house again. |
-| `new_control`       | ~30 min | 600-3000 W, default 1500 W    | Each control point (battery, meter, inverter, grid port) with a positive and a negative target. A battery target of 0 W. The battery charge and discharge limits at half the power and at 0 W. Whether a target and a limit stay active after the heartbeat stops.                                                                                                                     |
-
-- `battery_switch` expects what EcoFlow describes: 1 stops charging, 2 stops
-  discharging, 3 stops both. The checks in Automatic need the house to use more than
-  the solar makes. Each switch goes out once the method has settled, because the
-  inverter can ignore a switch that comes right after a method change. A switch with
-  nothing to stop, such as switch 2 while the battery charges, shows as
-  **inconclusive**.
-- `import_limit` never goes above the **Maximum grid power** setting, or above what the
-  battery can charge. Make sure that your main fuse is good for the power you set.
-  Two steps that stop at the same value show a cap. On an Ocean 2 Plus that was
-  a 16 A Circuit Breaker Capacity kept for Modbus mode, fixed with the
-  Circuit Breaker Capacity Setting (#144).
-- `new_control` tests the newer control registers (45633-45655) that EcoFlow lists for
-  the Ocean 2 and the single phase PowerOcean. It runs on every model: an inverter
-  without them shows **refused** and nothing changes. The battery must be between 10 %
-  and 90 %. EcoFlow does not say which sign charges, so a target followed with the sign
-  reversed passes, and the report says so. A battery limit of 0 W blocks the battery, so
-  the test sets a limit only after the inverter accepted the value that lifts it. The run
-  ends with control point 0 and the battery limits as before, or lifted where they read 0
-  or could not be read. If Home Assistant stops during the run, run the mode again: the
-  registers may keep their values. Then check `registers_before` in the report for a
-  limit you did not set.
-- `battery_reserve` writes 40536 under Modbus and sets it back after each check.
-
-The checks that need the EcoFlow app open, or that change the export settings, are
-left to [scripts/control_feature_scan.py](../CONTRIBUTING.md#control-test).
+A firmware update can change how the inverter follows Modbus control. The
+**Run control test** action checks this, and the integration can offer the test after
+each update. See [Control Test](control-test.md).

@@ -94,7 +94,7 @@ Every sensor is listed in [docs/sensors.md](https://github.com/MaxGrmm/EF-PowerO
   disabled; see [Inverter side and grid side](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-side-and-grid-side).
 - **The protocol is EcoFlow's trial version.** A firmware update can change which
   controls the inverter follows; see
-  [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update).
+  [Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md).
 
 ## Getting Started
 
@@ -186,7 +186,7 @@ Or install it from within HACS:
 1. Go to **Settings → Devices & Services → EF-PowerOcean-TcpModbus**.
 2. Select **Configure**.
 
-Configure also has **Battery Reserve**, **Battery Hold**, **Alert verbosity** and [**Check after firmware updates**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#checking-each-firmware-automatically). Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+Configure also has **Battery Reserve**, **Battery Hold**, **Alert verbosity** and [**Check after firmware updates**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md#checking-each-firmware-automatically). Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
 
 #### Change the IP address
 
@@ -298,12 +298,14 @@ When Grid Feed-in is off:
   when a guard releases, the native and the emulated reserve, and Charge to Battery
   Reserve
 - [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status):
-  the meaning of each status, and the reading checks that stop control
+  the meaning of each status
 - [Commanding the battery from automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations):
   the Set battery command action, and
   [example automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md)
-- [Testing the controls after a firmware update](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update):
-  the Run control test action
+- [Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md):
+  check which controls the inverter still follows after a firmware update
+- [How battery control works](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/how-control-works.md):
+  what happens in the background, and the reading checks that pause control
 
 ### Register Scan
 
@@ -398,7 +400,8 @@ only detect it.
 
 1. Look at the **Reading Check** sensor. During such a stall, it shows a problem, and the
    affected sensors become unavailable. If the stall lasts for 30 minutes, Repairs shows
-   "The inverter stopped updating its readings".
+   "The inverter stopped updating its readings". See
+   [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/how-control-works.md#reading-checks).
 2. If the values do not come back, restart the inverter according to its manual.
 3. If it keeps happening, [report it](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=bug_report.yml)
    with the diagnostics download and the firmware version of the inverter.
@@ -433,7 +436,7 @@ inverter without checks or corrections.
 
 1. Make sure that **Modbus Control** is on.
 2. Look at **Control Status**. It shows why the mode does not operate, for example a guard, a full or empty battery, or the export limit. For the meaning of each status, see [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status).
-3. If the inverter had a firmware update, run the [control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#testing-the-controls-after-a-firmware-update). The test shows which control methods the inverter still follows.
+3. If the inverter had a firmware update, run the [control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md). The test shows which control methods the inverter still follows.
 
 </details>
 

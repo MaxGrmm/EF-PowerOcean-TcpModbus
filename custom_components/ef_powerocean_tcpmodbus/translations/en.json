@@ -873,7 +873,7 @@
         },
         "mode": {
           "name": "Mode",
-          "description": "What the test checks. Several modes run one after the other, in the order listed. See docs/battery-control.md for the checklist of each mode."
+          "description": "What the test checks. Several modes run one after the other, in the order listed. See docs/control-test.md for the checklist of each mode."
         },
         "power": {
           "name": "Test power",

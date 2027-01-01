@@ -47,7 +47,7 @@ RUN_ORDER: Final = (
     ControlTestMode.BATTERY_SWITCH,
     ControlTestMode.NEW_CONTROL,
 )
-# About how long each takes, as docs/battery-control.md says.
+# About how long each takes, as docs/control-test.md says.
 MODE_MINUTES: Final = {
     ControlTestMode.METHODS: 10,
     ControlTestMode.BATTERY_RESERVE: 5,

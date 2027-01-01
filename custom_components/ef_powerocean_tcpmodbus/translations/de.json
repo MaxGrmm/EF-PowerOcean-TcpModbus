@@ -881,7 +881,7 @@
         },
         "mode": {
           "name": "Modus",
-          "description": "Was der Test prüft. Mehrere Modi laufen nacheinander, in der gezeigten Reihenfolge. Die Checkliste jedes Modus steht in docs/battery-control.md."
+          "description": "Was der Test prüft. Mehrere Modi laufen nacheinander, in der gezeigten Reihenfolge. Die Checkliste jedes Modus steht in docs/control-test.md."
         },
         "power": {
           "name": "Testleistung",
