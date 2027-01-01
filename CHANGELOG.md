@@ -9,6 +9,7 @@
 ### Fixed
 
 - Settings changed since the last restart, such as the Battery Charge Limit, are no longer lost after a power cut or crash.
+- Two commands sent at the same moment no longer mix, which could leave the battery running without its power limit.
 
 ## [2.15.0] - 2026-12-29
 

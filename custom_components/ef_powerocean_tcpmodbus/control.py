@@ -7,6 +7,7 @@ and nothing reaches the wire unless the inverter is currently following us.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 from collections.abc import Mapping
@@ -409,6 +410,10 @@ class ControlManager:
         # Polls in a row that crashed, and whether that handed the inverter back.
         self._crashes = 0
         self._paused = False
+        # Held while a command is decided and sent. It takes several writes, and those
+        # of a poll and a user action would otherwise mix, such as a cleared setpoint
+        # landing on top of a new one.
+        self._lock = asyncio.Lock()
 
     @property
     def test_running(self) -> bool:
@@ -440,8 +445,9 @@ class ControlManager:
         mode, its power and its expiry stay as they are, to resume after the test.
         """
         self._test_running = True
-        await self._sender.async_release_switch()
-        await self._heartbeat.async_stop()
+        async with self._lock:
+            await self._sender.async_release_switch()
+            await self._heartbeat.async_stop()
         self._on_update()
 
     def end_test(self) -> None:
@@ -477,11 +483,12 @@ class ControlManager:
             "returns to its app settings, until a poll succeeds",
             self._crashes,
         )
-        try:
-            await self._sender.async_release_switch()
-        except Exception:
-            _LOGGER.exception("Could not release the battery power switch")
-        await self._heartbeat.async_stop()
+        async with self._lock:
+            try:
+                await self._sender.async_release_switch()
+            except Exception:
+                _LOGGER.exception("Could not release the battery power switch")
+            await self._heartbeat.async_stop()
         self._on_update()
 
     def _require_no_test(self) -> None:
@@ -818,8 +825,9 @@ class ControlManager:
             self._heartbeat.start()
 
     async def async_stop(self) -> None:
-        await self._sender.async_release_switch()
-        await self._heartbeat.async_stop()
+        async with self._lock:
+            await self._sender.async_release_switch()
+            await self._heartbeat.async_stop()
 
     async def async_set_enabled(self, enabled: bool) -> None:
         """Take control from the app, or hand it back.
@@ -828,27 +836,29 @@ class ControlManager:
         the heartbeat is enough, and the inverter returns to its app settings once
         its 60 s window runs out.
         """
-        if enabled == self._enabled:
-            return
-        if enabled:
-            self._require_no_test()
-        self._enabled = enabled
-        self._paused = False
-        if enabled:
-            # We cannot know what the inverter follows now, so the next poll re-sends.
-            self._sender.mark_stale()
-            self._heartbeat.start()
-        else:
-            await self._sender.async_release_switch()
-            await self._heartbeat.async_stop()
-            # Start over as if freshly loaded, so no mode comes back by itself.
-            self._feature = ControlFeature.AUTOMATIC
-            self._sender.reset()
-            self._retuned_from = None
-            self._command_status = None
-            self._handback = GuardHandback()
-            self._expires_at = None
-            self._monitor.reset_deviation()
+        async with self._lock:
+            if enabled == self._enabled:
+                return
+            if enabled:
+                self._require_no_test()
+            self._enabled = enabled
+            self._paused = False
+            if enabled:
+                # We cannot know what the inverter follows now, so the next poll
+                # sends again.
+                self._sender.mark_stale()
+                self._heartbeat.start()
+            else:
+                await self._sender.async_release_switch()
+                await self._heartbeat.async_stop()
+                # Start over as if freshly loaded, so no mode comes back by itself.
+                self._feature = ControlFeature.AUTOMATIC
+                self._sender.reset()
+                self._retuned_from = None
+                self._command_status = None
+                self._handback = GuardHandback()
+                self._expires_at = None
+                self._monitor.reset_deviation()
         self._save_state()
         self._on_update()
 
@@ -1012,18 +1022,19 @@ class ControlManager:
 
     async def async_set_battery_saver(self, enabled: bool) -> None:
         """Command battery saver mode without disturbing the control intent."""
-        # It writes the control word, which the test is using.
-        self._require_no_test()
-        previous = self._sender.battery_saver
-        self._sender.battery_saver = enabled
-        try:
-            await self._sender.async_rewrite_word()
-            self._on_update()
-            # So the read-back shows it.
-            await self._on_refresh()
-        except HomeAssistantError:
-            self._sender.battery_saver = previous
-            raise
+        async with self._lock:
+            # It writes the control word, which the test is using.
+            self._require_no_test()
+            previous = self._sender.battery_saver
+            self._sender.battery_saver = enabled
+            try:
+                await self._sender.async_rewrite_word()
+            except HomeAssistantError:
+                self._sender.battery_saver = previous
+                raise
+        self._on_update()
+        # So the read-back shows it. Not under the lock, which the poll needs.
+        await self._on_refresh()
 
     async def async_set_grid_feed(self, allow: bool) -> None:
         """Stop the export, or put back the inverter's own last export settings.
@@ -1041,23 +1052,26 @@ class ControlManager:
                 translation_domain=DOMAIN,
                 translation_key="grid_feed_nothing_to_restore",
             )
-        # The PowerOcean stores both registers but only acts on them under control.
-        await self._async_require_control_authority()
+        async with self._lock:
+            # The PowerOcean stores both registers but only acts on them under control.
+            await self._async_require_control_authority()
 
-        mode = self._registers_by_key["grid_feed_mode"]
-        power = self._registers_by_key[FEED_IN_POWER_MAX_SETTING_KEY]
-        mode_value = restore["mode"] if allow else GridFeedMode.LIMITED.register_value
-        # Readers expect the enum a poll derives, never the register's raw 0/1.
-        mode_state = GridFeedMode.from_register(mode_value)
-        if allow:
-            await self._write_setting(power, restore["power"])
-            await self._write_setting(mode, mode_value, publish_as=mode_state)
-            self._grid_feed_stopped = False
-        else:
-            # Set before writing, so a half-done stop cannot be adopted either.
-            self._grid_feed_stopped = True
-            await self._write_setting(mode, mode_value, publish_as=mode_state)
-            await self._write_setting(power, 0)
+            mode = self._registers_by_key["grid_feed_mode"]
+            power = self._registers_by_key[FEED_IN_POWER_MAX_SETTING_KEY]
+            mode_value = (
+                restore["mode"] if allow else GridFeedMode.LIMITED.register_value
+            )
+            # Readers expect the enum a poll derives, never the register's raw 0/1.
+            mode_state = GridFeedMode.from_register(mode_value)
+            if allow:
+                await self._write_setting(power, restore["power"])
+                await self._write_setting(mode, mode_value, publish_as=mode_state)
+                self._grid_feed_stopped = False
+            else:
+                # Set before writing, so a half-done stop cannot be adopted either.
+                self._grid_feed_stopped = True
+                await self._write_setting(mode, mode_value, publish_as=mode_state)
+                await self._write_setting(power, 0)
 
     def _track_grid_feed_restore(self, inputs: ControlInputs) -> None:
         """Remember the export settings to put back, while there are any to keep.
@@ -1744,8 +1758,9 @@ class ControlManager:
         """
         try:
             self._track_grid_feed_restore(ControlInputs.from_mapping(data))
-            if self._sender.release_pending and not self._test_running:
-                await self._sender.async_release_switch()
+            async with self._lock:
+                if self._sender.release_pending and not self._test_running:
+                    await self._sender.async_release_switch()
             await self.async_apply(data, notify=False)
         except HomeAssistantError as err:
             _LOGGER.debug("Could not apply %s this poll: %r", self._feature, err)
@@ -1763,7 +1778,16 @@ class ControlManager:
         notify: bool = True,
         force: bool = False,
     ) -> None:
-        """Send what the mode and guards add up to, if it differs from the last send."""
+        """Send what the mode and guards add up to, if it differs from the last send.
+
+        Decided only once the command before it is out, so it starts from that one.
+        """
+        async with self._lock:
+            await self._async_apply(data, notify=notify, force=force)
+
+    async def _async_apply(
+        self, data: Mapping[str, Any] | None, *, notify: bool, force: bool
+    ) -> None:
         if self._test_running:
             if notify:
                 self._on_update()
