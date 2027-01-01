@@ -7,6 +7,7 @@ import json
 import runpy
 import struct
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import fields
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -42,11 +43,15 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import (
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
+from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks import (
+    ControlTestMode,
+)
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import RegisterType
 from custom_components.ef_powerocean_tcpmodbus.services import (
     ATTR_EXPIRE_IN,
     SERVICE_SET_BATTERY_COMMAND,
 )
+from custom_components.ef_powerocean_tcpmodbus.tools.control_test import Timing
 from tests.fake_inverter import HOST, FakeInverter
 from tests.harness import (
     MockConfigEntry,
@@ -417,6 +422,80 @@ async def test_unloading_during_a_hold_releases_the_battery(
 
     assert inverter.writes[-1] == (device_const.CONTROL_COMMAND_REGISTER, [0, 0])
     assert "Could not release the battery power switch" not in caplog.text
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_stopping_home_assistant_during_a_hold_releases_the_battery(
+    hass: HomeAssistant, set_up: SetUp, inverter: FakeInverter
+) -> None:
+    """Home Assistant unloads nothing when it stops, and closes the connection."""
+    entry = await set_up(
+        **{const.CONF_MODBUS_CONTROL: True, const.CONF_BATTERY_HOLD: "native"}
+    )
+    coordinator = entry.runtime_data
+    await coordinator.control.async_select_feature(
+        device_models.ControlFeature.HOLD_BATTERY
+    )
+    assert inverter.writes[-1] == (
+        device_const.CONTROL_COMMAND_REGISTER,
+        [0x0000, 0x0300],
+    )
+
+    await hass.async_stop(force=True)
+
+    assert inverter.writes[-1] == (device_const.CONTROL_COMMAND_REGISTER, [0, 0])
+    # A poll still running must not take control again.
+    await coordinator.control.async_poll({"battery_soc": 50.0})
+    assert inverter.writes[-1] == (device_const.CONTROL_COMMAND_REGISTER, [0, 0])
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("crash", (False, True))
+async def test_a_switch_of_the_control_test_is_lifted_after_home_assistant_stopped(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    inverter: FakeInverter,
+    hass_storage: dict[str, Any],
+    crash: bool,
+) -> None:
+    """Also with Modbus Control off, when nothing else would write to the inverter."""
+    # The power is on and the app is in control.
+    inverter.registers[40530] = 0b100
+    entry = await set_up()
+    coordinator = entry.runtime_data
+    test = coordinator.control_test
+    test._timing = Timing(**dict.fromkeys((f.name for f in fields(Timing)), 0.3))
+    await coordinator.async_refresh()
+    test.async_start(modes=[ControlTestMode.BATTERY_SWITCH])
+    async with asyncio.timeout(10):
+        while not inverter.registers[device_const.CONTROL_COMMAND_REGISTER + 1] & 0x300:
+            # Modbus Control and the method, as the inverter reports them.
+            inverter.registers[40530] = 1 << 11 | 0b100
+            await coordinator.async_refresh()
+            await asyncio.sleep(0.01)
+
+    if not crash:
+        await hass.async_stop(force=True)
+        assert inverter.writes[-1] == (device_const.CONTROL_COMMAND_REGISTER, [0, 0])
+        return
+
+    # What is on disk while the switch is set is all a crash leaves.
+    key = f"{const.DOMAIN}.{entry.entry_id}.state"
+    saved = json.loads(json.dumps(hass_storage[key]))
+    assert saved["data"]["test_switch_set"]
+    await hass.config_entries.async_unload(entry.entry_id)
+    hass_storage[key] = saved
+    inverter.registers[device_const.CONTROL_COMMAND_REGISTER + 1] = 0x0100
+    inverter.writes.clear()
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Once, under a heartbeat, and without taking control for longer.
+    assert inverter.writes == [
+        (device_const.HEARTBEAT_REGISTER, [device_const.HEARTBEAT_VALUE]),
+        (device_const.CONTROL_COMMAND_REGISTER, [0, 0]),
+    ]
+    assert not entry.runtime_data.control.dump_state()["test_switch_set"]
 
 
 def _describe(hass: HomeAssistant, event: Event) -> dict[str, Any]:

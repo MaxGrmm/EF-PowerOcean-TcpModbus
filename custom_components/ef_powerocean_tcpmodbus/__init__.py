@@ -11,7 +11,7 @@ from homeassistant.config_entries import (
     ConfigEntryChange,
 )
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HassJob, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -179,6 +179,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> b
     _async_claim_serial_number(hass, entry, coordinator)
 
     entry.runtime_data = coordinator
+    # Home Assistant unloads nothing when it stops, and the inverter keeps a battery
+    # power switch. This runs before the shared connection closes.
+    entry.async_on_unload(
+        hass.async_add_shutdown_job(
+            HassJob(coordinator.async_shutdown, f"{DOMAIN} shutdown")
+        )
+    )
     _async_make_device_physical(hass, entry)
     # Before the sensors are added, so a disabled one is never added at all.
     coordinator.async_sync_external_meter_entities()

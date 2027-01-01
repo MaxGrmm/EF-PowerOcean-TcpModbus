@@ -407,6 +407,11 @@ class ControlManager:
         self._inputs = ControlInputs()
         # While the control test drives the inverter itself, nothing here writes.
         self._test_running = False
+        # Whether the test may have set a battery power switch it has yet to lift.
+        self._test_switch_set = False
+        # Once stopped for good, nothing is sent any more, such as by a poll that was
+        # still running.
+        self._stopped_for_good = False
         # Polls in a row that crashed, and whether that handed the inverter back.
         self._crashes = 0
         self._paused = False
@@ -457,8 +462,29 @@ class ControlManager:
         the selected mode again, as after a restart.
         """
         self._test_running = False
+        if self._test_switch_set:
+            self._test_switch_set = False
+            self._lift_test_switch()
         self._take_over()
         self._on_update()
+
+    def note_test_switch(self, may_be_set: bool) -> None:
+        """Remember a switch the control test sets, saved before it goes out.
+
+        The inverter keeps it, so it must be lifted even if Home Assistant crashes.
+        """
+        if may_be_set != self._test_switch_set:
+            self._test_switch_set = may_be_set
+            self._save_state()
+
+    def _lift_test_switch(self) -> None:
+        """Have the next poll lift a switch the control test could not."""
+        self._sender.release_pending = self._sender.release_with_heartbeat = True
+        _LOGGER.warning(
+            "The control test ended before it could release the battery power switch; "
+            "releasing it now. If the battery then charges but does not discharge, "
+            "set Battery Mode to Hold battery for a minute and back to Automatic"
+        )
 
     def _take_over(self) -> None:
         """Hold the inverter again, if nothing else keeps control off it."""
@@ -752,6 +778,9 @@ class ControlManager:
                 "reserve_stopped": self._reserve.stopped,
             },
             "switch_may_be_set": self._sender.switch_may_be_set,
+            "test_switch_set": (
+                self._test_switch_set or self._sender.release_with_heartbeat
+            ),
             "timed_command": (
                 {
                     "feature": str(self._feature),
@@ -795,6 +824,8 @@ class ControlManager:
         self._sender.release_pending = bool(
             stored.get("switch_may_be_set", stored.get("modbus_control", False))
         )
+        if stored.get("test_switch_set"):
+            self._lift_test_switch()
         self._grid_feed_restore = stored.get("grid_feed_restore") or None
         self._grid_feed_stopped = bool(stored.get("grid_feed_stopped"))
         # Inside a guard's band the next frame cannot tell whether it was on, so it
@@ -825,6 +856,8 @@ class ControlManager:
             self._heartbeat.start()
 
     async def async_stop(self) -> None:
+        """Hand the inverter back, for good, once a command being sent is out."""
+        self._stopped_for_good = True
         async with self._lock:
             await self._sender.async_release_switch()
             await self._heartbeat.async_stop()
@@ -1756,6 +1789,8 @@ class ControlManager:
 
         The coordinator has run the reading checks on this poll by now.
         """
+        if self._stopped_for_good:
+            return
         try:
             self._track_grid_feed_restore(ControlInputs.from_mapping(data))
             async with self._lock:
@@ -1788,7 +1823,7 @@ class ControlManager:
     async def _async_apply(
         self, data: Mapping[str, Any] | None, *, notify: bool, force: bool
     ) -> None:
-        if self._test_running:
+        if self._test_running or self._stopped_for_good:
             if notify:
                 self._on_update()
             return
