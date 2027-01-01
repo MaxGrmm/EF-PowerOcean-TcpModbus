@@ -304,8 +304,8 @@ When Grid Feed-in is off:
   [example automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md)
 - [Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md):
   check which controls the inverter still follows after a firmware update
-- [How battery control works](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/how-control-works.md):
-  what happens in the background, and the reading checks that pause control
+- [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/reading-checks.md):
+  how wrong or stalled values are found, and what happens then
 
 ### Register Scan
 
@@ -408,7 +408,7 @@ only detect it.
 1. Look at the **Reading Check** sensor. During such a stall, it shows a problem, and the
    affected sensors become unavailable. If the stall lasts for 30 minutes, Repairs shows
    "The inverter stopped updating its readings". See
-   [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/how-control-works.md#reading-checks).
+   [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/reading-checks.md).
 2. If the values do not come back, restart the inverter according to its manual.
 3. If it keeps happening, [report it](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=bug_report.yml)
    with the diagnostics download and the firmware version of the inverter.

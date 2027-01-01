@@ -1,56 +1,23 @@
-# How Battery Control Works
+# Reading Checks
 
-What the integration does in the background while it controls the battery. You don't
-need this to use the [battery modes and guards](battery-control.md). It helps when you
-want to know why the battery moves the way it does, or when you report a problem.
+Sometimes the inverter reports values that cannot be right, or stops updating them. The
+integration checks every poll for this. It then hides the wrong values, pauses battery
+control and tells you about it.
 
 <!-- toc -->
 
 ## Contents
 
-- [Commands](#commands)
-- [Native hold](#native-hold)
-- [Guards](#guards)
-- [Reading checks](#reading-checks)
+- [What is checked](#what-is-checked)
+- [Effect on the sensors](#effect-on-the-sensors)
+- [Notifications](#notifications)
 
 <!-- tocstop -->
 
-## Commands
+## What is checked
 
-The inverter reports which control method it follows. Once it has shown that it does,
-a mismatch for three polls sends the command again, which recovers from an inverter
-restart or Modbus mode being toggled in the installer app. After two resends the status
-shows **Not accepted by inverter**. A model that doesn't report these is controlled as
-before.
-
-## Native hold
-
-With the native [Battery Hold](battery-control.md#hold-battery), the inverter's battery
-power switch blocks the battery.
-
-The inverter keeps the switch after the heartbeat stops, even under the app. The
-integration releases it whenever it gives up control, retries a release that failed at
-every poll, and releases one left by a crash when it starts. With Modbus Control on,
-it releases under a heartbeat: on a PowerOcean Plus, a release without one let the
-battery charge again but not discharge. It never takes control only to release.
-
-## Guards
-
-The inverter has no charge limit setting, so while a guard is on, the integration runs
-self-consumption itself and blocks the forbidden direction. When the battery only needs
-to move the allowed way, it hands control back to the inverter, which reacts faster, and
-takes over again when the power flow turns. Single-phase models hand back immediately.
-Loads that cycle on and off, like an oven, make it wait longer each time.
-
-The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. Where a guard holds the battery, a native
-[Battery Hold](battery-control.md#hold-battery) keeps it at 0 W; otherwise it drifts a
-few hundred watts as clouds pass. See
-[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
-
-## Reading checks
-
-Every poll is checked for conditions in which the inverter is best left to itself:
+The first three checks look for an outage or a disconnected battery. Control pauses for
+these too, but the values are not wrong.
 
 | Check               | Fails when                                                                                | Control Status                        |
 | ------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -68,7 +35,7 @@ inverter its own self-consumption and resumes the selected mode once it passes a
 A frame whose readings contradict each other never moves the Battery Charge Limit or
 Battery Reserve, so one bad read can't set them off.
 
-### Effect on the sensors
+## Effect on the sensors
 
 The checks run whether or not Modbus Control is on, since a bad reading also misleads
 the sensors. A reading a check shows to be wrong, and anything calculated from it,
@@ -77,11 +44,12 @@ each invalid charge level for `soc_out_of_range`, each voltage or frequency that
 changing for `frozen`, and every measured reading that stopped changing for
 `telemetry_stalled`. Energy counters stay shown as the inverter counts them.
 
-`counter_stalled` only counts as evidence for `telemetry_stalled`, since some models may update a counter late. A house draws about
-100 W or more at any hour, from the sun, the grid or the battery, and the counters step
-in 0.01 kWh, so one of them moves every few minutes; 20 minutes is about three missed
-steps. How long each reading has stood still survives a reload. After a restart longer
-than a minute, the readings count from the restart, so the downtime does not count.
+`counter_stalled` only counts as evidence for `telemetry_stalled`, since some
+models may update a counter late. A house draws about 100 W or more at any hour, from
+the sun, the grid or the battery, and the counters step in 0.01 kWh, so one of them moves
+every few minutes; 20 minutes is about three missed steps. How long each reading has
+stood still survives a reload. After a restart longer than a minute, the readings count
+from the restart, so the downtime does not count.
 
 While `battery_soc` fails, the **Battery SOC** sensor shows unavailable rather than
 0 %, so history, automations and the Energy dashboard don't take it for an empty
@@ -90,7 +58,7 @@ are kept, also across restarts, and included in the diagnostics download. If a c
 fails unexpectedly, download diagnostics from the device page whenever you notice and
 attach them to a bug report.
 
-### Notifications
+## Notifications
 
 The `ef_powerocean_tcpmodbus_reading_check_failed` and
 `ef_powerocean_tcpmodbus_reading_check_cleared` events, also shown in the logbook,

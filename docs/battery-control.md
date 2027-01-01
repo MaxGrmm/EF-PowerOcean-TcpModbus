@@ -40,6 +40,17 @@ If Home Assistant stops during a native hold, the battery stays at 0 W until the
 integration runs again. If the battery then charges but does not discharge, set
 Battery Mode to **Hold battery** for a minute and back to **Automatic**.
 
+<details>
+<summary>How the battery power switch is released</summary>
+
+The inverter keeps the switch after the heartbeat stops, even under the app. The
+integration releases it whenever it gives up control, retries a release that failed at
+every poll, and releases one left by a crash when it starts. With Modbus Control on,
+it releases under a heartbeat: on a PowerOcean Plus, a release without one let the
+battery charge again but not discharge. It never takes control only to release.
+
+</details>
+
 ## Guards
 
 | Guard                | Stops the battery from       | Off at |
@@ -116,8 +127,22 @@ until the battery gets there; its `set_by_app_backup_reserve` attribute says so.
 Automatic, an app reserve at or above the Battery Reserve is left to the inverter to
 charge to.
 
+<details>
+<summary>How the guards work</summary>
+
+The inverter has no charge limit setting, so while a guard is on, the integration runs
+self-consumption itself and blocks the forbidden direction. When the battery only needs
+to move the allowed way, it hands control back to the inverter, which reacts faster, and
+takes over again when the power flow turns. Single-phase models hand back immediately.
+Loads that cycle on and off, like an oven, make it wait longer each time.
+
 The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. See [How the guards work](how-control-works.md#guards).
+it is caught. Where a guard holds the battery, a native
+[Battery Hold](#hold-battery) keeps it at 0 W; otherwise it drifts a
+few hundred watts as clouds pass. See
+[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
+
+</details>
 
 ## Poll interval
 
@@ -164,10 +189,21 @@ before it counts.
 **Not accepted by inverter** means the command was sent again twice without effect. Run
 the [control test](control-test.md) to see which controls the inverter still follows.
 
+<details>
+<summary>When a command is sent again</summary>
+
+The inverter reports which control method it follows. Once it has shown that it does,
+a mismatch for three polls sends the command again, which recovers from an inverter
+restart or Modbus mode being toggled in the installer app. After two resends the status
+shows **Not accepted by inverter**. A model that doesn't report these is controlled as
+before.
+
+</details>
+
 **Control paused** means the integration leaves the inverter to its own
 self-consumption, because of an outage, a disconnected battery or readings that cannot be
 right. The selected mode resumes by itself. See
-[Reading checks](how-control-works.md#reading-checks) for what is checked, and for the
+[Reading checks](reading-checks.md) for what is checked, and for the
 events you can use in automations.
 
 ## Commanding the battery from automations
