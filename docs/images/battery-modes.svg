@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 462" width="880" height="462" role="img" aria-label="Solar, battery, grid and house power in each battery mode" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', Helvetica, Arial, sans-serif">
+<rect width="880" height="462" rx="14" fill="#0b1b36"/>
+<text x="28" y="56" font-size="22" fill="#fff" font-weight="700">Battery modes</text><text x="28" y="86" font-size="14" fill="#a8b6d0">What each mode does</text><text x="28" y="104" font-size="14" fill="#a8b6d0">with the same solar</text><text x="28" y="122" font-size="14" fill="#a8b6d0">power and house use.</text>
+<!-- Automatic -->
+<g transform="translate(234 22)">
+<rect width="200" height="203" rx="10" fill="#12264a"/>
+<text x="12" y="28" font-size="16.5" fill="#fff" font-weight="700">Automatic</text>
+<g transform="translate(12 58) scale(.629)">
+<path d="M140 71L140 91" stroke="#ffc62e" stroke-width="5.3"/><path d="M140 100L146 91L134 91Z" fill="#ffc62e"/><path d="M140 116L140 135" stroke="#fff" stroke-width="3.1"/><path d="M140 144L146 135L134 135Z" fill="#fff"/>
+<path d="M130 108L84 108" stroke="#05d67f" stroke-width="4.2"/><path d="M75 108L84 102L84 114Z" fill="#05d67f"/>
+<path d="M150 108H205" stroke="#3a4c6e" stroke-width="2" stroke-dasharray="3 5"/>
+<circle cx="140" cy="108" r="8" fill="#fff"/>
+<circle cx="140" cy="37" r="35" fill="#0f2140" stroke="#ffc62e" stroke-width="2.5"/><text x="140" y="33" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Solar</text><text x="140" y="52" font-size="16.5" fill="#ffc62e" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="38" cy="108" r="35" fill="#0f2140" stroke="#05d67f" stroke-width="2.5"/><text x="38" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Battery</text><text x="38" y="123" font-size="16.5" fill="#05d67f" text-anchor="middle" font-weight="700">2 kW</text>
+<circle cx="242" cy="108" r="35" fill="#0f2140" stroke="#3a4c6e" stroke-width="2.5"/><text x="242" y="104" font-size="13.5" fill="#8496b5" text-anchor="middle">Grid</text><text x="242" y="123" font-size="16.5" fill="#8496b5" text-anchor="middle" font-weight="700">0 kW</text>
+<circle cx="140" cy="180" r="35" fill="#0f2140" stroke="#fff" stroke-width="2.5"/><text x="140" y="176" font-size="13.5" fill="#dfe6f3" text-anchor="middle">House</text><text x="140" y="195" font-size="16.5" fill="#fff" text-anchor="middle" font-weight="700">1 kW</text>
+<text x="38" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">charging</text><text x="242" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">idle</text>
+</g>
+</g>
+<!-- Hold battery -->
+<g transform="translate(446 22)">
+<rect width="200" height="203" rx="10" fill="#12264a"/>
+<text x="12" y="28" font-size="16.5" fill="#fff" font-weight="700">Hold battery</text>
+<g transform="translate(12 58) scale(.629)">
+<path d="M140 71L140 91" stroke="#ffc62e" stroke-width="5.3"/><path d="M140 100L146 91L134 91Z" fill="#ffc62e"/><path d="M140 116L140 135" stroke="#fff" stroke-width="3.1"/><path d="M140 144L146 135L134 135Z" fill="#fff"/>
+<path d="M75 108H130" stroke="#3a4c6e" stroke-width="2" stroke-dasharray="3 5"/>
+<path d="M150 108L196 108" stroke="#5cb8ff" stroke-width="4.2"/><path d="M205 108L196 114L196 102Z" fill="#5cb8ff"/>
+<circle cx="140" cy="108" r="8" fill="#fff"/>
+<circle cx="140" cy="37" r="35" fill="#0f2140" stroke="#ffc62e" stroke-width="2.5"/><text x="140" y="33" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Solar</text><text x="140" y="52" font-size="16.5" fill="#ffc62e" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="38" cy="108" r="35" fill="#0f2140" stroke="#3a4c6e" stroke-width="2.5"/><text x="38" y="104" font-size="13.5" fill="#8496b5" text-anchor="middle">Battery</text><text x="38" y="123" font-size="16.5" fill="#8496b5" text-anchor="middle" font-weight="700">0 kW</text>
+<circle cx="242" cy="108" r="35" fill="#0f2140" stroke="#5cb8ff" stroke-width="2.5"/><text x="242" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Grid</text><text x="242" y="123" font-size="16.5" fill="#5cb8ff" text-anchor="middle" font-weight="700">2 kW</text>
+<circle cx="140" cy="180" r="35" fill="#0f2140" stroke="#fff" stroke-width="2.5"/><text x="140" y="176" font-size="13.5" fill="#dfe6f3" text-anchor="middle">House</text><text x="140" y="195" font-size="16.5" fill="#fff" text-anchor="middle" font-weight="700">1 kW</text>
+<text x="38" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">idle</text><text x="242" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">exporting</text>
+</g>
+</g>
+<!-- Charge battery -->
+<g transform="translate(658 22)">
+<rect width="200" height="203" rx="10" fill="#12264a"/>
+<text x="12" y="28" font-size="16.5" fill="#fff" font-weight="700">Charge battery</text><text x="12" y="47" font-size="13" fill="#a8b6d0">set to 4 kW</text>
+<g transform="translate(12 58) scale(.629)">
+<path d="M140 71L140 91" stroke="#ffc62e" stroke-width="5.3"/><path d="M140 100L146 91L134 91Z" fill="#ffc62e"/><path d="M140 116L140 135" stroke="#fff" stroke-width="3.1"/><path d="M140 144L146 135L134 135Z" fill="#fff"/>
+<path d="M130 108L84 108" stroke="#05d67f" stroke-width="6.4"/><path d="M75 108L84 102L84 114Z" fill="#05d67f"/>
+<path d="M205 108L159 108" stroke="#5cb8ff" stroke-width="4.2"/><path d="M150 108L159 102L159 114Z" fill="#5cb8ff"/>
+<circle cx="140" cy="108" r="8" fill="#fff"/>
+<circle cx="140" cy="37" r="35" fill="#0f2140" stroke="#ffc62e" stroke-width="2.5"/><text x="140" y="33" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Solar</text><text x="140" y="52" font-size="16.5" fill="#ffc62e" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="38" cy="108" r="35" fill="#0f2140" stroke="#05d67f" stroke-width="2.5"/><text x="38" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Battery</text><text x="38" y="123" font-size="16.5" fill="#05d67f" text-anchor="middle" font-weight="700">4 kW</text>
+<circle cx="242" cy="108" r="35" fill="#0f2140" stroke="#5cb8ff" stroke-width="2.5"/><text x="242" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Grid</text><text x="242" y="123" font-size="16.5" fill="#5cb8ff" text-anchor="middle" font-weight="700">2 kW</text>
+<circle cx="140" cy="180" r="35" fill="#0f2140" stroke="#fff" stroke-width="2.5"/><text x="140" y="176" font-size="13.5" fill="#dfe6f3" text-anchor="middle">House</text><text x="140" y="195" font-size="16.5" fill="#fff" text-anchor="middle" font-weight="700">1 kW</text>
+<text x="38" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">charging</text><text x="242" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">importing</text>
+</g>
+</g>
+<!-- Discharge battery -->
+<g transform="translate(22 237)">
+<rect width="200" height="203" rx="10" fill="#12264a"/>
+<text x="12" y="28" font-size="16.5" fill="#fff" font-weight="700">Discharge battery</text><text x="12" y="47" font-size="13" fill="#a8b6d0">set to 1 kW</text>
+<g transform="translate(12 58) scale(.629)">
+<path d="M140 71L140 91" stroke="#ffc62e" stroke-width="5.3"/><path d="M140 100L146 91L134 91Z" fill="#ffc62e"/><path d="M140 116L140 135" stroke="#fff" stroke-width="3.1"/><path d="M140 144L146 135L134 135Z" fill="#fff"/>
+<path d="M75 108L121 108" stroke="#05d67f" stroke-width="3.1"/><path d="M130 108L121 114L121 102Z" fill="#05d67f"/>
+<path d="M150 108L196 108" stroke="#5cb8ff" stroke-width="5.3"/><path d="M205 108L196 114L196 102Z" fill="#5cb8ff"/>
+<circle cx="140" cy="108" r="8" fill="#fff"/>
+<circle cx="140" cy="37" r="35" fill="#0f2140" stroke="#ffc62e" stroke-width="2.5"/><text x="140" y="33" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Solar</text><text x="140" y="52" font-size="16.5" fill="#ffc62e" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="38" cy="108" r="35" fill="#0f2140" stroke="#05d67f" stroke-width="2.5"/><text x="38" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Battery</text><text x="38" y="123" font-size="16.5" fill="#05d67f" text-anchor="middle" font-weight="700">1 kW</text>
+<circle cx="242" cy="108" r="35" fill="#0f2140" stroke="#5cb8ff" stroke-width="2.5"/><text x="242" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Grid</text><text x="242" y="123" font-size="16.5" fill="#5cb8ff" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="140" cy="180" r="35" fill="#0f2140" stroke="#fff" stroke-width="2.5"/><text x="140" y="176" font-size="13.5" fill="#dfe6f3" text-anchor="middle">House</text><text x="140" y="195" font-size="16.5" fill="#fff" text-anchor="middle" font-weight="700">1 kW</text>
+<text x="38" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">discharging</text><text x="242" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">exporting</text>
+</g>
+</g>
+<!-- Export to grid -->
+<g transform="translate(234 237)">
+<rect width="200" height="203" rx="10" fill="#12264a"/>
+<text x="12" y="28" font-size="16.5" fill="#fff" font-weight="700">Export to grid</text><text x="12" y="47" font-size="13" fill="#a8b6d0">set to 0.5 kW</text>
+<g transform="translate(12 58) scale(.629)">
+<path d="M140 71L140 91" stroke="#ffc62e" stroke-width="5.3"/><path d="M140 100L146 91L134 91Z" fill="#ffc62e"/><path d="M140 116L140 135" stroke="#fff" stroke-width="3.1"/><path d="M140 144L146 135L134 135Z" fill="#fff"/>
+<path d="M130 108L84 108" stroke="#05d67f" stroke-width="3.7"/><path d="M75 108L84 102L84 114Z" fill="#05d67f"/>
+<path d="M150 108L196 108" stroke="#5cb8ff" stroke-width="2.5"/><path d="M205 108L196 114L196 102Z" fill="#5cb8ff"/>
+<circle cx="140" cy="108" r="8" fill="#fff"/>
+<circle cx="140" cy="37" r="35" fill="#0f2140" stroke="#ffc62e" stroke-width="2.5"/><text x="140" y="33" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Solar</text><text x="140" y="52" font-size="16.5" fill="#ffc62e" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="38" cy="108" r="35" fill="#0f2140" stroke="#05d67f" stroke-width="2.5"/><text x="38" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Battery</text><text x="38" y="123" font-size="16.5" fill="#05d67f" text-anchor="middle" font-weight="700">1.5 kW</text>
+<circle cx="242" cy="108" r="35" fill="#0f2140" stroke="#5cb8ff" stroke-width="2.5"/><text x="242" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Grid</text><text x="242" y="123" font-size="16.5" fill="#5cb8ff" text-anchor="middle" font-weight="700">0.5 kW</text>
+<circle cx="140" cy="180" r="35" fill="#0f2140" stroke="#fff" stroke-width="2.5"/><text x="140" y="176" font-size="13.5" fill="#dfe6f3" text-anchor="middle">House</text><text x="140" y="195" font-size="16.5" fill="#fff" text-anchor="middle" font-weight="700">1 kW</text>
+<text x="38" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">charging</text><text x="242" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">exporting</text>
+</g>
+</g>
+<!-- Import from grid -->
+<g transform="translate(446 237)">
+<rect width="200" height="203" rx="10" fill="#12264a"/>
+<text x="12" y="28" font-size="16.5" fill="#fff" font-weight="700">Import from grid</text><text x="12" y="47" font-size="13" fill="#a8b6d0">set to 0.5 kW</text>
+<g transform="translate(12 58) scale(.629)">
+<path d="M140 71L140 91" stroke="#ffc62e" stroke-width="5.3"/><path d="M140 100L146 91L134 91Z" fill="#ffc62e"/><path d="M140 116L140 135" stroke="#fff" stroke-width="3.1"/><path d="M140 144L146 135L134 135Z" fill="#fff"/>
+<path d="M130 108L84 108" stroke="#05d67f" stroke-width="4.8"/><path d="M75 108L84 102L84 114Z" fill="#05d67f"/>
+<path d="M205 108L159 108" stroke="#5cb8ff" stroke-width="2.5"/><path d="M150 108L159 102L159 114Z" fill="#5cb8ff"/>
+<circle cx="140" cy="108" r="8" fill="#fff"/>
+<circle cx="140" cy="37" r="35" fill="#0f2140" stroke="#ffc62e" stroke-width="2.5"/><text x="140" y="33" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Solar</text><text x="140" y="52" font-size="16.5" fill="#ffc62e" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="38" cy="108" r="35" fill="#0f2140" stroke="#05d67f" stroke-width="2.5"/><text x="38" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Battery</text><text x="38" y="123" font-size="16.5" fill="#05d67f" text-anchor="middle" font-weight="700">2.5 kW</text>
+<circle cx="242" cy="108" r="35" fill="#0f2140" stroke="#5cb8ff" stroke-width="2.5"/><text x="242" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Grid</text><text x="242" y="123" font-size="16.5" fill="#5cb8ff" text-anchor="middle" font-weight="700">0.5 kW</text>
+<circle cx="140" cy="180" r="35" fill="#0f2140" stroke="#fff" stroke-width="2.5"/><text x="140" y="176" font-size="13.5" fill="#dfe6f3" text-anchor="middle">House</text><text x="140" y="195" font-size="16.5" fill="#fff" text-anchor="middle" font-weight="700">1 kW</text>
+<text x="38" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">charging</text><text x="242" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">importing</text>
+</g>
+</g>
+<!-- Export solar first -->
+<g transform="translate(658 237)">
+<rect width="200" height="203" rx="10" fill="#12264a"/>
+<text x="12" y="28" font-size="16.5" fill="#fff" font-weight="700">Export solar first</text><text x="12" y="47" font-size="13" fill="#a8b6d0">limit 1.5 kW</text>
+<g transform="translate(12 58) scale(.629)">
+<path d="M140 71L140 91" stroke="#ffc62e" stroke-width="5.3"/><path d="M140 100L146 91L134 91Z" fill="#ffc62e"/><path d="M140 116L140 135" stroke="#fff" stroke-width="3.1"/><path d="M140 144L146 135L134 135Z" fill="#fff"/>
+<path d="M130 108L84 108" stroke="#05d67f" stroke-width="2.5"/><path d="M75 108L84 102L84 114Z" fill="#05d67f"/>
+<path d="M150 108L196 108" stroke="#5cb8ff" stroke-width="3.7"/><path d="M205 108L196 114L196 102Z" fill="#5cb8ff"/>
+<circle cx="140" cy="108" r="8" fill="#fff"/>
+<circle cx="140" cy="37" r="35" fill="#0f2140" stroke="#ffc62e" stroke-width="2.5"/><text x="140" y="33" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Solar</text><text x="140" y="52" font-size="16.5" fill="#ffc62e" text-anchor="middle" font-weight="700">3 kW</text>
+<circle cx="38" cy="108" r="35" fill="#0f2140" stroke="#05d67f" stroke-width="2.5"/><text x="38" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Battery</text><text x="38" y="123" font-size="16.5" fill="#05d67f" text-anchor="middle" font-weight="700">0.5 kW</text>
+<circle cx="242" cy="108" r="35" fill="#0f2140" stroke="#5cb8ff" stroke-width="2.5"/><text x="242" y="104" font-size="13.5" fill="#dfe6f3" text-anchor="middle">Grid</text><text x="242" y="123" font-size="16.5" fill="#5cb8ff" text-anchor="middle" font-weight="700">1.5 kW</text>
+<circle cx="140" cy="180" r="35" fill="#0f2140" stroke="#fff" stroke-width="2.5"/><text x="140" y="176" font-size="13.5" fill="#dfe6f3" text-anchor="middle">House</text><text x="140" y="195" font-size="16.5" fill="#fff" text-anchor="middle" font-weight="700">1 kW</text>
+<text x="38" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">charging</text><text x="242" y="162" font-size="14" fill="#a8b6d0" text-anchor="middle">exporting</text>
+</g>
+</g>
+</svg>

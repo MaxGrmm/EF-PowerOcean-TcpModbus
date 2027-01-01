@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 118" width="300" height="118" role="img" aria-label="No export while the price is below zero" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', Helvetica, Arial, sans-serif">
+<rect width="300" height="118" rx="14" fill="#0b1b36"/>
+<rect x="26" y="32" width="19" height="34" rx="3" fill="#31456c"/>
+<rect x="51" y="42" width="19" height="24" rx="3" fill="#31456c"/>
+<rect x="76" y="54" width="19" height="12" rx="3" fill="#31456c"/>
+<rect x="101" y="66" width="19" height="14" rx="3" fill="#ff7a7a"/>
+<rect x="126" y="66" width="19" height="26" rx="3" fill="#ff7a7a"/>
+<rect x="151" y="66" width="19" height="28" rx="3" fill="#ff7a7a"/>
+<rect x="176" y="66" width="19" height="16" rx="3" fill="#ff7a7a"/>
+<rect x="201" y="56" width="19" height="10" rx="3" fill="#31456c"/>
+<rect x="226" y="40" width="19" height="26" rx="3" fill="#31456c"/>
+<rect x="251" y="30" width="19" height="36" rx="3" fill="#31456c"/>
+<path d="M20 66H280" stroke="#8496b5" stroke-dasharray="4 4"/>
+<path transform="translate(131 19) scale(1.417)" d="M22.1 21.5L2.4 1.7L1.1 3L6.1 8H5.4L4.1 10.5L5.9 11.4L6.6 10H8.1L9.1 11L6.2 22H8.3L8.5 21.1L12 15.9L15.5 21.1L15.7 22H17.8L17 18.8L20.9 22.7L22.1 21.5M9.3 18.1L10.5 13.6L11.4 14.9L9.3 18.1M14.7 18.1L12.6 15L12.8 14.7L14.1 16L14.7 18.1M14.2 11H14.9L15.1 11.9L14.2 11M14.1 8H18.6L19.9 10.6L18.1 11.5L17.4 10H13.2L10.2 7L10.7 5H13.3L14.1 8M8.4 5.2L6.9 3.7L7.8 2H16.3L17.6 4.5L15.8 5.4L15 4H9L8.4 5.2Z" fill="#ff7a7a"/>
+</svg>

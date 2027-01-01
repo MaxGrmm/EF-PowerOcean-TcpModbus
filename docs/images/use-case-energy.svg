@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 118" width="300" height="118" role="img" aria-label="Energy per hour from solar, battery and grid" font-family="-apple-system, 'Segoe UI', Roboto, 'Noto Sans', Helvetica, Arial, sans-serif">
+<rect width="300" height="118" rx="14" fill="#0b1b36"/>
+<rect x="32" y="80" width="22" height="11" rx="3" fill="#ffc62e"/><rect x="32" y="91" width="22" height="5" fill="#05d67f"/><rect x="32" y="96" width="22" height="4" rx="2" fill="#5cb8ff"/>
+<rect x="63" y="66" width="22" height="18.7" rx="3" fill="#ffc62e"/><rect x="63" y="84.7" width="22" height="8.5" fill="#05d67f"/><rect x="63" y="93.2" width="22" height="6.8" rx="2" fill="#5cb8ff"/>
+<rect x="94" y="52" width="22" height="26.4" rx="3" fill="#ffc62e"/><rect x="94" y="78.4" width="22" height="12" fill="#05d67f"/><rect x="94" y="90.4" width="22" height="9.6" rx="2" fill="#5cb8ff"/>
+<rect x="125" y="40" width="22" height="33" rx="3" fill="#ffc62e"/><rect x="125" y="73" width="22" height="15" fill="#05d67f"/><rect x="125" y="88" width="22" height="12" rx="2" fill="#5cb8ff"/>
+<rect x="156" y="44" width="22" height="30.8" rx="3" fill="#ffc62e"/><rect x="156" y="74.8" width="22" height="14" fill="#05d67f"/><rect x="156" y="88.8" width="22" height="11.2" rx="2" fill="#5cb8ff"/>
+<rect x="187" y="34" width="22" height="36.3" rx="3" fill="#ffc62e"/><rect x="187" y="70.3" width="22" height="16.5" fill="#05d67f"/><rect x="187" y="86.8" width="22" height="13.2" rx="2" fill="#5cb8ff"/>
+<rect x="218" y="50" width="22" height="27.5" rx="3" fill="#ffc62e"/><rect x="218" y="77.5" width="22" height="12.5" fill="#05d67f"/><rect x="218" y="90" width="22" height="10" rx="2" fill="#5cb8ff"/>
+<rect x="249" y="62" width="22" height="20.9" rx="3" fill="#ffc62e"/><rect x="249" y="82.9" width="22" height="9.5" fill="#05d67f"/><rect x="249" y="92.4" width="22" height="7.6" rx="2" fill="#5cb8ff"/>
+</svg>

@@ -1,3 +1,5 @@
+<img align="right" width="88" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/custom_components/ef_powerocean_tcpmodbus/brand/icon.png" />
+
 # EF-PowerOcean-TcpModbus
 
 [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5?style=flat-square&logo=homeassistantcommunitystore&logoColor=white)](https://github.com/hacs/integration)
@@ -6,45 +8,19 @@
 [![Validate](https://img.shields.io/github/actions/workflow/status/MaxGrmm/EF-PowerOcean-TcpModbus/validate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=validate)](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/github/license/MaxGrmm/EF-PowerOcean-TcpModbus?style=flat-square&color=lightgrey)](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/LICENSE)
 
-**Local Modbus TCP integration for the EcoFlow PowerOcean home battery system.**
-
-> [!IMPORTANT]
-> This integration communicates directly with your device over your local network via
-> Modbus TCP. No cloud connection required.
->
-> Modbus is disabled on the inverter by
-> default, so your EcoFlow partner or installer has to enable it before setup, see
-> [Prerequisites](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#prerequisites).
+**Local Modbus TCP integration for EcoFlow PowerOcean and Ocean 2 home battery systems.**
+It reads and controls the inverter directly over your network, without the EcoFlow cloud.
 
 <!-- ha-marketplace:exclude-start -->
-<!-- toc depth=3 -->
+<!-- toc -->
 
 ## Contents
 
 - [Overview](#overview)
-  - [Features](#features)
-  - [Use Cases](#use-cases)
-  - [Screenshots](#screenshots)
-  - [Known Limitations](#known-limitations)
 - [Getting Started](#getting-started)
-  - [Requirements](#requirements)
-  - [Installation](#installation)
-  - [Configuration](#configuration)
 - [Using the Integration](#using-the-integration)
-  - [Sensors](#sensors)
-  - [Battery Control](#battery-control)
-  - [Register Scan](#register-scan)
-  - [Troubleshooting](#troubleshooting)
-  - [Removing the Integration](#removing-the-integration)
 - [Technical Details](#technical-details)
-  - [How Data Is Updated](#how-data-is-updated)
-  - [Protocol](#protocol)
-  - [Protocol Implementation](#protocol-implementation)
 - [Project](#project)
-  - [Contributing](#contributing)
-  - [Credits](#credits)
-  - [Disclaimer](#disclaimer)
-  - [License](#license)
 
 <!-- tocstop -->
 <!-- ha-marketplace:exclude-end -->
@@ -53,40 +29,29 @@
 
 ### Features
 
-- **Local polling:** no EcoFlow cloud account needed
-- **Configurable poll interval:** 2–30 s, default 5 s
-- **Real-time power and energy flow:** house consumption, grid import/export, solar generation, battery
-- **[Controlling the inverter and battery](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control):** (optional) charge, discharge, hold, export, import or export solar first, with state-of-charge guards and a grid feed-in switch
-- **Battery monitoring:** SOC, voltage, current, power, temperature, remaining energy
-- **Per-module state of charge:** for up to 12 battery modules
-- **Per-string PV:** power, current and voltage (1–3 strings)
-- **Per-phase AC measurements:** voltage, current, frequency
-- **Status entities:** operating mode, grid mode and system status
-- **Fault reporting:** active fault count, and the fault codes with their names where known
-- **Settings after setup:** changeable via **Configure**, and a moved inverter via **Reconfigure** (no re-install needed)
-- **Debug logging:** toggle directly in the HA UI
-- **Configurable [alerts](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#alert-verbosity):** Repair Issues for any detected faults
-- **Translations:** English and German (we are open to contributions)
+- **Local:** works without any internet connection to the inverter and without an EcoFlow account
+- **Live power:** solar, battery, grid and house, updated every 5 s by default
+- **Energy totals:** today and lifetime, ready for the Energy dashboard
+- **[Battery control](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control)** (optional): seven battery modes, a charge limit, a reserve and a grid feed-in switch
+- **Battery details:** state of charge for up to 12 modules, temperature, voltage and remaining energy
+- **Solar and AC details:** per PV string and per phase
+- **Status and faults:** fault names where known, and configurable [alerts](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#alert-verbosity) in Repairs
+- **[Automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md):** an action to command the battery, events and examples
 
 ### Use Cases
 
-- **Energy dashboard:** the lifetime totals for grid, solar and battery feed Home
-  Assistant's Energy dashboard directly, without the EcoFlow cloud.
-- **Cheap-tariff charging:** an automation charges the battery from the grid while
-  electricity is cheap and returns it to Automatic afterwards, using the
-  [Set battery command](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations) action
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-from-the-grid-while-power-is-cheap)).
-- **Negative prices:** Grid Feed-in can be turned off while exporting would cost money
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices)).
-- **Exporting once the battery is nearly full:** Export solar first sends surplus to
-  the grid up to the Solar Export Limit and only stores what is above it
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#export-solar-once-the-battery-is-nearly-full)).
-- **Using surplus solar:** a heater, pool pump or wallbox runs while there is solar to
-  spare, even when the battery is still taking it all
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar)).
-- **Watching the system:** faults, grid outages and a disconnected battery show up as
-  sensors, logbook entries and events, ready to trigger a notification
-  ([example](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults)).
+<table>
+  <tr>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-cheap-prices.svg" /><br/><b>Charge at cheap prices</b><br/>Fill the battery from the grid while electricity is cheap.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#charge-from-the-grid-while-power-is-cheap">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-negative-prices.svg" /><br/><b>Stop export at negative prices</b><br/>Turn off Grid Feed-in while exporting would cost money.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#stop-exporting-at-negative-prices">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-surplus-solar.svg" /><br/><b>Use surplus solar</b><br/>Run a heater, pool pump or wallbox while there is solar to spare.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#run-a-device-on-surplus-solar">Example</a></td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-midday-peak.svg" /><br/><b>Save the midday peak</b><br/>Export the morning sun first and keep the battery free for the solar above your export limit.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#keep-the-battery-free-for-the-midday-peak">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-alerts.svg" /><br/><b>Get alerts</b><br/>Hear about faults, grid outages and a disconnected battery.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md#get-alerts-for-grid-outages-and-faults">Example</a></td>
+    <td width="33%" valign="top"><img width="100%" alt="" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/use-case-energy.svg" /><br/><b>Track your energy</b><br/>Use the lifetime totals in Home Assistant's Energy dashboard.<br/><a href="https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#energy--lifetime">Sensors</a></td>
+  </tr>
+</table>
 
 All examples are in [docs/automations.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md).
 
@@ -276,6 +241,8 @@ inverter, but the app cannot control the inverter.
 The app then controls the inverter again.
 
 #### Battery modes
+
+<img alt="Battery, grid, solar and house power in each battery mode, with the numbers of the examples below" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/battery-modes.svg" />
 
 | Battery Mode       | Power setting           | Function                                                                                                                                                                                                                                                |
 | ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
