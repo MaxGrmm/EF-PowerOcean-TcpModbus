@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Settings changed since the last restart, such as the Battery Charge Limit, are no longer lost after a power cut or crash.
+
 ## [2.15.0] - 2026-12-29
 
 ### Help wanted

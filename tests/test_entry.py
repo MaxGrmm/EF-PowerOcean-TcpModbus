@@ -30,6 +30,7 @@ from custom_components.ef_powerocean_tcpmodbus import (
     definitions,
     logbook,
 )
+from custom_components.ef_powerocean_tcpmodbus import coordinator as coordinator_module
 from custom_components.ef_powerocean_tcpmodbus.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -285,6 +286,31 @@ async def test_a_command_that_runs_out_returns_to_automatic_and_says_why(
     assert entry_text["message"] == (
         "returned to automatic because the hold_battery action expired"
     )
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_settings_are_saved_while_polls_keep_coming(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A power cut leaves no time to save, so a save must not wait for a stop."""
+    monkeypatch.setattr(coordinator_module, "STATE_SAVE_DELAY_S", 0.1)
+    entry = await set_up()
+
+    async def saved_limit_after_polling(limit: float) -> float | None:
+        entry.runtime_data.control._charge_limit.limit = limit
+        end = hass.loop.time() + 0.5
+        while hass.loop.time() < end:
+            await entry.runtime_data.async_refresh()
+            await asyncio.sleep(0.01)
+        saved = hass_storage.get(f"{const.DOMAIN}.{entry.entry_id}.state")
+        return saved and saved["data"]["charge_limit_soc"]
+
+    # Twice, as the next save has to follow the first.
+    assert await saved_limit_after_polling(80.0) == 80.0
+    assert await saved_limit_after_polling(70.0) == 70.0
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
