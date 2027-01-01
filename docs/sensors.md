@@ -8,6 +8,7 @@ checked and corrected. For setup and battery control, see the
 
 ## Contents
 
+- [The ones you probably need](#the-ones-you-probably-need)
 - [Power (real-time)](#power-real-time)
 - [Battery](#battery)
 - [Solar](#solar)
@@ -20,6 +21,31 @@ checked and corrected. For setup and battery control, see the
 - [Energy – Lifetime](#energy--lifetime)
 
 <!-- tocstop -->
+
+## The ones you probably need
+
+For a dashboard:
+
+| Sensor         | Unit | Description                                             |
+| -------------- | ---- | ------------------------------------------------------- |
+| Solar Power    | W    | What the solar panels make now                          |
+| House Power    | W    | What the house uses now                                 |
+| Grid Power     | W    | Positive when you import, negative when you export      |
+| Battery Power  | W    | Positive when it charges, negative when it discharges   |
+| Battery SOC    | %    | How full the battery is                                 |
+| Control Status |      | What the selected battery mode does, or why it does not |
+
+For Home Assistant's Energy dashboard:
+
+| Sensor                   | Unit | Description                         |
+| ------------------------ | ---- | ----------------------------------- |
+| Grid Import Total        | kWh  | Energy bought from the grid         |
+| Grid Export Total        | kWh  | Energy sold to the grid             |
+| Solar Yield Total        | kWh  | Energy made by the solar panels     |
+| Battery Charged Total    | kWh  | Energy that went into the battery   |
+| Battery Discharged Total | kWh  | Energy that came out of the battery |
+
+The rest of this page lists every sensor.
 
 ## Power (real-time)
 
