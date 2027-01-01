@@ -45,7 +45,8 @@ To stop:
    to the app**. The app then controls the inverter again.
 
 If Home Assistant stops or loses the connection, the inverter also returns to the app's
-settings after approximately 60 seconds. Only a native [hold](#hold-battery) continues.
+settings after approximately 60 seconds. Only a native [hold](#hold-battery) continues
+after a crash or a lost connection.
 
 After a restart, the mode is Automatic again. Only a command sent with
 [Expire in](#commanding-the-battery-from-automations) continues until its time is over.
@@ -92,8 +93,8 @@ other models.
 - **Emulated**: a +1 W battery setpoint. The inverter corrects towards it in its own
   loop, so the battery swings a few hundred watts with each load step.
 
-If Home Assistant stops during a native hold, the battery stays at 0 W until the
-integration runs again. If the battery then charges but does not discharge, set
+The battery runs normally while Home Assistant restarts. After a crash or power cut
+during a native hold, it stays at 0 W until the integration runs again. If the battery then charges but does not discharge, set
 Battery Mode to **Hold battery** for a minute and back to **Automatic**.
 
 <details>

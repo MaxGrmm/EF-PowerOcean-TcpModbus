@@ -10,6 +10,8 @@
 
 - Settings changed since the last restart, such as the Battery Charge Limit, are no longer lost after a power cut or crash.
 - Two commands sent at the same moment no longer mix, which could leave the battery running without its power limit.
+- Stopping or restarting Home Assistant during a native Battery Hold releases the battery.
+- Stopping Home Assistant during the **Battery power switch** control test no longer leaves the battery blocked.
 
 ## [2.15.0] - 2026-12-29
 

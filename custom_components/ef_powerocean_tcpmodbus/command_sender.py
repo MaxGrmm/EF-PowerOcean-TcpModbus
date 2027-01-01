@@ -90,6 +90,9 @@ class CommandSender:
         # be left from before a restart, which the inverter keeps even under the app.
         # Only Modbus Control sets one, so without it there is nothing to lift.
         self.release_pending = native_hold and is_enabled()
+        # Whether that switch is one the control test left. It is then lifted under a
+        # heartbeat even with Modbus Control off, which the test runs without.
+        self.release_with_heartbeat = False
         # The last control word written, so an unchanged one is not sent again.
         self._written_word: int | None = None
         self._last_write_time: datetime | None = None
@@ -191,8 +194,9 @@ class CommandSender:
         a heartbeat: on a PowerOcean Plus a lift written without one let the battery
         charge again but not discharge. Giving up control lifts it before the
         heartbeat stops. Control is never taken only to lift: a lift left over with
-        Modbus Control off, after a failed one, goes out without a heartbeat. A lift
-        that fails is tried again at every poll until one succeeds.
+        Modbus Control off, after a failed one, goes out without a heartbeat, except
+        for a switch the control test left. A lift that fails is tried again at every
+        poll until one succeeds.
         """
         if not self.switch_may_be_set:
             return
@@ -201,7 +205,8 @@ class CommandSender:
         if self._modbus_client.reachable:
             failure = "the heartbeat was refused"
             try:
-                if not self._is_enabled() or await self._heartbeat.async_ensure_fresh():
+                needs_heartbeat = self._is_enabled() or self.release_with_heartbeat
+                if not needs_heartbeat or await self._heartbeat.async_ensure_fresh():
                     await self._async_write_word(word)
                     failure = None
             except HomeAssistantError as err:
@@ -368,7 +373,7 @@ class CommandSender:
             self._method_changed_at = dt.now()
         self._written_word = value
         # Whatever switch the inverter had, it now has the one written.
-        self.release_pending = False
+        self.release_pending = self.release_with_heartbeat = False
 
     def _note_written(self) -> None:
         """Record a command as delivered, so polling neither repeats nor drops it."""

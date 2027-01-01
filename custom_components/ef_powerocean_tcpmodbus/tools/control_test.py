@@ -881,7 +881,7 @@ class ControlTest:
         )
         if lifted == checks.BLOCKED and self._heartbeat is not None:
             # Still held under the app: lift it under a heartbeat instead.
-            self._switch_set = True
+            self._note_switch(True)
             if await self._heartbeat.async_ensure_fresh():
                 await self._write_control_word(
                     compose_control_word(ControlMode.DEFAULT, saver)
@@ -1334,15 +1334,20 @@ class ControlTest:
             raise AbortTest(f"refused to write control word 0x{value:08X}")
         # Counted as set before the write, as a refused write may still have landed.
         switch = bool(value >> CONTROL_COMMAND_SWITCH_SHIFT & 0b11)
-        self._switch_set = self._switch_set or switch
+        self._note_switch(self._switch_set or switch)
         failure = await self._write(
             CONTROL_COMMAND_REGISTER,
             encode_register(value, RegisterType.UINT32),
             f"control command 0x{value:08X}",
         )
         if not failure:
-            self._switch_set = switch
+            self._note_switch(switch)
         return failure
+
+    def _note_switch(self, may_be_set: bool) -> None:
+        """Note whether a switch may be set, also for after a crash."""
+        self._switch_set = may_be_set
+        self._coordinator.control.note_test_switch(may_be_set)
 
     async def _write(self, address: int, words: list[int], what: str) -> str:
         """Write, retrying a refusal for the moment; return why it failed, if it did."""
