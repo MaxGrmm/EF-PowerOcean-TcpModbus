@@ -62,12 +62,31 @@ battery charge again but not discharge. It never takes control only to release.
 
 The guards apply in every mode and only ever stop the battery, never reverse it. In
 Automatic, the battery can still power the house under the Battery Charge Limit, and
-still charge from solar under the Battery Reserve. A guard releases once the charge has
-moved 5 % back, and stays on across a restart until then. Until it does, the battery can
-still use that band: charge it took above the reserve can be discharged again down to
-the reserve, and a battery a little below the Battery Charge Limit can refill up to it. Once
-stopped at a limit, it has to move 2 % away first, so a state of charge flickering by a
-percent does not charge and discharge it in turn. Both are off by default.
+still charge from solar under the Battery Reserve. Both are off by default.
+
+A guard releases once the charge has moved 5 % back. The guards are soft limits: the
+battery may move the wrong way for a few seconds before it is caught.
+
+<details>
+<summary>How the guards work</summary>
+
+The inverter has no charge limit setting, so while a guard is on, the integration runs
+self-consumption itself and blocks the forbidden direction. When the battery only needs
+to move the allowed way, it hands control back to the inverter, which reacts faster, and
+takes over again when the power flow turns. Single-phase models hand back immediately.
+Loads that cycle on and off, like an oven, make it wait longer each time.
+
+Where a guard holds the battery, a native [Battery Hold](#hold-battery) keeps it at 0 W;
+otherwise it drifts a few hundred watts as clouds pass. See
+[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
+
+A guard stays on across a restart until it releases. Until then, the battery can
+still use the 5 % band: charge it took above the reserve can be discharged again down to
+the reserve, and a battery a little below the Battery Charge Limit can refill up to it.
+Once stopped at a limit, it has to move 2 % away first, so a state of charge flickering by
+a percent does not charge and discharge it in turn.
+
+</details>
 
 ### Native and emulated Battery Reserve
 
@@ -81,19 +100,15 @@ attribute:
 | Battery below the reserve             | Charges from the grid up to it                                      | Only stops discharging, unless told to charge (below) |
 | Used on                               | PowerOcean Three Phase, and PowerOcean Plus from firmware 3.0.22.23 | Every other model and older Plus firmware             |
 
-- **Native**: Home Assistant and the EcoFlow app mirror each other, as both show and
-  change the one reserve in the inverter. It can be set with Modbus Control off. The
-  integration still holds the battery at it under a manual command, which outranks the
-  inverter's own reserve.
-- **Emulated**: the app's own reserve still applies whenever the integration is not in
-  control. Once the battery is at the app's reserve, the inverter stops discharging
-  there by itself, so in Automatic the integration leaves it to the inverter as with a
-  native reserve. That is whenever the Battery Reserve is at or below the app's. Older
-  PowerOcean Plus firmware takes a write to the reserve register but keeps acting on
-  the app's value, and the other models are unproven.
+**Charge to Battery Reserve** makes an emulated reserve also charge the battery from the
+grid up to it, as the app's backup reserve does. It charges at the Battery Charge Power,
+whatever mode is selected. With a native reserve, the inverter does this by itself, so
+there is no such switch.
 
-**When a firmware update brings native support**, a new installation uses it from the
-start. An existing one stays emulated and asks in Settings → Repairs:
+#### When a firmware update brings native support
+
+A new installation uses the native reserve from the start. An existing one stays emulated
+and asks in Settings → Repairs:
 
 - **Switch to native** sets the higher of the two reserves in the inverter, so the app
   shows it too, and reloads the integration once.
@@ -108,41 +123,41 @@ To change it later, choose Configure in the integration's settings and set **Bat
 Reserve**. Switching to native there takes over the app's reserve, so set yours again
 afterwards.
 
-_Effective Battery Reserve_ shows which of these holds right now. Its `source` is `app`
-while the inverter keeps its own reserve, and `battery_reserve` while the integration
-keeps the Battery Reserve, which under a manual command can be below the app's.
-
-To test a model or firmware that is not listed as native,
-`scripts/control_feature_scan.py --reserve-probe` shows whether it acts on a written
-reserve.
-
-With an emulated reserve, turn on **Charge to Battery Reserve** to also charge from the
-grid up to it, as the app's backup reserve does. Below the reserve the battery then
-charges at the Battery Charge Power, whatever mode is selected, and the reserve holds it
-from there. The Battery Charge Limit still applies, and a Battery Charge Power of 0 W
-leaves the reserve a floor only. A native reserve does this in the inverter, so it has no such
-switch.
-
-While the battery is below the backup reserve set in the EcoFlow app, the inverter
-charges up to that reserve by itself, so the switch shows on and cannot be turned off
-until the battery gets there; its `set_by_app_backup_reserve` attribute says so. In
-Automatic, an app reserve at or above the Battery Reserve is left to the inverter to
-charge to.
-
 <details>
-<summary>How the guards work</summary>
+<summary>How the two reserves work together</summary>
 
-The inverter has no charge limit setting, so while a guard is on, the integration runs
-self-consumption itself and blocks the forbidden direction. When the battery only needs
-to move the allowed way, it hands control back to the inverter, which reacts faster, and
-takes over again when the power flow turns. Single-phase models hand back immediately.
-Loads that cycle on and off, like an oven, make it wait longer each time.
+**Native**
 
-The guards are soft limits: the battery may move the wrong way for a few seconds before
-it is caught. Where a guard holds the battery, a native
-[Battery Hold](#hold-battery) keeps it at 0 W; otherwise it drifts a
-few hundred watts as clouds pass. See
-[Battery power switch](ecoflow-modbus-protocol-implementation.md#battery-power-switch).
+- It can be set with Modbus Control off.
+- The integration still holds the battery at it under a manual command, which outranks the
+  inverter's own reserve.
+
+**Emulated**
+
+- The app's own reserve still applies whenever the integration is not in control.
+- Once the battery is at the app's reserve, the inverter stops discharging there by itself.
+  In Automatic, the integration therefore leaves it to the inverter, as with a native
+  reserve, whenever the Battery Reserve is at or below the app's.
+- Older PowerOcean Plus firmware takes a write to the reserve register but keeps acting on
+  the app's value, and the other models are unproven. To test a model or firmware that is
+  not listed as native, `scripts/control_feature_scan.py --reserve-probe` shows whether it
+  acts on a written reserve.
+
+**Which reserve holds now**
+
+_Effective Battery Reserve_ shows it. Its `source` is `app` while the inverter keeps its own
+reserve, and `battery_reserve` while the integration keeps the Battery Reserve, which under
+a manual command can be below the app's.
+
+**Charge to Battery Reserve**
+
+- The reserve holds the battery once it is charged up to it. The Battery Charge Limit still
+  applies, and a Battery Charge Power of 0 W leaves the reserve a floor only.
+- While the battery is below the backup reserve set in the EcoFlow app, the inverter
+  charges up to that reserve by itself. The switch then shows on and cannot be turned off
+  until the battery gets there; its `set_by_app_backup_reserve` attribute says so.
+- In Automatic, an app reserve at or above the Battery Reserve is left to the inverter to
+  charge to.
 
 </details>
 
