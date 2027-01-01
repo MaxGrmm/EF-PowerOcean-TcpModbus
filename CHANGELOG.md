@@ -12,6 +12,8 @@
 - Two commands sent at the same moment no longer mix, which could leave the battery running without its power limit.
 - Stopping or restarting Home Assistant during a native Battery Hold releases the battery.
 - Stopping Home Assistant during the **Battery power switch** control test no longer leaves the battery blocked.
+- Modbus control no longer pauses when the system clock is set back.
+- Removing the integration also deletes the saved choices of ignored alerts.
 
 ## [2.15.0] - 2026-12-29
 

@@ -38,6 +38,7 @@ from custom_components.ef_powerocean_tcpmodbus.definitions import (
     EcoflowSensorEntityDescription,
 )
 from custom_components.ef_powerocean_tcpmodbus.health import outage
+from custom_components.ef_powerocean_tcpmodbus.health.watchdog import alert_store
 from custom_components.ef_powerocean_tcpmodbus.models import CoordinatorStatus
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
@@ -780,13 +781,17 @@ async def test_removing_the_entry_deletes_its_saved_state(
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    key = f"{const.DOMAIN}.{entry.entry_id}.state"
-    assert key in hass_storage
+    await alert_store(hass, entry.entry_id).async_save({"slow_polls": {}})
+    saved = {key for key in hass_storage if entry.entry_id in key}
+    assert saved == {
+        f"{const.DOMAIN}.{entry.entry_id}.state",
+        f"{const.DOMAIN}.{entry.entry_id}.alerts",
+    }
 
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert key not in hass_storage
+    assert not [key for key in hass_storage if entry.entry_id in key]
 
 
 # ── A setup that fails leaves nothing behind ──────────────────────────────────

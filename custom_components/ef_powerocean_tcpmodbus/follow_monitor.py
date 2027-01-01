@@ -28,6 +28,7 @@ from .powerocean.models import (
     battery_coverage,
     deviation_state,
 )
+from .powerocean.util import seconds_since
 
 if TYPE_CHECKING:
     from .control import ControlInputs
@@ -224,5 +225,4 @@ class FollowMonitor:
         """Return whether the current command is too new to call it overruled."""
         if self._retargeted_at is None:
             return False
-        age = (dt.now() - self._retargeted_at).total_seconds()
-        return age < GUARD_SETTLE_S
+        return seconds_since(self._retargeted_at, dt.now()) < GUARD_SETTLE_S
