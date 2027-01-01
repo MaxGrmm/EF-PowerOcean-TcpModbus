@@ -5,13 +5,13 @@ Thank you for helping improve this Home Assistant custom integration. Bug report
 ## Before You Start
 
 - Search the [existing issues](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues) before opening a new one.
-- Use the appropriate issue template. Bug reports must include the requested device, firmware, Home Assistant, and integration versions.
+- Use the appropriate issue template. Bug reports must include the diagnostics download, which has the firmware, Home Assistant and integration versions.
 - For a significant behavior change or a new writable register, open an issue first. Modbus writes can change how the inverter operates, so agreeing on the behavior and evidence before implementation saves review time.
 - Never publish credentials, a complete serial number, a private IP address, or an unreviewed diagnostics file. Home Assistant diagnostics redact known identifiers, but check the resulting file before attaching it.
 
 ## Development Setup
 
-If you do not have write access, fork the repository on GitHub and clone you fork locally.
+If you do not have write access, fork the repository on GitHub and clone your fork locally.
 
 The project and CI use Python 3.14, which Home Assistant requires. You may install Python using any method you prefer. [`uv`](https://docs.astral.sh/uv/getting-started/installation/) is recommended for creating the development environment and running project commands:
 
@@ -41,7 +41,7 @@ uv run pre-commit run --all-files
 
 Mypy checks types in strict mode for `custom_components/` and `tests/`, with the settings in [pyproject.toml](pyproject.toml). It is not a pre-commit hook, so run it yourself before you push. It is a required step in CI. Add type hints to new and changed functions in `custom_components/`; tests need none of their own. If a line needs `# type: ignore`, give the error code, such as `# type: ignore[attr-defined]`.
 
-Pre-commit runs Ruff checks and formatting, Prettier for Markdown, the contents lists between `<!-- toc -->` markers (`<!-- toc depth=3 -->` nests third-level headings; the README's list sits between `ha-marketplace:exclude` markers, since the Home Assistant Marketplace can't follow links within a page), and basic YAML, JSON, whitespace, and line-ending checks. It's recommended to have pre-commit installed (see above) so that it runs automatically on commit. This is a required step in CI and it will fail on any deviaton. Pull requests are also validated by HACS and hassfest.
+Pre-commit runs Ruff checks and formatting, Prettier for Markdown, the contents lists between `<!-- toc -->` markers (`<!-- toc depth=3 -->` nests third-level headings; the README's list sits between `ha-marketplace:exclude` markers, since the Home Assistant Marketplace can't follow links within a page), and basic YAML, JSON, whitespace, and line-ending checks. It's recommended to have pre-commit installed (see above) so that it runs automatically on commit. This is a required step in CI and it will fail on any deviation. Pull requests are also validated by HACS and hassfest.
 
 All checks should pass before requesting review.
 

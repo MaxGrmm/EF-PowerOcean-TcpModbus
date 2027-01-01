@@ -85,8 +85,9 @@ Every sensor is listed in [docs/sensors.md](https://github.com/MaxGrmm/EF-PowerO
   stats like the cycle count and per-module temperature and voltage are only available
   from the cloud. You can run a cloud-based integration alongside this one to fill the
   gaps.
-- **Not every model is tested.** See [Supported Devices](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#supported-devices); the
-  PowerOcean DC Fit is untested, and controls are untested on several models.
+- **Not every model is fully supported.** The PowerOcean DC Fit is untested, and some
+  values are wrong on the Ocean 2. See
+  [Supported Devices](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#supported-devices).
 - **Some registers read a constant 0 on some models.** Sensors for those are left out
   on the models concerned rather than showing a value that misleads.
 - **The Grid-side sensors need an external EcoFlow Smart Meter.** Without one they are
@@ -178,7 +179,7 @@ Or install it from within HACS:
 | Battery module count       | 0                              | The number of battery modules (0–12), of any size. The integration uses it for the battery power limits until the inverter reports its total capacity.                                                                                                                                                       |
 | Maximum solar power [W]    | 12000                          | The installed solar power (1000–60000 W).                                                                                                                                                                                                                                                                    |
 | Maximum grid power [W]     | 15000                          | The limit of your grid connection, set by your main fuse. This is not the inverter rating. The integration uses it to find incorrect readings and to limit Import from grid.                                                                                                                                 |
-| Poll interval [s]          | 5                              | The time between two reads (2–30 s). Below 10 s is best for Modbus Control. See [Poll interval](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#poll-interval).                                                                                                         |
+| Poll Interval [s]          | 5                              | The time between two reads (2–30 s). Below 10 s is best for Modbus Control. See [Poll interval](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#poll-interval).                                                                                                         |
 | Calculation of solar power | Off                            | Turn on if Solar Power shows 0 W while the strings supply power. The integration then adds the power of the strings.                                                                                                                                                                                         |
 | Calculation of grid energy | Off                            | Turn on if the grid import and export energy stay at 0 while Grid Power is correct. The integration then calculates them from Grid Power. See [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power). |
 

@@ -17,6 +17,7 @@ Control and choosing a Battery Mode are described in the
 - [Poll interval](#poll-interval)
 - [Control Status](#control-status)
 - [Commanding the battery from automations](#commanding-the-battery-from-automations)
+- [Other controls](#other-controls)
 - [Testing the controls after a firmware update](#testing-the-controls-after-a-firmware-update)
 
 <!-- tocstop -->
@@ -163,7 +164,7 @@ a manual command can be below the app's.
 
 ## Poll interval
 
-A **Poll interval** below 10 s is best for Modbus Control; the default is 5 s.
+A **Poll Interval** below 10 s is best for Modbus Control; the default is 5 s.
 
 - With an emulated Battery Reserve, or while the Battery Charge Limit stops the battery,
   the integration balances the battery power itself. It corrects the setpoint only at a
@@ -173,30 +174,31 @@ A **Poll interval** below 10 s is best for Modbus Control; the default is 5 s.
 
 ## Control Status
 
-| Control Status                        | Meaning                                                          |
-| ------------------------------------- | ---------------------------------------------------------------- |
-| No Modbus control                     | Modbus Control is off, or control was lost                       |
-| Handing back to the app               | Modbus Control was turned off; the app takes over                |
-| Automatic                             | The inverter runs normal self-consumption                        |
-| Active                                | The selected mode is working                                     |
-| Ramping                               | The inverter hasn't reached the target yet                       |
-| Limited by inverter                   | The inverter goes the other way or past the target               |
-| Charge limit reached                  | The Battery Charge Limit is stopping the battery                 |
-| Reserve reached                       | The Battery Reserve is stopping the battery                      |
-| Charging to battery reserve           | Charge to Battery Reserve is charging up to it                   |
-| Below solar export limit              | Export solar first is exporting the whole surplus                |
-| Unreachable: battery full             | The target needs the battery to charge, but it's full            |
-| Unreachable: battery empty            | The target needs the battery to discharge, but it's empty        |
-| Unreachable: export limit             | The target needs more export than the export limit lets out      |
-| Not accepted by inverter              | The inverter doesn't report the command, even after resending it |
-| Control paused, off-grid              | Grid outage; control steps aside until the grid is back          |
-| Control paused, battery disconnected  | The battery dropped off; control steps aside until it's back     |
-| Control paused, readings inconsistent | The readings contradict each other; control steps aside          |
-| Inverter fault                        | The inverter reports a fault or a stop                           |
-| Control test                          | The control test has the inverter; the mode resumes after it     |
+| Control Status                           | Meaning                                                                                       |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Modbus Control off                       | Modbus Control is off, or control was lost                                                    |
+| Handing back to the app                  | Modbus Control was turned off; the app takes over                                             |
+| Automatic                                | The inverter runs normal self-consumption                                                     |
+| Active                                   | The selected mode is working                                                                  |
+| Ramping                                  | The inverter hasn't reached the target yet                                                    |
+| Limited by inverter                      | The inverter goes the other way or past the target                                            |
+| Charge limit reached                     | The Battery Charge Limit is stopping the battery                                              |
+| Battery reserve reached                  | The Battery Reserve is stopping the battery                                                   |
+| Charging to battery reserve              | Charge to Battery Reserve is charging up to it                                                |
+| Below solar export limit                 | Export solar first is exporting the whole surplus                                             |
+| Battery full, hold not needed            | Hold battery leaves the inverter in Automatic, so that the surplus solar power is not limited |
+| Battery full, target unreachable         | The target needs the battery to charge, but it's full                                         |
+| Battery empty, target unreachable        | The target needs the battery to discharge, but it's empty                                     |
+| Export limit reached, target unreachable | The target needs more export than the export limit lets out                                   |
+| Not accepted by inverter                 | The inverter doesn't report the command, even after resending it                              |
+| Control paused, off-grid                 | Grid outage; control steps aside until the grid is back                                       |
+| Control paused, battery disconnected     | The battery dropped off; control steps aside until it's back                                  |
+| Control paused, readings inconsistent    | The readings contradict each other; control steps aside                                       |
+| Inverter fault                           | The inverter reports a fault or a stop                                                        |
+| Control test                             | The control test has the inverter; the mode resumes after it                                  |
 
-If the inverter misses a guard's target, the status shows Ramping or Unreachable; the
-guard is still in the `guard` attribute.
+If the inverter misses a guard's target, the status shows Ramping or one that ends in
+"target unreachable"; the guard is still in the `guard` attribute.
 
 **Limited by inverter** means something in the inverter outranks the command, such as a
 firmware limit or its own protection: asked to charge, the battery discharges, or it
@@ -260,6 +262,19 @@ data:
   (`entity_id`), such as `select.ecoflow_powerocean_battery_mode`.
 
 Run one controller at a time; the action doesn't arbitrate between them.
+
+## Other controls
+
+These also work while Modbus Control is off.
+
+- **Battery Saver Mode** turns on the inverter's own power-saving mode. The inverter may
+  then turn the battery off while it is not needed. The switch shows what you set. Its
+  `device_reports_battery_saver` attribute shows what the inverter reports, which only
+  changes once the inverter has gone idle.
+- **LED Brightness** sets the brightness of the inverter's indicator light, from 0 to 100 %.
+
+The **Circuit Breaker Capacity Setting** is described under
+[Inverter Limits](sensors.md#inverter-limits-diagnostic).
 
 ## Testing the controls after a firmware update
 
