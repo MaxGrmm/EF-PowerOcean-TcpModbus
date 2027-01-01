@@ -273,6 +273,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Not saved until loaded: a setup that fails before then would otherwise
         # overwrite the saved totals with empty ones.
         self._state_loaded = False
+        # Whether a save is already on its way: see _schedule_save.
+        self._save_waiting = False
         # The checks the last poll failed and the words it read, to tell when one
         # starts failing and to show what came before.
         self._failing_before: frozenset[str] = frozenset()
@@ -371,12 +373,31 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
     @callback
+    def _schedule_save(self) -> None:
+        """Save the state soon, unless a save is already on its way.
+
+        Asking again would start the store's delay over. With polls closer together
+        than the delay, that put the save off until Home Assistant stopped, and a
+        power cut lost everything since.
+        """
+        if self._save_waiting:
+            return
+        self._save_waiting = True
+        self._store.async_delay_save(self._state_to_save, STATE_SAVE_DELAY_S)
+
+    @callback
+    def _state_to_save(self) -> dict[str, Any]:
+        """Return the state as it is when the store writes it, not when asked to."""
+        self._save_waiting = False
+        return self._persisted_state()
+
+    @callback
     def _save_state_now(self) -> None:
         """Save a changed command at once, so that a crash cannot bring an old one back.
 
-        The save after each poll does not do: every poll puts it off again.
+        It replaces the save that may be waiting, so it clears that one's mark too.
         """
-        self._store.async_delay_save(self._persisted_state)
+        self._store.async_delay_save(self._state_to_save)
 
     async def async_load_persisted_state(self) -> None:
         """Seed the state from disk so the first poll is validated."""
@@ -768,7 +789,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning(
                 "Took the inverter's %s of %s kWh, as confirmed in repairs", key, value
             )
-        self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
+        self._schedule_save()
         self.repair_offers.update()
         await self.async_request_refresh()
         return taken
@@ -1153,7 +1174,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if self.reading_checks.stale
                 else CoordinatorStatus.SUCCESS
             )
-            self._store.async_delay_save(self._persisted_state, STATE_SAVE_DELAY_S)
+            self._schedule_save()
             self.repair_offers.update()
 
             return dict(result)
