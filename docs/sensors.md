@@ -111,20 +111,27 @@ your installer if you need to know.
 
 ### Inverter side and grid side
 
-The _Inverter_ sensors and _Grid Frequency_ are measured by the inverter itself.
+The _Inverter_ sensors and _Grid Frequency_ are measured by the inverter itself. The
+_Grid-side_ sensors need an external EcoFlow Smart Meter. Without one, the integration
+disables them, and enables them again once a meter reports.
+
+<details>
+<summary>More about the two sides</summary>
+
 On-grid, Inverter Voltage and Grid Frequency follow the grid's.
 
 On models with a built-in smart meter, like the PowerOcean Plus, the meter sits at the
 GRID terminals. Inverter Voltage, Inverter Current, Inverter AC Power and Inverter
 Reactive Power then show the grid connection.
 
+Without an external meter, the Grid-side registers read 0.
+
 _Inverter Reactive Power_ comes from a register that is not in EcoFlow's V1.0
 protocol, only in their register schema. It is confirmed on a PowerOcean Plus. On a
 model that refuses it, the read is dropped and the sensor stays unknown. Its sign is
 not known yet.
 
-The _Grid-side_ sensors need an external EcoFlow Smart Meter. Without one they read 0,
-so the integration disables them, and enables them again once a meter reports.
+</details>
 
 ## Status
 
@@ -180,15 +187,22 @@ history in the EcoFlow portal. To add one, see
 | System Modes                       | –    | Raw system status                                                             |
 | Coordinator Status                 | –    | Integration polling state; Readings stalled during a stall                    |
 
+The **Circuit Breaker Capacity Setting** number writes 40540, for when the value kept for
+Modbus differs from the breaker set in the app (#144). It starts disabled. Set it no
+higher than your main breaker: the inverter uses it to keep the grid current below what
+the breaker can take.
+
+<details>
+<summary>Why it can differ from the app</summary>
+
 The inverter keeps its own copy of settings such as the export cap for Modbus
 mode. It takes the app's values the first time Modbus mode is turned on, and
 after that the two copies are no longer kept in step.
 
-The **Circuit Breaker Capacity Setting** number writes 40540, for when the
-Modbus copy differs from the breaker set in the app (#144). It starts disabled.
-Set it no higher than your main breaker: the inverter uses it to keep the grid
-current below what the breaker can take. Not every model accepts the write; if
-the sensor does not follow, the inverter refused or ignored it.
+Not every model accepts the write of the Circuit Breaker Capacity Setting. If the sensor
+does not follow, the inverter refused or ignored it.
+
+</details>
 
 ## Modbus (Diagnostic)
 
@@ -217,7 +231,8 @@ the sensor does not follow, the inverter refused or ignored it.
 
 ### Energy - Today (Diagnostic)
 
-Daily energy values are calculated from the corresponding lifetime counters because device-reported daily values have been shown to not reliably reset. The original device values remain available through these diagnostic sensors.
+The today values are calculated from the lifetime totals, because the inverter's own daily
+values do not reliably reset. These sensors show the inverter's own values.
 
 | Sensor                            | Entity key                  | Unit |
 | --------------------------------- | --------------------------- | ---- |
@@ -245,7 +260,9 @@ Daily energy values are calculated from the corresponding lifetime counters beca
 
 ### Energy - Lifetime (Diagnostic)
 
-The lifetime totals above are checked before they are published: a value that drops, or rises faster than the configured maximum power allows, is held. Grid Import Total and Grid Export Total may also rise by up to the energy that Grid Power measured since they last rose. The inverter can keep a total at the same value for hours and then add the energy of that time at once. Grid Power is measured on each poll, so this works best with a short scan interval. Energy during a gap of more than 2 minutes between polls, such as a restart, is not measured. These diagnostic sensors show what the device itself reports, so a held total can be told apart from a device that reports the same. They have no state class, so they never feed the Energy dashboard or long-term statistics.
+The integration checks each lifetime total before it shows it. A value that drops, or
+rises faster than is possible, is held at the last good value. These sensors show what
+the inverter itself reports, so you can compare.
 
 | Sensor                            | Entity key                  | Unit |
 | --------------------------------- | --------------------------- | ---- |
@@ -257,26 +274,108 @@ The lifetime totals above are checked before they are published: a value that dr
 | Inverter AC Input Total (Device)  | `inverter_ac_in_total_raw`  | kWh  |
 | Inverter AC Output Total (Device) | `inverter_ac_out_total_raw` | kWh  |
 
-If a total has been held for more than 24 hours while the device reports a value above 0, a repairs issue lists it with both values. It offers to keep Home Assistant's total, or to switch to the inverter's. If the values look wrong instead, it links to a filled-in bug report and to the device page for the diagnostics download. This happens when the inverter resets a counter or a wrong value was accepted earlier. A total held at 0 while the device's total rises in step with its own daily counter is corrected automatically.
+If a total is held for more than 24 hours, Settings → Repairs shows both values. You can
+then keep Home Assistant's total or switch to the inverter's. This happens when the
+inverter resets a counter, or when a wrong value was accepted earlier. If the values look
+wrong instead, the issue links to a filled-in bug report.
+
+<details>
+<summary>How the totals are checked</summary>
+
+- A total may rise only as fast as the configured maximum power allows.
+- Grid Import Total and Grid Export Total may also rise by up to the energy that Grid
+  Power measured since they last rose. The inverter can keep a total at the same value for
+  hours and then add the energy of that time at once.
+- Grid Power is measured on each poll, so this works best with a short poll interval.
+  Energy during a gap of more than 2 minutes between polls, such as a restart, is not
+  measured.
+- Repairs shows a held total only while the device reports a value above 0. A total held
+  at 0 while the device's total rises in step with its own daily counter is corrected
+  automatically.
+- The (Device) sensors have no state class, so they never feed the Energy dashboard or
+  long-term statistics.
+
+</details>
 
 ### Grid energy calculated from Grid Power
 
-Some inverters report 0 for grid import and export while Grid Power reads right (#218), which also makes House Consumption wrong. If all four grid energy registers have read 0 for more than 24 hours while at least 1 kWh went through the grid by Grid Power, a repairs issue offers to turn on **Calculation of grid energy**. It is never turned on by itself, since a counter has been seen reading a bogus 0 for hours.
+Some inverters report 0 for grid import and export while Grid Power is right (#218). House
+Consumption is then wrong too. Turn on **Calculation of grid energy** in the settings, and
+the integration calculates both from Grid Power. After a day of this, Settings → Repairs
+offers it as well.
 
-With it on, Grid Import Total and Grid Export Total are integrated from Grid Power on every poll (positive is import, negative export), and the today values follow from them as for any total. The totals continue from the values last shown, so the Energy dashboard records no jump. It is an estimate: power changes between polls are not seen, and nothing is counted across a gap of more than 2 minutes between readings, such as an outage or a restart, or while Grid Power stands still because the inverter stopped updating its readings. The (Device) sensors keep showing what the inverter reports, and the diagnostics download has the integration's state under `energy.grid_energy`. Turning it off again holds the totals at their last value while the inverter reports 0.
+The totals continue from their last value, so the Energy dashboard shows no jump. The
+result is an estimate: power changes between polls are not seen.
+
+<details>
+<summary>How grid energy is calculated</summary>
+
+- Repairs offers it when all four grid energy registers have read 0 for more than 24 hours
+  while at least 1 kWh went through the grid by Grid Power. It is never turned on by
+  itself, since a counter has been seen reading a bogus 0 for hours.
+- Grid Import Total and Grid Export Total are integrated from Grid Power on every poll
+  (positive is import, negative export). The today values follow from them as for any
+  total.
+- Nothing is counted across a gap of more than 2 minutes between readings, such as an
+  outage or a restart, or while Grid Power stands still because the inverter stopped
+  updating its readings.
+- The (Device) sensors keep showing what the inverter reports, and the diagnostics download
+  has the integration's state under `energy.grid_energy`.
+- Turning it off again holds the totals at their last value while the inverter reports 0.
+
+</details>
 
 ### Correcting a lifetime total
 
-Some inverters reset a lifetime counter, while EcoFlow's portal keeps counting. A total can be corrected so it continues as before, by adding an offset to what the device reports:
+Some inverters reset a lifetime counter, while EcoFlow's portal keeps counting. There are
+two ways to correct a total so that it continues as before:
 
-- **Keep Home Assistant's totals** in the repairs issue keeps each held total at its value in Home Assistant and works the offset out from it, so the Energy dashboard continues without a jump.
-- **Correct energy totals**, a collapsed section in **Configure**, sets a total to a value you enter, such as the one under historical data in [EcoFlow's portal](https://user-portal.ecoflow.com/user/eu/en/main/home/dashboard/historicalData). Leave the totals that are right as they are. Decimals can be typed with a comma or a point. Each field names the matching total in the portal, such as "From solar" for Solar Yield Total. The inverter's AC input and output totals are not in the portal, so they are never corrected: a held AC total takes the inverter's value after 24 hours instead of raising the repairs issue. To remove a correction, enter the value of the total's (Device) sensor. While any correction is set, the section also has a **Reset all totals to the inverter's values** toggle that removes them all.
+- **From Repairs:** choose **Keep Home Assistant's totals** in the issue about held totals.
+  Each held total continues from its value in Home Assistant, without a jump in the Energy
+  dashboard.
+- **From the settings:** select **Configure**, open **Correct energy totals** and enter the
+  right value, such as the one under historical data in
+  [EcoFlow's portal](https://user-portal.ecoflow.com/user/eu/en/main/home/dashboard/historicalData).
+  Each field names the matching total in the portal, such as "From solar" for Solar Yield
+  Total. Leave the totals that are right as they are.
 
-Today's values are not changed by a correction, and the (Device) sensors keep showing what the inverter reports. A value lower than the total shown asks for confirmation first: Home Assistant records a drop as negative energy, or, if it is more than 10%, as a new meter that adds the whole value to the Energy dashboard. Developer tools → Statistics → Adjust sum corrects that history. House Consumption Total is calculated from the corrected totals, so it moves with a correction: up in one step, or held until it has caught up if the correction lowers it. The offsets are in the diagnostics download under `energy_offsets`.
+If you enter a value lower than the total shown, you are asked to confirm it, because it
+also changes the Energy dashboard: Home Assistant records a drop as negative energy, or, if
+it is more than 10%, as a new meter that adds the whole value. Developer tools → Statistics
+→ Adjust sum corrects that history.
+
+To remove one correction, enter the value of the total's (Device) sensor. To remove them
+all, turn on **Reset all totals to the inverter's values** in the same section.
+
+<details>
+<summary>How a correction works</summary>
+
+- A correction adds an offset to what the device reports. The offsets are in the
+  diagnostics download under `energy_offsets`.
+- Today's values are not changed by a correction, and the (Device) sensors keep showing
+  what the inverter reports.
+- House Consumption Total is calculated from the corrected totals, so it moves with a
+  correction: up in one step, or held until it has caught up if the correction lowers it.
+- The inverter's AC input and output totals are not in the portal, so they are never
+  corrected: a held AC total takes the inverter's value after 24 hours instead of raising
+  the repairs issue.
+- Decimals can be typed with a comma or a point.
+- **Reset all totals to the inverter's values** shows only while a correction is set.
+
+</details>
 
 ### Energy in the diagnostics download
 
-The diagnostics download has an `energy` section with every counter as published, as the device reports it (totals and today), the time each total was last accepted, which totals are held, the daily snapshots and the maximum powers the totals are checked against.
-Its `raw_registers` section holds every word the last poll read, undecoded, by the
-address each read started at, so a report shows exactly what the inverter sent.
-The serial number is never included.
+The diagnostics download shows how each energy total came about, so attach it when you
+report a wrong total. It never includes the serial number.
+
+<details>
+<summary>What it contains</summary>
+
+- `energy`: every counter as published and as the device reports it (totals and today), the
+  time each total was last accepted, which totals are held, the daily snapshots and the
+  maximum powers the totals are checked against.
+- `raw_registers`: every word the last poll read, undecoded, by the address each read
+  started at. A report shows exactly what the inverter sent.
+
+</details>
