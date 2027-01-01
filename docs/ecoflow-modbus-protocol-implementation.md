@@ -1,3 +1,5 @@
+[Documentation](README.md) / Protocol Notes
+
 # EcoFlow PowerOcean – Modbus TCP Protocol Notes
 
 Background on how the PowerOcean speaks Modbus TCP, and on the reasoning behind

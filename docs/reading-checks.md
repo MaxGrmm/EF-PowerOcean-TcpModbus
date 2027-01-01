@@ -1,3 +1,5 @@
+[Documentation](README.md) / Reading Checks
+
 # Reading Checks
 
 Sometimes the inverter reports values that cannot be right, or stops updating them. The
