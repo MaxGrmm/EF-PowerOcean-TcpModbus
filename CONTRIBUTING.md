@@ -79,9 +79,21 @@ Next to it, `health` holds how the integration watches itself and tells the user
 
 The control manager in `control.py` decides what the inverter should do. `command_sender.py` sends it, in the order the inverter needs. `follow_monitor.py` judges whether the inverter does it, and never writes.
 
-From a register to an entity: `powerocean/registers.py` says what to read and plans the reads, `coordinator.py` polls them through `modbus.py`, `powerocean/telemetry.py` decodes the words and derives values, and `sensor.py` shows what `definitions.py` lists.
+For example, this is how Battery Power gets on the screen:
 
-From a Battery Mode to a write: `select.py` or the action in `services.py` tells `control.py`, which looks up the mode in `powerocean/plans.py` and applies the guards, and `command_sender.py` writes through `modbus.py`. `heartbeat.py` keeps the inverter listening meanwhile.
+1. `powerocean/registers.py` defines it as register 40525.
+2. At each poll, `coordinator.py` reads it together with its neighbors, through `modbus.py`.
+3. `powerocean/telemetry.py` turns the raw words into a number, such as 1500 W.
+4. `sensor.py` shows it, with the unit that `definitions.py` gives it.
+
+And this is what happens when you select **Charge battery** at 3000 W:
+
+1. `select.py` passes the mode on. When an automation sends it, `services.py` does.
+2. `control.py` looks up what the mode does in `powerocean/plans.py`: charge at the set power.
+3. `control.py` then checks the guards. If the battery is at its charge limit, it does not charge.
+4. `command_sender.py` writes the power first and the control method second, so that the inverter never acts on an old power.
+5. `heartbeat.py` writes every 20 seconds, or the inverter goes back to the app's settings.
+6. At the next polls, `follow_monitor.py` checks that the battery really charges.
 
 Keep changes within the layer that owns the behavior and place tests alongside the corresponding behavior in the test suite. Follow existing nearby code when deciding where new functionality belongs.
 
