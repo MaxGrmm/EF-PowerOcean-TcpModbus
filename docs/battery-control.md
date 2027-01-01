@@ -1,3 +1,5 @@
+[Documentation](README.md) / Battery Control
+
 # Battery Control
 
 How the guards, the control status and the battery actions work. Turning on Modbus

@@ -1,3 +1,5 @@
+[Documentation](README.md) / Sensors
+
 # Sensors
 
 Every entity the integration creates, by group, and how the energy totals are

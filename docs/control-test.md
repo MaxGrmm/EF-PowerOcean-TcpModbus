@@ -1,3 +1,5 @@
+[Documentation](README.md) / Control Test
+
 # Control Test
 
 EcoFlow firmware updates can change how the inverter follows Modbus control. The

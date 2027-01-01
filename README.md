@@ -19,7 +19,6 @@ It reads and controls the inverter directly over your network, without the EcoFl
 - [Overview](#overview)
 - [Getting Started](#getting-started)
 - [Using the Integration](#using-the-integration)
-- [Technical Details](#technical-details)
 - [Project](#project)
 
 <!-- tocstop -->
@@ -35,7 +34,7 @@ It reads and controls the inverter directly over your network, without the EcoFl
 - **[Battery control](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#battery-control)** (optional): seven battery modes, a charge limit, a reserve and a grid feed-in switch
 - **Battery details:** state of charge for up to 12 modules, temperature, voltage and remaining energy
 - **Solar and AC details:** per PV string and per phase
-- **Status and faults:** fault names where known, and configurable [alerts](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#alert-verbosity) in Repairs
+- **Status and faults:** fault names where known, and configurable [alerts](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/troubleshooting.md#alert-verbosity) in Repairs
 - **[Automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md):** an action to command the battery, events and examples
 
 ### Use Cases
@@ -137,7 +136,9 @@ These values come from the inverter itself, so EcoFlow's Modbus support for the 
 
 </details>
 
-Do you have an untested model? Run a [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#register-scan) and attach the result to an issue.
+<a id="register-scan"></a>
+
+Do you have an untested model? Run a [Register Scan](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/register-scan.md) and attach the result to an issue.
 
 #### Home Assistant Versions
 
@@ -197,6 +198,8 @@ The integration tests the new address before it saves it. If a different inverte
 
 ## Using the Integration
 
+This section is an overview. The [documentation](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/README.md) has the details.
+
 ### Sensors
 
 The integration creates sensors for power flow, the battery and each module, the PV
@@ -204,14 +207,12 @@ strings, the AC side per phase, the inverter's status, faults and limits, and en
 today and in total. The lifetime totals feed Home Assistant's Energy dashboard
 directly.
 
-The full list, and how the energy totals are checked and corrected, is in
-[docs/sensors.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md):
+[Sensors](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md) starts with
+[the ones you probably need](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#the-ones-you-probably-need), lists all of them, and
+explains how to correct an energy total.
 
-- [The ones you probably need](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#the-ones-you-probably-need)
-- [Sensor groups](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#contents)
-- [Inverter side and grid side](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#inverter-side-and-grid-side)
-- [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power)
-- [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total)
+The values update every 5 seconds by default. Each poll reads only what the enabled sensors
+and the battery control need, so you can turn off sensors that you don't use.
 
 ### Battery Control
 
@@ -290,217 +291,20 @@ When Grid Feed-in is off:
 
 #### More about battery control
 
-[docs/battery-control.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) goes into more detail on:
-
-- [Hold battery](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#hold-battery):
-  the native and the emulated hold
-- [Guards](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#guards):
-  when a guard releases, the native and the emulated reserve, and Charge to Battery
-  Reserve
-- [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status):
-  the meaning of each status
-- [Commanding the battery from automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#commanding-the-battery-from-automations):
-  the Set battery command action, and
-  [example automations](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md)
-- [Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md):
-  check which controls the inverter still follows after a firmware update
-- [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/reading-checks.md):
-  how wrong or stalled values are found, and what happens then
-
-### Register Scan
-
-The **Run register scan** action reads all registers that the integration knows for your model. It also reads the registers from EcoFlow's newer point table that the integration does not poll yet, and the address ranges near them. It does not write to the inverter. Use it to help add support for an untested model.
-
-1. Open the [Run register scan](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.run_register_scan) action in Home Assistant and select **Perform action**. Name the inverter only if you have more than one.
-
-   <img width="520" alt="The Run register scan action" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/run-register-scan.jpg" />
-
-   <details>
-   <summary>The same action in YAML</summary>
-
-   ```yaml
-   action: ef_powerocean_tcpmodbus.run_register_scan
-   ```
-
-   </details>
-
-2. Wait for the notification. The scan takes 1 to 2 minutes.
-3. On the device page, select **Download diagnostics**.
-4. Open an issue and attach the file.
-
-Modbus Control can stay on during the scan. The scan does not start during a control test. The report stays available until Home Assistant restarts.
+[Battery Control](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md) explains the guards, each Control Status and how to
+command the battery from your automations. There are
+[ready-made examples](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/automations.md) to paste. The
+[Control Test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md) checks which controls the inverter still follows after a
+firmware update.
 
 ### Troubleshooting
 
-<details>
-<summary><b>Setup fails with “Connection failed - please check IP address and port”</b></summary>
-
-Home Assistant can't open a Modbus TCP connection to the address entered.
-
-1. Check that the IP address is the inverter's, for example in your router's list of
-   devices, and that the port is 502.
-2. Make sure Home Assistant and the inverter are on the same network, or that the
-   networks between them allow port 502.
-3. Ask your installer to confirm that Modbus TCP is enabled; it is off by default.
-
-If the form says the inverter takes connections but sends no Modbus replies, the
-address is right. In a few cases a firmware update has switched Modbus TCP off: ask your
-installer to enable it again.
-
-</details>
-
-<details>
-<summary><b>Repairs shows “The inverter stopped answering Modbus” or “is not reachable”</b></summary>
-
-The inverter has not answered for at least 5 minutes. The entities stay unavailable,
-and the issue clears by itself with the next good read.
-
-- **Stopped answering Modbus:** the inverter takes connections on its Modbus port but
-  sends no replies.
-- **Not reachable:** nothing answers on the port. Check that the inverter is powered and
-  still has the same IP address, and use **Reconfigure** if it moved.
-
-In a few cases a firmware update has switched Modbus TCP off. If the inverter updated
-recently, ask your installer to enable it again in the EcoFlow Pro app. That is
-different from Modbus never having been enabled: the inverter then still answers, and
-Repairs shows "Modbus is disabled on the inverter" instead.
-
-</details>
-
-<details>
-<summary><b>Repairs shows “Modbus is disabled on the inverter”</b></summary>
-
-The inverter answers, but every value reads 0, which is how it behaves with Modbus
-disabled. Ask your installer to enable Modbus TCP in the EcoFlow Pro app. The issue
-clears by itself once readings arrive.
-
-</details>
-
-<details>
-<summary><b>Repairs shows “A different inverter answers”</b></summary>
-
-The address now belongs to another device, usually because the inverter got a new IP
-address from your router. Nothing is read or written until this is fixed.
-
-1. Find the inverter's current address and use **Reconfigure** on the entry to change
-   it.
-2. Reserve that address for the inverter in your router so it doesn't move again.
-
-</details>
-
-<details>
-<summary><b>All entities are unavailable</b></summary>
-
-The connection to the inverter was lost. It is retried automatically and the entities
-come back with the next successful poll. If they stay unavailable, check that the
-inverter is powered and reachable, and look at the log with debug logging enabled.
-Coordinator Status shows why the last poll failed.
-
-</details>
-
-<details>
-<summary><b>The values stop updating</b></summary>
-
-Some inverters stop refreshing their Modbus readings for a while. The connection still
-works, and so does the EcoFlow app. The cause is in the inverter, so the integration can
-only detect it.
-
-1. Look at the **Reading Check** sensor. During such a stall, it shows a problem, and the
-   affected sensors become unavailable. If the stall lasts for 30 minutes, Repairs shows
-   "The inverter stopped updating its readings". See
-   [Reading checks](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/reading-checks.md).
-2. If the values do not come back, restart the inverter according to its manual.
-3. If it keeps happening, [report it](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new?template=bug_report.yml)
-   with the diagnostics download and the firmware version of the inverter.
-
-</details>
-
-<details>
-<summary><b>The values differ from the EcoFlow app</b></summary>
-
-The integration shows what the inverter reports over Modbus. The app and the portal
-get their data through the EcoFlow cloud, so small differences are normal. House
-consumption is always calculated, so it also differs when one of the other values does.
-
-Larger differences usually have one of these causes:
-
-- **Solar Power shows 0 W or too little:** turn on **Calculation of solar power** in the
-  [settings](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#change-the-settings).
-- **Grid import and export stay at 0 kWh:** turn on **Calculation of grid energy**. See
-  [Grid energy calculated from Grid Power](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#grid-energy-calculated-from-grid-power).
-- **A total is lower than in the portal, or stopped rising:** the inverter may have reset
-  its counter, for example after a firmware update. See
-  [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
-
-To see if the inverter itself reports the difference, compare the total with its
-**(Device)** sensor, such as Solar Yield Total (Device). That sensor shows the value of the
-inverter without checks or corrections.
-
-</details>
-
-<details>
-<summary><b>A battery mode has no effect</b></summary>
-
-1. Make sure that **Modbus Control** is on.
-2. Look at **Control Status**. It shows why the mode does not operate, for example a guard, a full or empty battery, or the export limit. For the meaning of each status, see [Control Status](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/battery-control.md#control-status).
-3. If the inverter had a firmware update, run the [control test](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md). The test shows which control methods the inverter still follows.
-
-</details>
-
-#### Debug logging and diagnostics
-
-To enable debug logging without editing `configuration.yaml`:
-
-- Settings → Devices & Services → EF-PowerOcean-TcpModbus → Enable debug logging
-
-When reporting a problem, attach the log and the diagnostics download from the device
-page, after checking it for anything you would rather not share.
-
-To show what led to the problem, run the [**Export history** action](https://my.home-assistant.io/redirect/tools_perform_action/?service=ef_powerocean_tcpmodbus.export_history) first. It adds the
-powers, the state of charge and the battery control of a period of up to 24 hours to the
-diagnostics download. Turn on **Start** and **End** to choose the period. Without them, it
-takes the last hour.
-
-<img width="520" alt="The Export history action with a start and an end time" src="https://raw.githubusercontent.com/MaxGrmm/EF-PowerOcean-TcpModbus/main/docs/images/export-history.jpg" />
-
-<details>
-<summary>The same action in YAML</summary>
-
-```yaml
-action: ef_powerocean_tcpmodbus.export_history
-data:
-  start_time: "2026-12-24 17:00:00"
-  end_time: "2026-12-24 18:00:00"
-```
-
-</details>
-
-#### Alert verbosity
-
-**Alert verbosity** in the integration's settings sets how much the integration
-raises under Settings → Repairs. Each level raises everything the one before it does:
-
-| Level         | Also raises                                                                                                    |
-| ------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Essential** | Only what you must act on: readings that stopped updating, Modbus off, no answer, held totals (the default)    |
-| **Readings**  | A reading check failing, a lifetime counter going back, readings unavailable unexplained, control not accepted |
-| **Detailed**  | Frequent reconnects, late polls, repeated control writes with Modbus Control off, power that doesn't add up    |
-| **Debug**     | Every warning and error the integration logs                                                                   |
-
-Each type of alert is one issue in Repairs. The issue updates at most every 10 minutes. It shows how often and when the problem occurred.
-
-To ignore an alert, open it and select one of these:
-
-- **Ignore this time:** until the problem stops and occurs again
-- **Ignore for 24 hours**
-- **Ignore until the next release** of the integration
-- **Ignore permanently**
-
-If you set Alert verbosity back to Essential, the integration forgets all ignored alerts.
-
-- The alerts only monitor. They do not change what the integration does.
-- Use Debug to test a release on a live inverter.
-- The integration logs a failed poll immediately. It shows an alert only if polls fail for 3 minutes, because the inverter sometimes misses a poll.
+[Troubleshooting](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/troubleshooting.md) helps when the setup
+fails, entities are unavailable, values stop or look wrong, or a battery mode has no
+effect. It also describes how to
+[collect logs and diagnostics](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/troubleshooting.md#debug-logging-and-diagnostics) for a
+bug report, and how to choose which
+[alerts](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/troubleshooting.md#alert-verbosity) you get.
 
 ### Removing the Integration
 
@@ -516,47 +320,6 @@ Deleting the entry also deletes the energy counters, control state and test resu
 integration saved. Reports of control tests stay in the `ef_powerocean_tcpmodbus` folder of your
 configuration directory; delete it if you no longer need them.
 
-## Technical Details
-
-### How Data Is Updated
-
-The integration polls the inverter over your local network every **Poll Interval**
-(5 seconds by default, 2–30 configurable). Each poll reads only the registers that
-enabled entities, the control loop and the reading checks need, so disabling sensors
-you don't use makes polls lighter. The serial number and firmware are read again each
-time the connection opens.
-
-A request the connection loses, such as when the inverter closes an idle connection, is
-sent once more on a new connection. If a poll still fails, the entities become
-unavailable until the next one succeeds. A lost connection is retried within the poll
-after 0, 5, 10 and 20 seconds, then again 30 seconds later. If the inverter can't be
-reached when Home Assistant starts, the setup is retried automatically in the
-background.
-
-With Modbus Control on, a heartbeat is written to the inverter independently of the
-polls, to keep control from passing back to the EcoFlow app. The entities stay
-available while an idle connection is closed: the next write or heartbeat reopens it.
-
-### Protocol
-
-- **Protocol:** Modbus TCP (port 502), reading holding registers and writing single
-  or multiple registers
-- **Tested firmware:** 3.0.19.19, and 3.0.20.54 on the PowerOcean Plus
-
-The register map lives in [`powerocean/registers.py`](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/custom_components/ef_powerocean_tcpmodbus/powerocean/registers.py) as absolute Modbus addresses.
-
-### Protocol Implementation
-
-**[EcoFlow Modbus protocol implementation](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md)** explains how the integration talks to
-the inverter, and why:
-
-- [Connection](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#connection) and the address window
-- [Data types and word order](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#data-types-and-word-order)
-- [How the integration reads](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#how-the-integration-reads), grouped into blocks
-- [Writing registers](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#writing-registers) and [battery power limits](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#battery-power-limits)
-- [Where the specification and the hardware disagree](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#where-the-specification-and-the-hardware-disagree)
-- [Registers not yet mapped](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md#not-yet-mapped)
-
 ## Project
 
 ### Contributing
@@ -564,6 +327,11 @@ the inverter, and why:
 Contributions use personal forks and pull requests. See
 [CONTRIBUTING.md](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/CONTRIBUTING.md) for setup, testing, safety requirements, and the
 review checklist.
+
+<a id="technical-details"></a>
+
+The [protocol notes](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/ecoflow-modbus-protocol-implementation.md) explain how the integration
+talks to the inverter.
 
 ### Credits
 

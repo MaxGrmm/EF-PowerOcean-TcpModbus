@@ -1,3 +1,5 @@
+[Documentation](README.md) / Automation Examples
+
 # Automation Examples
 
 Example automations for common setups. Paste one into a new automation in YAML mode,

@@ -37,7 +37,8 @@ NOT_ANSWERING_AFTER_S: Final = 300
 # every few seconds, and each look may open a connection.
 RECHECK_CAUSE_AFTER_S: Final = 300
 LEARN_MORE_URL: Final = (
-    "https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#troubleshooting"
+    "https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/"
+    "troubleshooting.md"
 )
 
 
