@@ -32,8 +32,9 @@ in one step, and can return to Automatic on its own after a set time.
   uses), and `notify.mobile_app_your_phone` for your notify service.
 - The reacting examples only read values and work with **Modbus Control** off. The
   controlling examples need it on.
-- Run one controller at a time. The controlling examples all set the Battery Mode, so
-  pick the one that fits rather than running them side by side.
+- Run one controller at a time. Most controlling examples set the Battery Mode, so
+  pick the one that fits rather than running them side by side. Only the one for negative
+  prices can run next to another, as it switches Grid Feed-in.
 
 ## React to what the system does
 
