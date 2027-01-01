@@ -2,7 +2,7 @@
 
 # EF-PowerOcean-TcpModbus
 
-[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5?style=flat-square&logo=homeassistantcommunitystore&logoColor=white)](https://github.com/hacs/integration)
+[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/integrations/marketplace/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.12.0%2B-18BCF2?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![Release](https://img.shields.io/github/v/release/MaxGrmm/EF-PowerOcean-TcpModbus?style=flat-square&logo=github&color=blue)](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/releases)
 [![Validate](https://img.shields.io/github/actions/workflow/status/MaxGrmm/EF-PowerOcean-TcpModbus/validate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=validate)](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/actions/workflows/validate.yml)
@@ -143,20 +143,22 @@ Do you have an untested model? Run a [Register Scan](https://github.com/MaxGrmm/
 
 #### Home Assistant Versions
 
-Home Assistant **2025.12.0** is the earliest supported version. HACS blocks installing it on older releases, and CI tests every change against both 2025.12.0 and a recent release.
+Home Assistant **2025.12.0** is the earliest supported version. CI tests every change against both 2025.12.0 and a recent release.
 
 ### Installation
 
-#### Via HACS (recommended)
+<a id="via-hacs-recommended"></a>
 
-[![Open your Home Assistant instance and open the repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MaxGrmm&repository=EF-PowerOcean-TcpModbus&category=integration)
+#### Via the Marketplace (recommended)
 
-Or install it from within HACS:
+[![Open your Home Assistant instance and open this integration in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MaxGrmm&repository=EF-PowerOcean-TcpModbus&category=integration)
 
-1. Open **HACS** in Home Assistant
+Or install it from within Home Assistant:
+
+1. Open **Settings → Marketplace**
 2. Search for **EF-PowerOcean-TcpModbus**
-3. Open it and click **Download**
-4. Restart Home Assistant
+3. Open it and select **Install**
+4. Restart Home Assistant if it asks you to
 
 #### Manual
 
@@ -171,7 +173,8 @@ Or install it from within HACS:
 1. Go to **Settings → Devices & Services → Add Integration**.
 2. Search for **EF-PowerOcean-TcpModbus**.
 3. Enter the **IP Address** of the inverter. Keep the **Modbus TCP Port** at 502.
-4. Make sure that the parameters are correct, then select **Submit**.
+4. Select **Submit**. On the next page, make sure that the parameters are correct, then
+   select **Submit** again.
 
 | Parameter                  | Default                        | Description                                                                                                                                                                                                                                                                                                  |
 | -------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -253,7 +256,7 @@ This integration follows the standard removal process:
 
 1. Go to **Settings → Devices & Services → EF-PowerOcean-TcpModbus**, open the entry's
    **⋮** menu and choose **Delete**.
-2. To uninstall the integration as well, remove it in HACS, or delete
+2. To uninstall the integration as well, remove it in the Marketplace, or delete
    `custom_components/ef_powerocean_tcpmodbus` for a manual installation, then restart
    Home Assistant.
 

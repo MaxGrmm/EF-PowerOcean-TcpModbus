@@ -1,4 +1,4 @@
-"""docs/battery-control.md lists every Control Status by the name users see."""
+"""docs/battery-control.md lists every Control Status by its name and raw value."""
 
 from __future__ import annotations
 
@@ -18,8 +18,9 @@ def test_the_doc_lists_every_control_status_and_no_other() -> None:
     section = CONTROL_DOC.read_text().split("\n## Control Status\n")[1]
     rows = re.search(r"(?:^\|.*\n)+", section, re.MULTILINE)
     assert rows is not None
-    documented = {row.split("|")[1].strip() for row in rows[0].splitlines()[2:]}
+    cells = [row.split("|") for row in rows[0].splitlines()[2:]]
+    documented = {raw.strip(" `"): name.strip() for _, name, raw, *_ in cells}
 
     entities = json.loads(TRANSLATIONS.read_text())["entity"]
 
-    assert documented == set(entities["sensor"]["control_status"]["state"].values())
+    assert documented == entities["sensor"]["control_status"]["state"]
