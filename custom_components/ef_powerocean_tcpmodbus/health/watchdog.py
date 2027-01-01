@@ -698,13 +698,14 @@ def view_of(
     )
 
 
-def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+def alert_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """Return the store that keeps which alerts the user ignored for an entry."""
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.alerts")
 
 
 async def async_forget_ignores(hass: HomeAssistant, entry_id: str) -> None:
     """Forget every alert ignored for *entry_id*, as when set back to Essential."""
-    await _store(hass, entry_id).async_remove()
+    await alert_store(hass, entry_id).async_remove()
 
 
 def running(entry_id: str) -> Watchdog | None:
@@ -720,7 +721,7 @@ async def async_start(
 ) -> Callable[[], None]:
     """Watch *coordinator* until the returned callback stops it."""
     integration = await async_get_integration(hass, DOMAIN)
-    ignores = Ignores(_store(hass, entry.entry_id), str(integration.version))
+    ignores = Ignores(alert_store(hass, entry.entry_id), str(integration.version))
     await ignores.async_load()
     notifier = Notifier(hass, entry.entry_id, ignores)
     watchdog = Watchdog(notifier, verbosity)

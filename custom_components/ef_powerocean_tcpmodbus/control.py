@@ -73,6 +73,7 @@ from .powerocean.plans import (
 )
 from .powerocean.reading_checks import ReadingChecks
 from .powerocean.registers import RegisterDef
+from .powerocean.util import seconds_since
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -271,7 +272,7 @@ class GuardHandback:
     wait_s: float = GUARD_HANDBACK_S
 
     def elapsed_s(self, now: datetime) -> float:
-        return 0.0 if self.since is None else (now - self.since).total_seconds()
+        return 0.0 if self.since is None else seconds_since(self.since, now)
 
     def enter(self, phase: HandbackPhase, now: datetime) -> None:
         self.phase = phase

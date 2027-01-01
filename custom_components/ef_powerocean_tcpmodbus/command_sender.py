@@ -37,6 +37,7 @@ from .powerocean.models import (
     InverterModel,
 )
 from .powerocean.registers import RegisterDef, RegisterType, encode_register
+from .powerocean.util import seconds_since
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -146,7 +147,7 @@ class CommandSender:
         """Return whether the last command went out less than *seconds* ago."""
         if self._last_write_time is None:
             return False
-        return (dt.now() - self._last_write_time).total_seconds() < seconds
+        return seconds_since(self._last_write_time, dt.now()) < seconds
 
     def differs(self, command: Command) -> bool:
         """Return whether *command* is another than the last one, to the watt."""
@@ -291,8 +292,7 @@ class CommandSender:
         """Return whether the method has run long enough to take a switch."""
         if self._method_changed_at is None:
             return True
-        age = (dt.now() - self._method_changed_at).total_seconds()
-        return age >= SWITCH_AFTER_METHOD_S
+        return seconds_since(self._method_changed_at, dt.now()) >= SWITCH_AFTER_METHOD_S
 
     async def _async_send_waiting_switch(self) -> None:
         """Send the switch a method change held back, once the method has settled."""
