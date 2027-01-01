@@ -23,9 +23,11 @@ in one step, and can return to Automatic on its own after a set time.
 
 ## Before you start
 
-- The examples use the entity IDs of a fresh install, starting with
-  `ecoflow_powerocean_`. If you renamed the device or added a second inverter, check
-  the IDs under Settings → Devices & services.
+- The examples use the entity IDs of a fresh install in English, starting with
+  `ecoflow_powerocean_`. In another language, with a renamed device or with a second
+  inverter, the IDs differ, so use your own.
+- The first two controlling examples work as they are. The others need values from
+  elsewhere, such as an electricity price.
 - Placeholders to replace: `switch.your_device` for the device you switch,
   `sensor.electricity_price` for your price sensor (for example from Tibber or Nord
   Pool), `sensor.energy_production_today` for your solar forecast (the name Forecast.Solar
@@ -153,6 +155,48 @@ mode: queued
 ```
 
 ## Control the inverter and battery
+
+### Hold the battery at night
+
+Keeps the charge in the battery from 22:00 to 06:00, while the grid supplies the house.
+After 8 hours (28800 seconds), the mode returns to Automatic by itself.
+
+```yaml
+alias: Hold the battery at night
+triggers:
+  - trigger: time
+    at: "22:00:00"
+actions:
+  - action: ef_powerocean_tcpmodbus.set_battery_command
+    data:
+      entity_id: select.ecoflow_powerocean_battery_mode
+      mode: hold_battery
+      expire_in: 28800
+mode: single
+```
+
+### Charge the battery at fixed hours
+
+Charges the battery at 3 kW from 01:00 to 05:00, for example with a cheaper night tariff.
+The grid supplies what the solar power does not. Set the time, the power and the
+duration (14400 seconds are 4 hours) to match your tariff.
+
+```yaml
+alias: Charge the battery at night
+triggers:
+  - trigger: time
+    at: "01:00:00"
+actions:
+  - action: ef_powerocean_tcpmodbus.set_battery_command
+    data:
+      entity_id: select.ecoflow_powerocean_battery_mode
+      mode: charge_battery
+      power: 3000
+      expire_in: 14400
+mode: single
+```
+
+To keep room for solar, set the **Battery Charge Limit** to less than 100 %.
 
 ### Charge from the grid while power is cheap
 

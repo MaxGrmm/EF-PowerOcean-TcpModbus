@@ -44,6 +44,9 @@ To stop:
 2. Wait approximately 60 seconds. During this time, Control Status shows **Handing back
    to the app**. The app then controls the inverter again.
 
+If Home Assistant stops or loses the connection, the inverter also returns to the app's
+settings after approximately 60 seconds. Only a native [hold](#hold-battery) continues.
+
 ## Battery modes
 
 ![Battery, grid, solar and house power in each battery mode at 3 kW of solar and 1 kW of house use](images/battery-modes.svg)
@@ -224,28 +227,30 @@ When Grid Feed-in is off:
 
 ## Control Status
 
-| Control Status                           | Meaning                                                                                       |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Modbus Control off                       | Modbus Control is off, or control was lost                                                    |
-| Handing back to the app                  | Modbus Control was turned off; the app takes over                                             |
-| Automatic                                | The inverter runs normal self-consumption                                                     |
-| Active                                   | The selected mode is working                                                                  |
-| Ramping                                  | The inverter hasn't reached the target yet                                                    |
-| Limited by inverter                      | The inverter goes the other way or past the target                                            |
-| Charge limit reached                     | The Battery Charge Limit is stopping the battery                                              |
-| Battery reserve reached                  | The Battery Reserve is stopping the battery                                                   |
-| Charging to battery reserve              | Charge to Battery Reserve is charging up to it                                                |
-| Below solar export limit                 | Export solar first is exporting the whole surplus                                             |
-| Battery full, hold not needed            | Hold battery leaves the inverter in Automatic, so that the surplus solar power is not limited |
-| Battery full, target unreachable         | The target needs the battery to charge, but it's full                                         |
-| Battery empty, target unreachable        | The target needs the battery to discharge, but it's empty                                     |
-| Export limit reached, target unreachable | The target needs more export than the export limit lets out                                   |
-| Not accepted by inverter                 | The inverter doesn't report the command, even after resending it                              |
-| Control paused, off-grid                 | Grid outage; control steps aside until the grid is back                                       |
-| Control paused, battery disconnected     | The battery dropped off; control steps aside until it's back                                  |
-| Control paused, readings inconsistent    | The readings contradict each other; control steps aside                                       |
-| Inverter fault                           | The inverter reports a fault or a stop                                                        |
-| Control test                             | The control test has the inverter; the mode resumes after it                                  |
+| Control Status                           | Raw value                   | Meaning                                                                                       |
+| ---------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------- |
+| Modbus Control off                       | `no_modbus_control`         | Modbus Control is off, or control was lost                                                    |
+| Handing back to the app                  | `handing_back`              | Modbus Control was turned off; the app takes over                                             |
+| Automatic                                | `automatic`                 | The inverter runs normal self-consumption                                                     |
+| Active                                   | `active`                    | The selected mode is working                                                                  |
+| Ramping                                  | `ramping`                   | The inverter hasn't reached the target yet                                                    |
+| Limited by inverter                      | `limited_by_inverter`       | The inverter goes the other way or past the target                                            |
+| Charge limit reached                     | `charge_limit_reached`      | The Battery Charge Limit is stopping the battery                                              |
+| Battery reserve reached                  | `reserve_reached`           | The Battery Reserve is stopping the battery                                                   |
+| Charging to battery reserve              | `charging_to_reserve`       | Charge to Battery Reserve is charging up to it                                                |
+| Below solar export limit                 | `below_solar_export_limit`  | Export solar first is exporting the whole surplus                                             |
+| Battery full, hold not needed            | `hold_not_needed`           | Hold battery leaves the inverter in Automatic, so that the surplus solar power is not limited |
+| Battery full, target unreachable         | `unreachable_battery_full`  | The target needs the battery to charge, but it's full                                         |
+| Battery empty, target unreachable        | `unreachable_battery_empty` | The target needs the battery to discharge, but it's empty                                     |
+| Export limit reached, target unreachable | `unreachable_export_limit`  | The target needs more export than the export limit lets out                                   |
+| Not accepted by inverter                 | `not_accepted`              | The inverter doesn't report the command, even after resending it                              |
+| Control paused, off-grid                 | `off_grid`                  | Grid outage; control steps aside until the grid is back                                       |
+| Control paused, battery disconnected     | `battery_disconnected`      | The battery dropped off; control steps aside until it's back                                  |
+| Control paused, readings inconsistent    | `inconsistent_readings`     | The readings contradict each other; control steps aside                                       |
+| Inverter fault                           | `inverter_fault`            | The inverter reports a fault or a stop                                                        |
+| Control test                             | `control_test`              | The control test has the inverter; the mode resumes after it                                  |
+
+In automations, use the raw value.
 
 If the inverter misses a guard's target, the status shows Ramping or one that ends in
 "target unreachable"; the guard is still in the `guard` attribute.
@@ -257,6 +262,16 @@ before it counts.
 
 **Not accepted by inverter** means the command was sent again twice without effect. Run
 the [control test](control-test.md) to see which controls the inverter still follows.
+
+<details>
+<summary>How close is close enough</summary>
+
+The status stays **Active** while the power is within 500 W or 15 % of the target,
+whichever is larger, and a change takes three polls to show. To check a small
+charge or discharge, compare Battery Power with the status's `commanded_power`
+attribute, which has no sign.
+
+</details>
 
 <details>
 <summary>When a command is sent again</summary>

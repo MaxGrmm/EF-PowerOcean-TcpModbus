@@ -31,11 +31,15 @@ Home Assistant can't open a Modbus TCP connection to the address entered.
    devices, and that the port is 502.
 2. Make sure Home Assistant and the inverter are on the same network, or that the
    networks between them allow port 502.
-3. Ask your installer to confirm that Modbus TCP is enabled; it is off by default.
+3. If the inverter updated recently, ask your installer to enable Modbus TCP again. In a
+   few cases a firmware update has switched it off.
+
+If Modbus TCP was never enabled, the inverter usually still answers. Setup then works, but
+every value is 0. See
+[Modbus is disabled on the inverter](#repairs-shows-modbus-is-disabled-on-the-inverter).
 
 If the form says the inverter takes connections but sends no Modbus replies, the
-address is right. In a few cases a firmware update has switched Modbus TCP off: ask your
-installer to enable it again.
+address is right, and step 3 is the likely cause.
 
 ## Repairs shows “The inverter stopped answering Modbus” or “is not reachable”
 
