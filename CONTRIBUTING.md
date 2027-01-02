@@ -73,7 +73,7 @@ To test a pull request before release, add a `beta: patch`, `beta: minor` or `be
 
 A change that writes to the inverter, or that affects a model the author does not own, is tested as a beta before its stable release:
 
-1. Comment on the pull request and tag the testers who signed up for that model in [Discussions](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/discussions). Name one beta, one thing to run and one file to attach, usually the [control test](docs/control-test.md) and its report.
+1. Comment on the pull request and tag the testers who signed up for that model in [this discussion](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/discussions/376). Name one beta, one thing to run and one file to attach, usually the [control test](docs/control-test.md) and its report.
 2. Wait for one confirmation per affected model, for up to a week.
 3. If nobody answers for a model, release anyway and name the model as untested in the changelog entry.
 
