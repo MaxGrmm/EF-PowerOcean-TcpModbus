@@ -51,6 +51,9 @@ from custom_components.ef_powerocean_tcpmodbus.services import (
     ATTR_EXPIRE_IN,
     SERVICE_SET_BATTERY_COMMAND,
 )
+from custom_components.ef_powerocean_tcpmodbus.tools import (
+    control_test as control_test_module,
+)
 from custom_components.ef_powerocean_tcpmodbus.tools.control_test import Timing
 from tests.fake_inverter import HOST, FakeInverter
 from tests.harness import (
@@ -1169,3 +1172,46 @@ async def test_commands_sent_at_the_same_moment_do_not_mix(
     setpoint = register_map.REGISTERS_BY_KEY["battery_power_setpoint"].address
     assert last_written[setpoint] == [0, 2000]
     assert last_written[device_const.CONTROL_COMMAND_REGISTER] == [0x0000, 0x0030]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("cut_off_again", (False, True))
+async def test_the_next_start_repairs_the_battery_after_a_test_that_was_cut_off(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    inverter: FakeInverter,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    cut_off_again: bool,
+) -> None:
+    """The battery may not discharge until a hold is lifted under a heartbeat."""
+    fast = Timing(**dict.fromkeys((f.name for f in fields(Timing)), 0.1))
+    monkeypatch.setattr(control_test_module, "Timing", lambda: fast)
+    inverter.registers[40530] = 0b100
+    entry = await set_up()
+    control = entry.runtime_data.control
+    control.note_test_repair(True)
+    await asyncio.sleep(0)
+    await hass.async_block_till_done()
+    key = f"{const.DOMAIN}.{entry.entry_id}.state"
+    assert hass_storage[key]["data"]["test_repair_needed"]
+    inverter.writes.clear()
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    test = coordinator.control_test
+    word = device_const.CONTROL_COMMAND_REGISTER
+    hold, released = (word, [0, 0x0300]), (word, [0, 0])
+    async with asyncio.timeout(10):
+        while test.running and not (cut_off_again and hold in inverter.writes):
+            await coordinator.async_refresh()
+            await asyncio.sleep(0.01)
+    await test.async_cancel()
+
+    words = [write for write in inverter.writes if write[0] == word]
+    assert words == [released, hold, released]
+    assert inverter.writes[0][0] == device_const.HEARTBEAT_REGISTER
+    # Kept for the next start if it did not get to its end.
+    assert coordinator.control.test_repair_needed is cut_off_again
+    assert not coordinator.control.test_running

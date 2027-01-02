@@ -200,6 +200,7 @@ class FakeCoordinator:
             async_begin_test=AsyncMock(),
             end_test=Mock(),
             note_test_switch=Mock(),
+            note_test_repair=Mock(),
         )
         self.data: dict[str, Any] | None = inverter.frame()
         self._listeners: list[Any] = []
