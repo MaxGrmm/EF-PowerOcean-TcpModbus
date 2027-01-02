@@ -218,12 +218,12 @@ class FirmwareOffer(ConfirmedOffer):
     """The firmware supports an option that the entry does not use yet.
 
     Never changed by itself, as it can change what the inverter does. Ignoring the
-    issue keeps the option as it is. A subclass names the option of a trait that a
-    model has under from_firmware, and its texts say what the change means.
+    issue keeps the option as it is. A subclass names an option that a model supports
+    from a firmware on, and its texts say what the change means.
     """
 
     ignorable = True
-    # The option's key, which is the trait's OPTION.
+    # The option's key in OPTIONS.
     option: ClassVar[str]
 
     @property

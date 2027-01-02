@@ -306,9 +306,9 @@ def test_a_control_test_shows_the_result_to_add(summarize: Any) -> None:
     new = summarize(_download(inverter_model="ocean_2", **reserve("failed")))
     assert (
         "- **Native Battery Reserve** does not work on the Ocean 2 Three Phase, "
-        "firmware `3.0.22.23x`. **New:** add `InverterModel.OCEAN_2_THREE_PHASE: "
-        'Result(False, "3.0.22.23x", <issue>)` to `native_reserve` in '
-        "`feature_results.py`."
+        "firmware `3.0.22.23x`. **New:** add `SpecialFeature.NATIVE_RESERVE: "
+        'Ignored(<issue>, on="3.0.22.23x")` to the `results` of '
+        "`OCEAN_2_THREE_PHASE` in `models.py`."
     ) in new
 
     assert "Known, see #346." in summarize(_download(**reserve("passed")))

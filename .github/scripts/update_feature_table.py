@@ -1,8 +1,8 @@
 """Write the README's table of which feature works on which model.
 
 The table goes between a `<!-- features -->` and a `<!-- featuresstop -->` line, and
-comes from powerocean/feature_results.py. Exits 1 when the file changed, as pre-commit
-fixers do.
+comes from the results in the traits of each model (powerocean/models.py). Exits 1
+when the file changed, as pre-commit fixers do.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def _load() -> types.ModuleType:
     parent = types.ModuleType("tabled")
     parent.__path__ = [str(INTEGRATION)]
     sys.modules["tabled"] = parent
-    return importlib.import_module("tabled.powerocean.feature_results")
+    return importlib.import_module("tabled.powerocean.special_features")
 
 
 def table() -> list[str]:
@@ -31,10 +31,15 @@ def table() -> list[str]:
     results = _load()
 
     def cell(feature: object, model: object) -> str:
-        if (result := feature.results.get(model)) is None:
-            return "Unknown" if model in feature.models else "Assumed to work"
-        where = f" on {result.firmware}" if result.firmware else ""
-        text = f"{'Works' if result.works else 'Does not work'}{where}"
+        result = model.traits.results.get(feature.key)
+        if result is None:
+            return "Unknown"
+        if result.issue is None:
+            return "Assumed to work"
+        if on := getattr(result, "on", None):
+            text = f"Does not work on {on}"
+        else:
+            text = f"Works from {result.since}" if result.since else "Works"
         return f"[{text}]({ISSUES}/{result.issue})"
 
     rows = [

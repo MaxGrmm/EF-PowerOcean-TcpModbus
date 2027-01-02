@@ -47,7 +47,7 @@ def _load(name: str) -> types.ModuleType:
 
 
 control_test_core = _load("control_test_core")
-feature_results = _load("feature_results")
+special_features = _load("special_features")
 models = _load("models")
 reading_checks = _load("reading_checks")
 registers = _load("registers")
@@ -207,18 +207,23 @@ def feature_findings(data: Mapping[str, Any]) -> Iterator[str]:
     """Yield what the control tests show about a feature, and the entry to add."""
     model = models.InverterModel(data["inverter_model"])
     reports = section(section(data, "control_test"), "reports")
-    for report, feature in product(reports.values(), feature_results.FEATURES):
+    for report, feature in product(reports.values(), special_features.FEATURES):
         if (works := feature.judge(report)) is None:
             continue
         firmware = code(report.get("firmware_version"))
-        known = feature.results.get(model)
-        if known is not None and known.works == works:
+        known = model.traits.results.get(feature.key)
+        if isinstance(known, models.Works if works else models.Ignored) and known.issue:
             note = f"Known, see #{known.issue}."
         else:
-            result = f'Result({works}, "{firmware.strip("`")}", <issue>)'
+            version = firmware.strip("`")
+            result = (
+                f'Works(<issue>, since="{version}")'
+                if works
+                else f'Ignored(<issue>, on="{version}")'
+            )
             note = (
-                f"**New:** add `InverterModel.{model.name}: {result}` to "
-                f"`{feature.key}` in `feature_results.py`."
+                f"**New:** add `SpecialFeature.{feature.key.name}: {result}` to the "
+                f"`results` of `{model.name}` in `models.py`."
             )
         yield (
             f"**{feature.name}** {'works' if works else 'does not work'} on the "

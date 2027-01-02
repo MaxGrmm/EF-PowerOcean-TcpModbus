@@ -1,6 +1,6 @@
 """Asks owners who turned on Help test features for the tests their model lacks.
 
-What is missing follows from the results in powerocean/feature_results.py, less what a
+What is missing follows from the results in the model's traits, less what a
 control test on this inverter already answered. A repairs issue asks for the tests that
 may run with nobody there. Once the user agrees, they wait for a moment when they can
 show something, and start by themselves. Another issue asks for the tests that someone
@@ -35,8 +35,8 @@ from ..powerocean.control_test_core import (
     RETURN_SETTLE_S,
     STATUS_BIT_WAIT_S,
 )
-from ..powerocean.feature_results import FEATURES
 from ..powerocean.models import ControlFeature, GridMode
+from ..powerocean.special_features import FEATURES
 
 if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator

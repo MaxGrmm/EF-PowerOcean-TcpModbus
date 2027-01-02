@@ -26,8 +26,9 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks im
     ControlTestMode,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
-    HoldSupport,
     InverterModel,
+    SpecialFeature,
+    Works,
 )
 from custom_components.ef_powerocean_tcpmodbus.tools.feature_tests import RequestedTests
 
@@ -112,11 +113,11 @@ def test_every_offer_is_covered_here() -> None:
 
 def test_every_firmware_rule_is_offered_to_existing_entries() -> None:
     """A new entry starts with it; without an offer, an existing one never hears."""
+    newest = "999.0.0.0"
     ruled = {
         option
         for model in InverterModel
-        for since in model.traits.from_firmware
-        for option in model.traits.firmware_options(since)
+        for option in model.traits.firmware_options(newest)
     }
     offered = {offer.option for offer in OFFERS if issubclass(offer, FirmwareOffer)}
 
@@ -132,10 +133,10 @@ def test_a_firmware_offer_needs_only_its_option() -> None:
 
     coordinator = _coordinator()
     emulated = InverterModel.OCEAN_2_THREE_PHASE.traits
-    native = {"battery_hold": HoldSupport.NATIVE}
+    works = {SpecialFeature.NATIVE_HOLD: Works(1, since="3.0.22.23")}
     coordinator.traits = emulated
     coordinator.inverter_model = SimpleNamespace(
-        traits=replace(emulated, from_firmware={"3.0.22.23": native})
+        traits=replace(emulated, results=works)
     )
     coordinator.hass = SimpleNamespace(
         config_entries=SimpleNamespace(async_update_entry=Mock())

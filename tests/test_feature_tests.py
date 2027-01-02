@@ -25,17 +25,17 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.const import (
 from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks import (
     ControlTestMode,
 )
-from custom_components.ef_powerocean_tcpmodbus.powerocean.feature_results import (
-    Feature,
-    Result,
-)
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
     ControlFeature,
     GridMode,
     InverterModel,
+    SpecialFeature,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import (
     REGISTERS_BY_KEY,
+)
+from custom_components.ef_powerocean_tcpmodbus.powerocean.special_features import (
+    Feature,
 )
 from custom_components.ef_powerocean_tcpmodbus.repairs import async_create_fix_flow
 from custom_components.ef_powerocean_tcpmodbus.tools import feature_tests
@@ -53,7 +53,13 @@ from tests.harness import MockConfigEntry
 
 KIND = "feature_test_wanted"
 MODEL = InverterModel.POWEROCEAN_THREE_PHASE
-RESERVE = Feature("reserve", "Reserve", ControlTestMode.BATTERY_RESERVE, ("one", "two"))
+# The model has no result for it, and the checks are made up.
+RESERVE = Feature(
+    SpecialFeature.ONE_WAY_SWITCHES,
+    "Reserve",
+    ControlTestMode.BATTERY_RESERVE,
+    ("one", "two"),
+)
 ASKED = RequestedTests((ControlTestMode.BATTERY_RESERVE,))
 METHODS_DONE = {"mode": "methods", "firmware_version": "", "features": [], "checks": []}
 FIRMWARE = "3.0.20.54"
@@ -150,7 +156,8 @@ async def test_an_unknown_firmware_is_not_asked(
 async def test_a_known_result_is_not_asked_for(
     hass: HomeAssistant, coordinator: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    known = replace(RESERVE, results={MODEL: Result(True, FIRMWARE, 1)})
+    known = replace(RESERVE, key=SpecialFeature.NATIVE_RESERVE)
+    assert known.key in MODEL.traits.results
     monkeypatch.setattr(feature_tests, "FEATURES", (known,))
     coordinator.repair_offers.update()
 

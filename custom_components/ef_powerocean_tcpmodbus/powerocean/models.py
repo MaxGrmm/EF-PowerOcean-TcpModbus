@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import Field, dataclass, field, fields, replace
+from dataclasses import dataclass, field, replace
 from enum import IntEnum, IntFlag, StrEnum
 from functools import lru_cache
 from typing import Any, Final, NamedTuple
@@ -89,11 +89,52 @@ class ReserveSource(StrEnum):
     BATTERY_RESERVE = "battery_reserve"
 
 
-# Marks a trait the user may override, with the key it has in the entry's options.
-# The trait is then the model's default: with_options applies a valid choice, and
-# overrides keeps a choice out of the options while it is the model's anyway.
-# Such a trait is an enum, whose values are the choices.
-OPTION: Final = "option"
+class SpecialFeature(StrEnum):
+    """A feature that an inverter can silently ignore.
+
+    special_features.py says which control test proves each.
+    """
+
+    # Charge, discharge, import and export.
+    CONTROL_MODES = "control_modes"
+    # A reserve written to 40536 holds as the EcoFlow app's backup reserve does.
+    NATIVE_RESERVE = "native_reserve"
+    # BatterySwitch.HOLD blocks the battery.
+    NATIVE_HOLD = "native_hold"
+    # BatterySwitch.NO_CHARGE and NO_DISCHARGE block one way only.
+    ONE_WAY_SWITCHES = "one_way_switches"
+    # The newer control interface (45633-45655).
+    NEW_CONTROL = "new_control"
+
+
+@dataclass(frozen=True, slots=True)
+class Works:
+    """A test showed that the model follows a special feature."""
+
+    # The issue or pull request that shows it, or None where it is only assumed.
+    issue: int | None
+    # The first firmware known to follow it, or None for any.
+    since: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Ignored:
+    """A test showed that the model ignores or refuses a special feature."""
+
+    issue: int
+    # The newest firmware that was seen to. Owners of newer ones are asked to test.
+    on: str
+
+
+type Result = Works | Ignored
+
+# The options that choose between the inverter's own implementation and ours. Without
+# a choice the option is native where the model's results say that the feature works,
+# and overrides keeps a choice out of the options while it is the model's anyway.
+OPTIONS: Final[Mapping[str, tuple[SpecialFeature, type[StrEnum]]]] = {
+    "battery_reserve": (SpecialFeature.NATIVE_RESERVE, ReserveSupport),
+    "battery_hold": (SpecialFeature.NATIVE_HOLD, HoldSupport),
+}
 
 
 def firmware_number(firmware: str) -> tuple[int, ...]:
@@ -133,63 +174,66 @@ class ModelTraits:
     # hands back to the inverter's own self-consumption whenever power flows the
     # way the guard allows.
     guard_tracks_setpoints: bool = True
-    # Whether the Battery Reserve is native. Only once --reserve-probe has shown the
-    # inverter acting on a written reserve.
-    battery_reserve: ReserveSupport = field(
-        default=ReserveSupport.EMULATED, metadata={OPTION: "battery_reserve"}
-    )
-    # Native only once an inverter is shown to follow the battery power switch. An
-    # Ocean 2 Three Phase (#295) and a PowerOcean (#301) ignore it.
-    battery_hold: HoldSupport = field(
-        default=HoldSupport.EMULATED, metadata={OPTION: "battery_hold"}
-    )
-    # The overridable traits an inverter is shown to support from a firmware version
-    # on. A new entry starts with them; an existing one is asked in repairs, as they
-    # can change what the inverter does. The traits above stay those of older firmware.
-    # Each trait used here needs a FirmwareOffer in health/repair_offers.py.
-    from_firmware: Mapping[str, Mapping[str, StrEnum]] = field(
-        default_factory=dict, hash=False
-    )
+    # What tests showed about each special feature. One without a result is unknown, so
+    # owners with Help test features on are asked to test it.
+    results: Mapping[SpecialFeature, Result] = field(default_factory=dict, hash=False)
+    # The user's choices of OPTIONS, which replace what the results say.
+    chosen: Mapping[str, StrEnum] = field(default_factory=dict, hash=False)
     # Raised when a fix changes how energy counters are read, which resets using the
     # inverters own energy state.
     energy_state_revision: int = 0
 
-    @classmethod
-    def options(cls) -> tuple[Field[Any], ...]:
-        """Return the traits the user may override."""
-        return tuple(item for item in fields(cls) if OPTION in item.metadata)
+    @property
+    def battery_reserve(self) -> ReserveSupport:
+        return ReserveSupport(self.option_values()["battery_reserve"])
+
+    @property
+    def battery_hold(self) -> HoldSupport:
+        return HoldSupport(self.option_values()["battery_hold"])
 
     def with_options(self, options: Mapping[str, Any]) -> ModelTraits:
         """Return these traits with the user's choices in *options* applied.
 
-        A choice that is not one of the trait's values is ignored.
+        A choice that is not one of the option's values is ignored.
         """
-        chosen: dict[str, Any] = {}
-        for item in self.options():
-            default: StrEnum = getattr(self, item.name)
-            kind = type(default)
-            value = options.get(item.metadata[OPTION])
-            if value in tuple(kind):
-                chosen[item.name] = kind(value)
-        return replace(self, **chosen)
+        return replace(
+            self,
+            chosen={
+                key: kind(options[key])
+                for key, (_, kind) in OPTIONS.items()
+                if options.get(key) in tuple(kind)
+            },
+        )
 
     def firmware_options(self, firmware: str | None) -> dict[str, str]:
-        """Return the options that turn on what *firmware* supports."""
+        """Return the options that *firmware* supports and older ones may not.
+
+        A new entry starts with them; an existing one is asked in repairs, as they can
+        change what the inverter does. Each needs a FirmwareOffer in
+        health/repair_offers.py.
+        """
         if firmware is None:
             return {}
-        keys = {item.name: item.metadata[OPTION] for item in self.options()}
         running = firmware_number(firmware)
         return {
-            keys[name]: value.value
-            for since in sorted(self.from_firmware, key=firmware_number)
-            if running >= firmware_number(since)
-            for name, value in self.from_firmware[since].items()
+            key: kind("native").value
+            for key, (feature, kind) in OPTIONS.items()
+            if isinstance(result := self.results.get(feature), Works)
+            and result.since is not None
+            and running >= firmware_number(result.since)
         }
 
     def option_values(self) -> dict[str, StrEnum]:
-        """Return the value of each overridable trait by its key in the options."""
+        """Return the value of each option, on any firmware without a choice."""
         return {
-            item.metadata[OPTION]: getattr(self, item.name) for item in self.options()
+            key: self.chosen.get(key)
+            or kind(
+                "native"
+                if isinstance(result := self.results.get(feature), Works)
+                and result.since is None
+                else "emulated"
+            )
+            for key, (feature, kind) in OPTIONS.items()
         }
 
     def overrides(self, options: Mapping[str, Any]) -> dict[str, Any]:
@@ -269,7 +313,11 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         "PowerOcean Three Phase",
         startup_voltage=160,
         product_ids=(ProductId(1, ProductCategory.THREE_PHASE),),
-        battery_reserve=ReserveSupport.NATIVE,
+        results={
+            SpecialFeature.CONTROL_MODES: Works(71),
+            SpecialFeature.NATIVE_RESERVE: Works(50),
+            SpecialFeature.NATIVE_HOLD: Ignored(301, on="5.2.38.81"),
+        },
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1754035729875/PowerOcean%20Plus%20(three-phase)_Brochure_20241223_EN.pdf
     InverterModel.POWEROCEAN_PLUS: ModelTraits(
@@ -278,10 +326,15 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         product_ids=(ProductId(3),),
         # It reads 0 at 40609 whatever the cap (issue #44).
         reports_effective_feed_cap=False,
-        battery_hold=HoldSupport.NATIVE,
-        # Older firmware stores a written reserve but ignores it (issue #144).
-        # Versions between that and this one are untested.
-        from_firmware={"3.0.22.23": {"battery_reserve": ReserveSupport.NATIVE}},
+        results={
+            SpecialFeature.CONTROL_MODES: Works(71),
+            # Older firmware stores a written reserve but ignores it (issue #144).
+            # Versions between that and this one are untested.
+            SpecialFeature.NATIVE_RESERVE: Works(346, since="3.0.22.23"),
+            SpecialFeature.NATIVE_HOLD: Works(264),
+            SpecialFeature.ONE_WAY_SWITCHES: Ignored(271, on="3.0.22.23"),
+            SpecialFeature.NEW_CONTROL: Ignored(327, on="3.0.22.23"),
+        },
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1735192805714/EcoFlow%20PowerOcean%20DC%20Fit_Datasheet_EN_20241225.pdf
     InverterModel.POWEROCEAN_DC_FIT: ModelTraits(
@@ -299,6 +352,11 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         energy_in_watt_hours=True,
         rejects_unimplemented=True,
+        results={
+            SpecialFeature.CONTROL_MODES: Works(None),
+            SpecialFeature.NATIVE_HOLD: Ignored(295, on="1.0.4.70"),
+            SpecialFeature.NEW_CONTROL: Ignored(327, on="1.0.4.70"),
+        },
     ),
     InverterModel.OCEAN_2_SINGLE_PHASE: ModelTraits(
         "Ocean 2 Single Phase",
@@ -310,6 +368,9 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         rejects_unimplemented=True,
         guard_tracks_setpoints=False,
+        results={
+            SpecialFeature.CONTROL_MODES: Ignored(132, on="6.50.99.65"),
+        },
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1789469573432/EcoFlow%20OCEAN%202%20Plus%20Single-Phase_Datasheet_EN.pdf
     InverterModel.OCEAN_2_PLUS_SINGLE_PHASE: ModelTraits(
@@ -326,6 +387,10 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         reports_effective_feed_cap=False,
         # Fixes energy counters stored in kW before this fix
         energy_state_revision=1,
+        results={
+            SpecialFeature.CONTROL_MODES: Works(144),
+            SpecialFeature.NEW_CONTROL: Ignored(327, on="1.0.4.43"),
+        },
     ),
 }
 

@@ -24,7 +24,6 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean import models as devic
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
-from custom_components.ef_powerocean_tcpmodbus.powerocean.models import ModelTraits
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import RegisterType
 from tests.fake_inverter import HOST, FakeInverter
 from tests.harness import MockConfigEntry
@@ -197,9 +196,10 @@ async def test_options_leave_the_connection_alone(
 
 
 def test_the_overridable_traits_are_stored_under_the_option_keys() -> None:
-    keys = {item.metadata[device_models.OPTION] for item in ModelTraits.options()}
-
-    assert keys == {const.CONF_BATTERY_RESERVE, const.CONF_BATTERY_HOLD}
+    assert set(device_models.OPTIONS) == {
+        const.CONF_BATTERY_RESERVE,
+        const.CONF_BATTERY_HOLD,
+    }
 
 
 @pytest.mark.usefixtures("enable_custom_integrations", "device_settings")
