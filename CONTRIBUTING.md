@@ -52,6 +52,13 @@ Pre-commit runs Ruff checks and formatting, Prettier for Markdown, the contents 
 
 All checks should pass before requesting review.
 
+## How Changes Are Verified
+
+- **Every change:** the tests run in a real Home Assistant against a simulated inverter, on the oldest supported version and a recent one.
+- **Decoding:** recorded registers from real inverters are decoded and compared with the expected readings (see [Adding a Real Inverter](#adding-a-real-inverter)).
+- **Battery control:** simulated days with random solar, load, outages and settings check that the safety rules always hold.
+- **Writes to the inverter:** the tests can't prove these. They need a run on real hardware (see [Writable Registers and Battery Control](#writable-registers-and-battery-control)). The pull request names the model and firmware, or says that it is untested.
+
 ## Releases
 
 Keep unreleased user-facing changes under the `Unreleased` heading in [CHANGELOG.md](CHANGELOG.md). That is all a contributor has to do; the rest of this section is for maintainers.
@@ -61,6 +68,16 @@ When it is time to publish, run the `Prepare Release` workflow from the Actions 
 After that pull request is merged and `Validate` passes on `main`, the `Publish Release` workflow creates the matching `v<version>` tag and GitHub release. The release description starts with that version's changelog section, followed by GitHub's generated release notes. Versions containing a hyphen, such as `2.6.0-beta.7`, are published as prereleases. Both this and a manual run of `Publish Release` sign the zip with a [build attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). Betas made from a label have none, because it would name the commit on `main` instead of the pull request's.
 
 To test a pull request before release, add a `beta: patch`, `beta: minor` or `beta: major` label to it. The `Publish Release` workflow waits for `Validate` to pass on the PR head, bumps the manifest version accordingly, picks the next free `-beta.N` and publishes the PR head as a prerelease. The label is removed afterwards; add it again for another beta. Every issue under the PR's **Related Issue** heading gets a comment with the beta and how to install it, which a later beta updates. This works for pull requests from forks too, and only someone who can label pull requests can start it.
+
+### Beta Testing
+
+A change that writes to the inverter, or that affects a model the author does not own, is tested as a beta before its stable release:
+
+1. Comment on the pull request and tag the testers who signed up for that model in [Discussions](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/discussions). Name one beta, one thing to run and one file to attach, usually the [control test](docs/control-test.md) and its report.
+2. Wait for one confirmation per affected model, for up to a week.
+3. If nobody answers for a model, release anyway and name the model as untested in the changelog entry.
+
+An urgent fix, such as for a release that leaves the battery in the wrong state, does not have to wait.
 
 ## Architecture
 
