@@ -37,6 +37,9 @@ from custom_components.ef_powerocean_tcpmodbus.diagnostics import (
 from custom_components.ef_powerocean_tcpmodbus.modbus import ModbusClient
 from custom_components.ef_powerocean_tcpmodbus.powerocean import const as device_const
 from custom_components.ef_powerocean_tcpmodbus.powerocean import (
+    models as device_models,
+)
+from custom_components.ef_powerocean_tcpmodbus.powerocean import (
     registers as register_map,
 )
 from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import RegisterType
@@ -1038,3 +1041,52 @@ async def test_unloading_takes_down_the_issue_of_an_offer(
     assert await hass.config_entries.async_unload(entry.entry_id)
 
     assert ir.async_get(hass).async_get_issue(const.DOMAIN, issue_id) is None
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("expired", (True, False))
+async def test_commands_sent_at_the_same_moment_do_not_mix(
+    set_up: SetUp,
+    monkeypatch: pytest.MonkeyPatch,
+    inverter: FakeInverter,
+    expired: bool,
+) -> None:
+    """A command takes several writes, which must all go out before the next one's.
+
+    The other command is the return to Automatic, by a poll as a command expires or by
+    a user, which clears the setpoint after changing the method.
+    """
+    now = dt_util.now
+    passed = timedelta()
+    monkeypatch.setattr(dt_util, "now", lambda *args: now(*args) + passed)
+    entry = await set_up(**{const.CONF_MODBUS_CONTROL: True})
+    coordinator = entry.runtime_data
+    control = coordinator.control
+    charge = device_models.ControlFeature.CHARGE_BATTERY
+    write = coordinator.modbus_client.async_write
+    clearing = asyncio.Event()
+
+    async def slow_write(address: int, words: list[int], *, what: str) -> None:
+        if address == device_const.CONTROL_COMMAND_REGISTER and words == [0, 0]:
+            clearing.set()
+            # Time for another command to send everything, if nothing stops it.
+            await asyncio.sleep(0.1)
+        await write(address, words, what=what)
+
+    await control.async_set_command(charge, power=3000, expire_in_s=60)
+    monkeypatch.setattr(coordinator.modbus_client, "async_write", slow_write)
+    if expired:
+        passed = timedelta(seconds=61)
+        other = asyncio.ensure_future(coordinator.async_refresh())
+    else:
+        other = asyncio.ensure_future(
+            control.async_select_feature(device_models.ControlFeature.AUTOMATIC)
+        )
+    await clearing.wait()
+    await control.async_set_command(charge, power=2000)
+    await other
+
+    last_written = dict(inverter.writes)
+    setpoint = register_map.REGISTERS_BY_KEY["battery_power_setpoint"].address
+    assert last_written[setpoint] == [0, 2000]
+    assert last_written[device_const.CONTROL_COMMAND_REGISTER] == [0x0000, 0x0030]
