@@ -1,12 +1,9 @@
-"""Checks what a firmware update changed, when the option for it is on.
+"""Checks what a firmware update changed, when Help test features is on.
 
-One rule covers every case: a firmware without a saved register scan gets one, and
-one without a saved control test is offered one in repairs. So it makes no difference
-whether the option was just turned on, the inverter updated while Home Assistant was
-down, or an earlier scan failed.
-
-The scan only reads, and runs by itself. The control test moves the battery, so it
-only runs once the user starts it.
+One rule covers every case: a firmware without a saved register scan gets one. So it
+makes no difference whether the option was just turned on, the inverter updated while
+Home Assistant was down, or an earlier scan failed. The scan only reads, and runs by
+itself. The control tests are offered once it is done: see feature_tests.py.
 
 The last report of the current and of the previous firmware are kept, whole: the
 diagnostics download carries them, and what changed is worked out from them each time.
@@ -17,7 +14,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
-from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import quote, urlencode
 
@@ -65,8 +61,6 @@ class FirmwareChecks:
         # Oldest first, one per firmware.
         self._scans: list[Report] = []
         self._tests: list[Report] = []
-        # When the last control test looked at ended; the offer waits for a newer one.
-        self._test_seen: datetime | None = None
         self._scanning = False
         self._failures = 0
         # The firmware waiting for its scan, and the loop's time to start it at.
@@ -89,19 +83,10 @@ class FirmwareChecks:
         return self._tests
 
     @property
-    def control_test_due(self) -> bool:
-        """Return whether to offer the control test: after the scan, until it ran."""
+    def settled(self) -> bool:
+        """Return whether the running firmware is scanned, so tests may be offered."""
         firmware = self._coordinator.identity.firmware_version
-        test = self._coordinator.control_test
-        return (
-            self.enabled
-            and _is_latest(self._scans, firmware)
-            and not _is_latest(self._tests, firmware)
-            and not self._scanning
-            and not test.running
-            # One that just ended is kept only after the poll that asks this.
-            and test.finished_at == self._test_seen
-        )
+        return self.enabled and _is_latest(self._scans, firmware) and not self._scanning
 
     # ── Following the inverter ────────────────────────────────────────────────
 
@@ -172,7 +157,6 @@ class FirmwareChecks:
         test = self._coordinator.control_test
         if test.running:
             return
-        self._test_seen = test.finished_at
         # Only finished ones, and still there after a later run of another mode. Also
         # one saved before a restart that cut off the rest of its run.
         report = test.reports.get(ControlTestMode.METHODS)

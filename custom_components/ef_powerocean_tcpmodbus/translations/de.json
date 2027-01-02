@@ -72,7 +72,7 @@
           "calc_solar_power": "Berechnung der Solarleistung",
           "calc_grid_energy": "Berechnung der Netzenergie",
           "alert_verbosity": "Verbositätsgrad",
-          "firmware_checks": "Nach Firmware-Updates prüfen",
+          "firmware_checks": "Funktionen testen helfen",
           "battery_reserve": "Batteriereserve",
           "battery_hold": "Batterie halten"
         },
@@ -85,7 +85,7 @@
           "calc_solar_power": "Bei einigen Wechselrichtern liefert das Modbus-Register der Solarleistung 0W. Mit diesem Schalter kann die Solarleistung aus den Einzelleistungen der String berechnet werden.",
           "calc_grid_energy": "Bei einigen Wechselrichtern bleiben die Register für Netzbezug und Einspeisung auf 0, obwohl die Netzleistung stimmt. Mit diesem Schalter werden Netzbezug und Einspeisung stattdessen aus der Netzleistung berechnet. Eine Schätzung: Sie kann um einige Prozent von Ihrem Zähler abweichen.",
           "alert_verbosity": "Wie viel die Integration unter Einstellungen → Reparaturen meldet. Wesentlich: nur, was Sie tun müssen, etwa wenn der Wechselrichter seine Messwerte nicht mehr aktualisiert. Messwerte: auch Messwerte, denen nicht zu trauen ist. Ausführlich: auch der Zustand der Verbindung, etwa häufige Neuverbindungen oder verspätete Abfragen. Fehlersuche: auch jede Warnung und jeder Fehler im Log der Integration. Jeder Hinweis lässt sich ignorieren. Zurück auf Wesentlich werden die ignorierten Hinweise vergessen.",
-          "firmware_checks": "Liest alle Register einmal im Hintergrund und nach jedem Firmware-Update des Wechselrichters erneut, und zeigt, welche Register dazugekommen oder weggefallen sind. Bietet außerdem für jede Firmware den Steuerungstest unter Einstellungen → Reparaturen an. Der Steuerungstest startet nie von selbst.",
+          "firmware_checks": "Bei manchen Modellen ist unbekannt, ob bestimmte Funktionen gehen, und testen lässt sich das nur am echten Wechselrichter. Wenn an, fragt Einstellungen → Reparaturen nach den Steuerungstests, die für Ihr Modell fehlen, und einmal nach jedem Firmware-Update. Kein Test läuft ohne Ihre Zustimmung. Außerdem werden für jede neue Firmware einmal alle Register im Hintergrund gelesen, und es wird gezeigt, welche dazugekommen oder weggefallen sind. Wenn aus, wird nichts gelesen oder gefragt.",
           "battery_reserve": "Nativ: dieselbe Einstellung wie die Notstromreserve in der EcoFlow-App. Eine Änderung an einer Stelle erscheint an beiden, und der Wechselrichter hält sie selbst und lädt darunter aus dem Netz. Emuliert: Die Integration hält eine eigene, von der App getrennte Reserve, solange die Modbus-Steuerung an ist. Nicht jedes Modell und jede Firmware unterstützt Nativ. Beim Wechsel zu Nativ gilt hier der Wert der App.",
           "battery_hold": "Emuliert: ein Sollwert von +1 W, bei dem die Batterie mit jedem Lastsprung einige hundert Watt schwankt. Nativ: Der Batterieschalter des Wechselrichters hält die Batterie bei 0 W, auch wenn Home Assistant beim Halten ausfällt. Bisher folgt ihm nachweislich nur die PowerOcean Plus, daher ist Emuliert auf allen anderen Modellen der Standard."
         },
@@ -201,33 +201,13 @@
         }
       }
     },
-    "control_test_due": {
-      "title": "Steuerung mit Firmware {firmware} des Wechselrichters unter {host} testen",
+    "feature_test_wanted": {
+      "title": "Ihr {model} kann beim Testen von Funktionen helfen ({host})",
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Steuerungstest starten",
-            "description": "Mit Firmware {firmware} ist der Steuerungstest noch nicht gelaufen. Er zeigt, welchen Steuerungsarten der Wechselrichter folgt und was ein Firmware-Update geändert hat.\n\nEtwa 10 Minuten lang lädt und entlädt der Test die Batterie mit bis zu {power} W, und die Modbus-Steuerung pausiert. Am Ende steuert wieder die EcoFlow-App, oder Ihr Batteriemodus, falls die Modbus-Steuerung an ist. Der Sensor für den Steuerungstest zeigt den Fortschritt, und die Aktion zum Abbrechen des Steuerungstests beendet ihn.\n\nDie Batterie ist bei {soc} %. Sie braucht Platz zum Laden und zum Entladen: Fast voll oder nahe an ihrer Reserve wird ein Teil des Tests übersprungen.\n\nSchließen Sie diesen Dialog, um den Test später zu starten. Ignorieren Sie ihn, um ihn für diese Firmware auszulassen. Abschalten lässt sich das in den [Einstellungen]({settings_page}) der Integration: Wählen Sie Konfigurieren und schalten Sie Nach Firmware-Updates prüfen aus.",
-            "menu_options": {
-              "fix": "Steuerungstest starten",
-              "ignore": "Für diese Firmware ignorieren"
-            }
-          }
-        },
-        "abort": {
-          "not_needed": "Der Steuerungstest ist mit dieser Firmware bereits gelaufen, läuft gerade, oder die Option ist aus.",
-          "cannot_fix": "Der Steuerungstest ist nicht gestartet: {error}",
-          "ignored": "Der Steuerungstest wird für diese Firmware ignoriert. Um ihn doch zu starten, wählen Sie in den Reparaturen im Menü ⋮ die ignorierten Reparaturen anzeigen."
-        }
-      }
-    },
-    "beta_test_wanted": {
-      "title": "Ihr {model} kann beim Testen dieser Beta helfen ({host})",
-      "fix_flow": {
-        "step": {
-          "init": {
-            "title": "Beim Testen dieser Beta helfen",
-            "description": "Version {version} enthält eine Änderung, die nur ein {model} bestätigen kann. [Worum es geht]({url}).\n\nWenn Sie zustimmen, **startet der Test von selbst**, sobald die Bedingungen passen. Das kann heute oder in ein paar Tagen sein, meist abends oder nachts. Sie müssen nicht dabei sein.\n\n**Was dann passiert:**\n\n- Etwa {minutes} Minuten lang lädt der Test die Batterie kurz und lässt sie wieder entladen. Die Modbus-Steuerung pausiert solange, aber ein Batteriebefehl von Ihnen oder einer Automation beendet den Test und hat Vorrang.\n- Er bezieht grob bis zu {energy} kWh aus dem Netz, mit bis zu {power} kW. Das meiste davon bleibt in Ihrer Batterie.\n- Am Ende werden Ihre Einstellungen wiederhergestellt.\n\n**Wann er startet:** Die Batterie ist zwischen {low} und {high} % (jetzt {soc} %), das Haus verbraucht mehr, als die Solaranlage liefert, und es ist kein anderer Batteriemodus als Automatisch gewählt.\n\nEine Benachrichtigung zeigt, wann er fertig ist und wie Sie das Ergebnis teilen. Die Aktion zum Abbrechen des Steuerungstests sagt ihn ab.",
+            "title": "Beim Testen von Funktionen helfen",
+            "description": "Noch hat niemand bestätigt, wie sich Ihr {model} mit Firmware {firmware} verhält. Sie können es herausfinden:\n\n{features}\n\nWenn Sie zustimmen, **startet der Test von selbst**, sobald die Bedingungen passen. Das kann heute oder in ein paar Tagen sein, meist abends oder nachts. Sie müssen nicht dabei sein.\n\n**Was dann passiert:**\n\n- Etwa {minutes} Minuten lang lädt und entlädt der Test die Batterie. Die Modbus-Steuerung pausiert solange, aber ein Batteriebefehl von Ihnen oder einer Automation beendet den Test und hat Vorrang.\n- Er bezieht grob bis zu {energy} kWh aus dem Netz, mit bis zu {power} kW. Das meiste davon bleibt in Ihrer Batterie.\n- Am Ende werden Ihre Einstellungen wiederhergestellt.\n\n**Wann er startet:** Die Batterie ist zwischen {low} und {high} % (jetzt {soc} %), das Haus verbraucht mehr, als die Solaranlage liefert, und es ist kein anderer Batteriemodus als Automatisch gewählt.\n\nEine Benachrichtigung zeigt, wann er fertig ist und wie Sie das Ergebnis teilen. Die Aktion zum Abbrechen des Steuerungstests sagt ihn ab. Um nicht mehr gefragt zu werden, schalten Sie Funktionen testen helfen in den [Einstellungen]({settings_page}) der Integration aus.",
             "menu_options": {
               "fix": "Ja, von selbst starten",
               "ignore": "Nein danke"
@@ -235,8 +215,28 @@
           }
         },
         "abort": {
-          "not_needed": "Dieser Test wird nicht mehr benötigt, oder es läuft gerade ein Steuerungstest.",
+          "not_needed": "Dieser Test wird nicht mehr benötigt, es läuft gerade ein Steuerungstest, oder Funktionen testen helfen ist aus.",
           "cannot_fix": "Der Test wurde nicht eingeplant: {error}",
+          "ignored": "Mit dieser Firmware werden Sie nicht erneut nach diesem Test gefragt. Um ihn doch zu starten, wählen Sie in den Reparaturen im Menü ⋮ die ignorierten Reparaturen anzeigen."
+        }
+      }
+    },
+    "watched_test_wanted": {
+      "title": "Ihr {model} kann in Ihrem Beisein beim Testen helfen ({host})",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Beim Testen von Funktionen helfen",
+            "description": "Noch hat niemand bestätigt, wie sich Ihr {model} mit Firmware {firmware} verhält. Sie können es herausfinden:\n\n{features}\n\n**Seien Sie dafür zu Hause und behalten Sie den Wechselrichter im Blick.** Der Test **startet, sobald Sie zustimmen**, und dauert etwa {minutes} Minuten. Er lädt und entlädt die Batterie mit bis zu {power} W, und die Modbus-Steuerung pausiert. Geht etwas schief, kann die Batterie blockiert bleiben; derselbe Test noch einmal hebt das auf.\n\nDie Batterie ist bei {soc} %. Sie braucht Platz zum Laden und zum Entladen: Fast voll oder nahe an ihrer Reserve wird ein Teil des Tests übersprungen.\n\nSchließen Sie diesen Dialog, um den Test später zu starten. Der Sensor für den Steuerungstest zeigt den Fortschritt, und die Aktion zum Abbrechen des Steuerungstests beendet ihn. Eine Benachrichtigung zeigt, wann er fertig ist und wie Sie das Ergebnis teilen. Um nicht mehr gefragt zu werden, schalten Sie Funktionen testen helfen in den [Einstellungen]({settings_page}) der Integration aus.",
+            "menu_options": {
+              "fix": "Test jetzt starten",
+              "ignore": "Nein danke"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "Dieser Test wird nicht mehr benötigt, es läuft gerade ein Steuerungstest, oder Funktionen testen helfen ist aus.",
+          "cannot_fix": "Der Test ist nicht gestartet: {error}",
           "ignored": "Mit dieser Firmware werden Sie nicht erneut nach diesem Test gefragt. Um ihn doch zu starten, wählen Sie in den Reparaturen im Menü ⋮ die ignorierten Reparaturen anzeigen."
         }
       }
@@ -915,7 +915,7 @@
     },
     "cancel_control_test": {
       "name": "Steuerungstest abbrechen",
-      "description": "Bricht einen laufenden Steuerungstest ab. Der Wechselrichter wird auf die Standardmethode gesetzt und an die EcoFlow-App zurückgegeben. Sagt auch einen Beta-Test ab, der noch auf seinen Start wartet.",
+      "description": "Bricht einen laufenden Steuerungstest ab. Der Wechselrichter wird auf die Standardmethode gesetzt und an die EcoFlow-App zurückgegeben. Sagt auch einen Test ab, der noch auf seinen Start wartet.",
       "fields": {
         "device_id": {
           "name": "Wechselrichter",

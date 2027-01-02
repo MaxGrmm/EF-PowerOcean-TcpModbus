@@ -493,20 +493,6 @@ async def test_the_notification_links_to_the_device_page(
     assert f"(/config/devices/device/{device.id})" in notification["message"]
 
 
-async def test_the_notification_links_to_what_asked_for_the_report(
-    hass: HomeAssistant, coordinator: FakeCoordinator
-) -> None:
-    test = runner(coordinator)
-    test.async_start(share_at="https://example.com/pull/1")
-    assert test._task is not None
-    await test._task
-
-    notifications = persistent_notification._async_get_or_create_notifications(hass)
-    (notification,) = notifications.values()
-    assert "[the request](https://example.com/pull/1)" in notification["message"]
-    assert "control_test_report.yml" not in notification["message"]
-
-
 async def test_events_bracket_the_run(
     hass: HomeAssistant, coordinator: FakeCoordinator
 ) -> None:

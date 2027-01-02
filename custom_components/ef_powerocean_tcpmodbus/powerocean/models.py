@@ -96,7 +96,7 @@ class ReserveSource(StrEnum):
 OPTION: Final = "option"
 
 
-def _version(firmware: str) -> tuple[int, ...]:
+def firmware_number(firmware: str) -> tuple[int, ...]:
     """Return a dotted firmware version as numbers, to compare."""
     return tuple(int(part) for part in firmware.split("."))
 
@@ -178,11 +178,11 @@ class ModelTraits:
         if firmware is None:
             return {}
         keys = {item.name: item.metadata[OPTION] for item in self.options()}
-        running = _version(firmware)
+        running = firmware_number(firmware)
         return {
             keys[name]: value.value
-            for since in sorted(self.from_firmware, key=_version)
-            if running >= _version(since)
+            for since in sorted(self.from_firmware, key=firmware_number)
+            if running >= firmware_number(since)
             for name, value in self.from_firmware[since].items()
         }
 

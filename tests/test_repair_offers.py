@@ -22,15 +22,19 @@ from custom_components.ef_powerocean_tcpmodbus.health.repair_offers import (
     RepairOffers,
 )
 from custom_components.ef_powerocean_tcpmodbus.health.watchdog import log_alert
+from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks import (
+    ControlTestMode,
+)
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
     HoldSupport,
     InverterModel,
 )
+from custom_components.ef_powerocean_tcpmodbus.tools.feature_tests import RequestedTests
 
 KINDS = {
-    "beta_test_wanted",
+    "feature_test_wanted",
     "battery_switch_ignored",
-    "control_test_due",
+    "watched_test_wanted",
     "energy_totals_held",
     "grid_energy_not_counted",
     "modbus_disabled",
@@ -58,8 +62,7 @@ def _coordinator() -> Any:
             registers_not_counting=lambda _: False, zero_since=None, kwh_while_zero=1.0
         ),
         control=SimpleNamespace(battery_switch_ignored=False),
-        firmware_checks=SimpleNamespace(control_test_due=False),
-        beta_tests=SimpleNamespace(wanted=None),
+        feature_tests=SimpleNamespace(wanted=None, wanted_watched=None),
         identity=SimpleNamespace(firmware_version="3.0.22.23"),
         inverter_model=InverterModel.POWEROCEAN_PLUS,
         traits=InverterModel.POWEROCEAN_PLUS.traits,
@@ -78,11 +81,14 @@ def _start(coordinator: Any, kind: str, there: bool = True) -> None:
             coordinator.grid_energy.registers_not_counting = lambda _: there
         case "battery_switch_ignored":
             coordinator.control.battery_switch_ignored = there
-        case "beta_test_wanted":
-            test = SimpleNamespace(key="reserve") if there else None
-            coordinator.beta_tests.wanted = test
-        case "control_test_due":
-            coordinator.firmware_checks.control_test_due = there
+        case "feature_test_wanted":
+            coordinator.feature_tests.wanted = (
+                RequestedTests((ControlTestMode.METHODS,)) if there else None
+            )
+        case "watched_test_wanted":
+            coordinator.feature_tests.wanted_watched = (
+                RequestedTests((ControlTestMode.BATTERY_SWITCH,)) if there else None
+            )
         case "native_reserve_supported":
             coordinator.data = {"min_soc_limit": 10} if there else None
 
@@ -90,8 +96,8 @@ def _start(coordinator: Any, kind: str, there: bool = True) -> None:
 def _id(kind: str) -> str:
     """The tests are offered per firmware, so their issues name one."""
     about = {
-        "control_test_due": "_3.0.22.23",
-        "beta_test_wanted": "_reserve_3.0.22.23",
+        "feature_test_wanted": "_3.0.22.23_methods",
+        "watched_test_wanted": "_3.0.22.23_battery_switch",
     }
     return f"{kind}_entry{about.get(kind, '')}"
 
@@ -174,13 +180,13 @@ def test_an_offer_about_something_else_replaces_its_issue(
 ) -> None:
     coordinator = _coordinator()
     offers = RepairOffers(coordinator)
-    _start(coordinator, "beta_test_wanted")
+    _start(coordinator, "feature_test_wanted")
     offers.update()
     coordinator.identity.firmware_version = "3.0.23.1"
     offers.update()
 
-    assert _ids(registry.deleted) == [_id("beta_test_wanted")]
-    assert _ids(registry.created)[1:] == ["beta_test_wanted_entry_reserve_3.0.23.1"]
+    assert _ids(registry.deleted) == [_id("feature_test_wanted")]
+    assert _ids(registry.created)[1:] == ["feature_test_wanted_entry_3.0.23.1_methods"]
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))
@@ -259,7 +265,7 @@ def test_unloading_takes_down_every_issue_of_the_entry(
     RepairOffers(coordinator).delete_all()
 
     # Its id names the test that is wanted, so without one there is nothing to delete.
-    kinds = KINDS - {"beta_test_wanted"}
+    kinds = KINDS - {"feature_test_wanted", "watched_test_wanted"}
     assert {_id(kind) for kind in kinds} <= set(_ids(registry.deleted))
     assert "identity_mismatch_entry" in _ids(registry.deleted)
     assert {call.args[1] for call in registry.deleted.call_args_list} == {DOMAIN}

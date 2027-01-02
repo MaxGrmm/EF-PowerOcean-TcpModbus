@@ -285,9 +285,16 @@ It takes 5 to 10 minutes. `--power` sets the test power (default 1500 W), `--ski
 
 The control methods can also be tested from Home Assistant with the `run_control_test` action, which is what users run after a firmware update (see [Control Test](docs/control-test.md)). Both run the tests in [control_test_core.py](custom_components/ef_powerocean_tcpmodbus/powerocean/control_test_core.py): the same plans, the same verdicts and the same JSON report. The action covers the control methods and the hand-back only; the write order, the app checks, the grid feed switch and the reserve probe stay in the script and show as `not_tested` in its reports. A verdict is one of `followed`, `not_followed`, `unreachable` (battery full or at its reserve), `inconclusive` (already at the target before the command), `skipped`, `write_refused` and `not_tested`.
 
-### Asking for a Test in a Beta
+### Features That Depend on the Model
 
-When a change needs a control test from a model you do not have, add an entry to `BETA_TESTS` in [beta_tests.py](custom_components/ef_powerocean_tcpmodbus/tools/beta_tests.py) with the models, the test modes and the pull request or issue that the result goes to. Users of a beta on those models are then asked in Repairs. Once they agree, the test starts by itself when the battery and the solar leave something to see. So only the modes in `UNATTENDED` are allowed, which leave nothing behind when nobody is there; ask for the others in the pull request. Remove the entry once the question is answered.
+An inverter can silently ignore some features, such as the native Battery Reserve. [feature_results.py](custom_components/ef_powerocean_tcpmodbus/powerocean/feature_results.py) lists them, with what was tested on each model. Owners who turned on **Help test features** are asked in Repairs for the tests that are missing for their model, in betas and releases alike. The README's table is made from the same file by pre-commit.
+
+- **A new result:** the comment that summarizes a shared diagnostics download shows the line to add. Put it under the feature's `results`, with the number of the issue. If the feature now works and has an `option`, also set the model's trait in `models.py`; a test fails until both agree.
+- **A new feature:** add an entry to `FEATURES` with the control test that proves it, and the checks that must pass. All models start as unknown.
+- **A new model:** nothing to add. It starts as unknown on every feature.
+- **A new firmware:** nothing to add. What a model ignored is asked for again on a newer firmware than the one in its result.
+
+Leave out features that are safe to assume, as their users notice when they fail. Only the modes in `UNATTENDED`, in [feature_tests.py](custom_components/ef_powerocean_tcpmodbus/tools/feature_tests.py), start by themselves, as they leave nothing behind. The others ask the owner to be there.
 
 ### Comparing Firmware
 

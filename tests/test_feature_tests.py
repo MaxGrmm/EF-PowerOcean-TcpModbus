@@ -1,4 +1,4 @@
-"""The control test a beta asks for in repairs, on a set-up entry."""
+"""The control tests asked for in repairs, on a set-up entry."""
 
 from __future__ import annotations
 
@@ -25,6 +25,10 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.const import (
 from custom_components.ef_powerocean_tcpmodbus.powerocean.control_test_checks import (
     ControlTestMode,
 )
+from custom_components.ef_powerocean_tcpmodbus.powerocean.feature_results import (
+    Feature,
+    Result,
+)
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
     ControlFeature,
     GridMode,
@@ -34,24 +38,24 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.registers import (
     REGISTERS_BY_KEY,
 )
 from custom_components.ef_powerocean_tcpmodbus.repairs import async_create_fix_flow
-from custom_components.ef_powerocean_tcpmodbus.tools import beta_tests
-from custom_components.ef_powerocean_tcpmodbus.tools.beta_tests import (
+from custom_components.ef_powerocean_tcpmodbus.tools import feature_tests
+from custom_components.ef_powerocean_tcpmodbus.tools.feature_tests import (
     STEADY_S,
-    UNATTENDED,
     WAIT,
-    BetaTest,
-    BetaTests,
+    FeatureTests,
+    RequestedTests,
+)
+from custom_components.ef_powerocean_tcpmodbus.tools.firmware_checks import (
+    FirmwareChecks,
 )
 from tests.fake_inverter import HOST, FakeInverter
 from tests.harness import MockConfigEntry
 
+KIND = "feature_test_wanted"
 MODEL = InverterModel.POWEROCEAN_THREE_PHASE
-ASKED = BetaTest(
-    "reserve",
-    frozenset({MODEL}),
-    (ControlTestMode.BATTERY_RESERVE,),
-    "https://example.com/pull/1",
-)
+RESERVE = Feature("reserve", "Reserve", ControlTestMode.BATTERY_RESERVE, ("one", "two"))
+ASKED = RequestedTests((ControlTestMode.BATTERY_RESERVE,))
+METHODS_DONE = {"mode": "methods", "firmware_version": "", "features": [], "checks": []}
 FIRMWARE = "3.0.20.54"
 READY = {
     "battery_soc": 50.0,
@@ -63,16 +67,13 @@ READY = {
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 
-def run_version(monkeypatch: pytest.MonkeyPatch, version: str) -> None:
-    monkeypatch.setattr(BetaTests, "version", PropertyMock(return_value=version))
-
-
 @pytest.fixture
 async def coordinator(
     hass: HomeAssistant, inverter: FakeInverter, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[Any]:
-    monkeypatch.setattr(beta_tests, "BETA_TESTS", (ASKED,))
-    run_version(monkeypatch, "2.16.0-beta.1")
+    monkeypatch.setattr(feature_tests, "FEATURES", (RESERVE,))
+    settled = PropertyMock(return_value=True)
+    monkeypatch.setattr(FirmwareChecks, "settled", settled)
     entry = MockConfigEntry(
         domain=const.DOMAIN,
         minor_version=3,
@@ -84,60 +85,56 @@ async def coordinator(
     running = entry.runtime_data
     running.identity.firmware_version = FIRMWARE
     running.data = {**running.data, **READY}
+    leave_reports(running)
     running.repair_offers.update()
     yield running
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
 
-def offers(hass: HomeAssistant) -> list[ir.IssueEntry]:
+def offers(hass: HomeAssistant, kind: str = KIND) -> list[ir.IssueEntry]:
     return [
         issue
         for (domain, name), issue in ir.async_get(hass).issues.items()
-        if domain == const.DOMAIN and name.startswith("beta_test_wanted")
+        if domain == const.DOMAIN and name.startswith(kind)
     ]
 
 
-async def open_dialog(hass: HomeAssistant) -> Any:
-    issue = offers(hass)[0]
+async def open_dialog(hass: HomeAssistant, kind: str = KIND) -> Any:
+    issue = offers(hass, kind)[0]
     flow = await async_create_fix_flow(hass, issue.issue_id, dict(issue.data or {}))
     flow.hass, flow.flow_id, flow.handler = hass, "flow", const.DOMAIN
     return flow
 
 
-def finish(coordinator: Any, *verdicts: str, firmware: str = FIRMWARE) -> None:
-    coordinator.control_test._reports = {
-        "battery_reserve": {
+def leave_reports(coordinator: Any, *verdicts: str, firmware: str = FIRMWARE) -> None:
+    """Leave the control methods done, and the reserve test with these verdicts."""
+    reports: dict[str, Any] = {
+        "methods": {**METHODS_DONE, "firmware_version": FIRMWARE}
+    }
+    if verdicts:
+        reports["battery_reserve"] = {
+            "mode": "battery_reserve",
             "firmware_version": firmware,
             "features": [],
-            "checks": [{"verdict": verdict} for verdict in verdicts],
+            "checks": [
+                {"key": key, "verdict": verdict}
+                for key, verdict in zip(("one", "two"), verdicts, strict=True)
+            ],
         }
-    }
+    coordinator.control_test._reports = reports
     coordinator.repair_offers.update()
 
 
-async def test_the_version_is_the_one_installed(
-    hass: HomeAssistant, coordinator: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.undo()
-    manifest = Path(const.__file__).parent / "manifest.json"
-
-    assert coordinator.beta_tests.version == json.loads(manifest.read_text())["version"]
-    assert hass.config.components >= {const.DOMAIN}
-
-
-async def test_only_a_beta_on_a_named_model_asks(
+async def test_nothing_is_asked_with_the_option_off(
     hass: HomeAssistant, coordinator: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert len(offers(hass)) == 1
 
-    run_version(monkeypatch, "2.16.0")
+    monkeypatch.undo()
     coordinator.repair_offers.update()
-    assert offers(hass) == []
 
-    run_version(monkeypatch, "2.16.0-beta.2")
-    coordinator.inverter_model = InverterModel.POWEROCEAN_PLUS
-    coordinator.repair_offers.update()
+    assert not coordinator.firmware_checks.enabled
     assert offers(hass) == []
 
 
@@ -150,20 +147,68 @@ async def test_an_unknown_firmware_is_not_asked(
     assert offers(hass) == []
 
 
+async def test_a_known_result_is_not_asked_for(
+    hass: HomeAssistant, coordinator: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    known = replace(RESERVE, results={MODEL: Result(True, FIRMWARE, 1)})
+    monkeypatch.setattr(feature_tests, "FEATURES", (known,))
+    coordinator.repair_offers.update()
+
+    assert offers(hass) == []
+
+
+async def test_the_control_methods_are_asked_for_once_per_firmware(
+    hass: HomeAssistant, coordinator: Any
+) -> None:
+    coordinator.control_test._reports = {}
+    coordinator.repair_offers.update()
+
+    assert coordinator.feature_tests.wanted.modes == ("methods", "battery_reserve")
+    assert len(offers(hass)) == 1
+
+
+async def test_one_that_needs_someone_there_comes_last_and_starts_at_once(
+    hass: HomeAssistant,
+    coordinator: Any,
+    start: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    switch = replace(RESERVE, name="Switch", mode=ControlTestMode.BATTERY_SWITCH)
+    monkeypatch.setattr(feature_tests, "FEATURES", (RESERVE, switch))
+    coordinator.repair_offers.update()
+    assert offers(hass, "watched_test_wanted") == []
+
+    leave_reports(coordinator, "passed", "passed")
+    assert offers(hass) == []
+    flow = await open_dialog(hass, "watched_test_wanted")
+    menu = await flow.async_step_init()
+    assert menu["description_placeholders"]["features"] == "- Switch"
+    start.assert_not_called()
+
+    start.side_effect = ServiceValidationError("held by another controller")
+    failed = await flow.async_step_fix()
+    assert (failed["type"], failed["reason"]) == ("abort", "cannot_fix")
+    start.side_effect = None
+    assert (await flow.async_step_fix())["type"] == "create_entry"
+    start.assert_called_with(modes=(ControlTestMode.BATTERY_SWITCH,))
+
+
 async def test_it_asks_until_a_test_of_this_firmware_shows_something(
     hass: HomeAssistant, coordinator: Any
 ) -> None:
-    finish(coordinator, "inconclusive", "skipped")
+    leave_reports(coordinator, "inconclusive", "skipped")
     assert len(offers(hass)) == 1
-    finish(coordinator, "passed", "failed", firmware="3.0.19.1")
+    leave_reports(coordinator, "passed", "failed", firmware="3.0.19.1")
     assert len(offers(hass)) == 1
 
-    finish(coordinator, "inconclusive", "failed")
+    leave_reports(coordinator, "inconclusive", "failed")
     assert offers(hass) == []
 
     coordinator.identity.firmware_version = "3.0.21.24"
     coordinator.repair_offers.update()
-    assert [issue.issue_id[-9:] for issue in offers(hass)] == ["3.0.21.24"]
+    assert [issue.issue_id.split("_", 4)[-1] for issue in offers(hass)] == [
+        "3.0.21.24_methods_battery_reserve"
+    ]
 
 
 @pytest.fixture
@@ -175,15 +220,15 @@ def start(coordinator: Any, monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 def told(hass: HomeAssistant) -> list[str]:
     shown = persistent_notification._async_get_or_create_notifications(hass)
-    return [str(n["title"]) for name, n in shown.items() if "_beta_test_" in name]
+    return [str(n["title"]) for name, n in shown.items() if "_feature_test_" in name]
 
 
 def poll(coordinator: Any, seconds: float = 0, **readings: Any) -> None:
     """Let time pass and a poll with these readings come in."""
-    if coordinator.beta_tests._steady_since is not None:
-        coordinator.beta_tests._steady_since -= seconds
+    if coordinator.feature_tests._steady_since is not None:
+        coordinator.feature_tests._steady_since -= seconds
     coordinator.data = {**coordinator.data, **readings}
-    coordinator.beta_tests.update()
+    coordinator.feature_tests.update()
     coordinator.repair_offers.update()
 
 
@@ -193,12 +238,12 @@ async def test_a_yes_waits_for_steady_conditions_and_starts_once(
     flow = await open_dialog(hass)
     menu = await flow.async_step_init({"issue_id": "any"})
     assert (menu["type"], menu["menu_options"]) == ("menu", ["fix", "ignore"])
-    assert coordinator.beta_tests.waiting is None
+    assert coordinator.feature_tests.waiting is None
 
     assert (await flow.async_step_fix())["type"] == "create_entry"
     poll(coordinator)
     assert offers(hass) == []
-    assert told(hass) == ["Beta test waits for the right moment"]
+    assert told(hass) == ["Control test waits for the right moment"]
 
     poll(coordinator, STEADY_S - 1)
     start.assert_not_called()
@@ -210,9 +255,9 @@ async def test_a_yes_waits_for_steady_conditions_and_starts_once(
 
     poll(coordinator, 2)
     start.assert_called_once_with(
-        modes=(ControlTestMode.BATTERY_RESERVE,), share_at=ASKED.url
+        modes=(ControlTestMode.BATTERY_RESERVE,), unattended=True
     )
-    assert told(hass) == ["Beta test is running"]
+    assert told(hass) == ["Control test is running"]
 
     # The run ended without a result: it takes another yes.
     poll(coordinator, STEADY_S + 1)
@@ -237,12 +282,12 @@ async def test_a_yes_waits_for_steady_conditions_and_starts_once(
 async def test_it_waits_while_nothing_would_show(
     coordinator: Any, start: Mock, reading: dict[str, Any]
 ) -> None:
-    coordinator.beta_tests.agree()
+    coordinator.feature_tests.agree()
     poll(coordinator, **reading)
     poll(coordinator, STEADY_S + 1)
 
     start.assert_not_called()
-    assert coordinator.beta_tests.waiting is ASKED
+    assert coordinator.feature_tests.waiting == ASKED
 
 
 async def test_a_selected_battery_mode_goes_first(
@@ -250,7 +295,7 @@ async def test_a_selected_battery_mode_goes_first(
 ) -> None:
     control = coordinator.control
     control._enabled, control._feature = True, ControlFeature.CHARGE_BATTERY
-    coordinator.beta_tests.agree()
+    coordinator.feature_tests.agree()
     poll(coordinator)
     poll(coordinator, STEADY_S + 1)
     start.assert_not_called()
@@ -265,22 +310,22 @@ async def test_it_keeps_waiting_when_the_test_cannot_start(
     coordinator: Any, start: Mock
 ) -> None:
     start.side_effect = ServiceValidationError("held by another controller")
-    coordinator.beta_tests.agree()
+    coordinator.feature_tests.agree()
     poll(coordinator)
     poll(coordinator, STEADY_S + 1)
 
     start.assert_called_once()
-    assert coordinator.beta_tests.waiting is ASKED
+    assert coordinator.feature_tests.waiting == ASKED
 
 
 async def test_a_yes_survives_a_restart_but_not_a_week_or_an_update(
     hass: HomeAssistant, coordinator: Any
 ) -> None:
-    coordinator.beta_tests.agree()
-    saved = coordinator._persisted_state()["beta_test"]
-    restarted = BetaTests(coordinator)
+    coordinator.feature_tests.agree()
+    saved = coordinator._persisted_state()["feature_test"]
+    restarted = FeatureTests(coordinator)
     restarted.load_state(json.loads(json.dumps(saved)))
-    assert restarted.waiting is ASKED
+    assert restarted.waiting == ASKED
     assert restarted.wanted is None
 
     old = (dt.utcnow() - WAIT).isoformat()
@@ -296,7 +341,7 @@ async def test_a_yes_survives_a_restart_but_not_a_week_or_an_update(
 async def test_cancelling_calls_off_a_test_that_waits(
     hass: HomeAssistant, coordinator: Any, start: Mock
 ) -> None:
-    coordinator.beta_tests.agree()
+    coordinator.feature_tests.agree()
     await hass.services.async_call(const.DOMAIN, "cancel_control_test", blocking=True)
     poll(coordinator)
     poll(coordinator, STEADY_S + 1)
@@ -311,7 +356,7 @@ async def test_a_command_ends_the_run_and_goes_first(
 ) -> None:
     """With nothing replaced: the run hands back and the command reaches the wire."""
     await coordinator.control.async_set_enabled(True)
-    coordinator.beta_tests.agree()
+    coordinator.feature_tests.agree()
     poll(coordinator)
     poll(coordinator, STEADY_S + 1)
     test = coordinator.control_test
@@ -339,11 +384,11 @@ async def test_a_command_ends_the_run_and_goes_first(
 async def test_an_error_never_fails_the_poll(
     coordinator: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
-    coordinator.beta_tests.agree()
+    coordinator.feature_tests.agree()
     coordinator.data["battery_soc"] = "broken"
-    coordinator.beta_tests.update()
+    coordinator.feature_tests.update()
 
-    assert "Could not follow the test this beta asks for" in caplog.text
+    assert "Could not follow the feature tests" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -360,42 +405,35 @@ async def test_the_grid_import_is_estimated_at_its_most(
 ) -> None:
     coordinator.limits[CONF_MAX_BATTERY_CHARGED_POWER] = 5000
     coordinator.data["inverter_rated_power"] = 12000
-    beta = coordinator.beta_tests
+    beta = coordinator.feature_tests
 
-    assert beta.grid_import_kwh(replace(ASKED, modes=(mode,))) == kwh
+    assert beta.grid_import_kwh(RequestedTests((mode,))) == kwh
     # Until the battery's size is known, by what the inverter can do.
     coordinator.limits[CONF_MAX_BATTERY_CHARGED_POWER] = 0
     assert beta.charge_power(ControlTestMode.BATTERY_RESERVE) == 12000
 
 
+@pytest.mark.parametrize("kind", (KIND, "watched_test_wanted"))
 async def test_every_language_uses_only_what_the_offer_fills_in(
-    hass: HomeAssistant, coordinator: Any
+    hass: HomeAssistant, coordinator: Any, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
-    menu = await (await open_dialog(hass)).async_step_init()
-    title = offers(hass)[0].translation_placeholders or {}
-    assert menu["description_placeholders"]["version"] == coordinator.beta_tests.version
+    if kind != KIND:
+        switch = replace(RESERVE, mode=ControlTestMode.BATTERY_SWITCH)
+        monkeypatch.setattr(feature_tests, "FEATURES", (switch,))
+        coordinator.repair_offers.update()
+    menu = await (await open_dialog(hass, kind)).async_step_init()
+    title = offers(hass, kind)[0].translation_placeholders or {}
 
     def used(text: str) -> set[str]:
         return {name for _, name, _, _ in Formatter().parse(text) if name}
 
     for path in sorted(Path(const.__file__).parent.glob("translations/*.json")):
-        issue = json.loads(path.read_text(encoding="utf-8"))["issues"][
-            "beta_test_wanted"
-        ]
+        issue = json.loads(path.read_text(encoding="utf-8"))["issues"][kind]
         step = issue["fix_flow"]["step"]["init"]
         assert used(issue["title"]) == set(title), path.name
         assert used(step["description"]) == set(menu["description_placeholders"]), (
             path.name
         )
         assert set(step["menu_options"]) == set(menu["menu_options"]), path.name
-
-
-def test_the_real_questions_have_their_own_key_and_a_link() -> None:
-    asked = beta_tests.BETA_TESTS
-
-    assert len({test.key for test in asked}) == len(asked)
-    for test in asked:
-        assert test.models
-        assert test.modes
-        assert UNATTENDED.issuperset(test.modes), "it runs with nobody there"
-        assert test.url.startswith(f"{const.BUG_REPORT_URL.rsplit('/issues', 1)[0]}/")
+        assert used(issue["fix_flow"]["abort"]["cannot_fix"]) == {"error"}
+        assert "ignored" in issue["fix_flow"]["abort"]

@@ -287,3 +287,29 @@ def test_a_saved_report_of_another_integration_version_is_pointed_out(
     assert "Control test of" not in older
     assert "Nothing unusual found" in older
     assert "Saved reports" not in summary("2.15.0", None)
+
+
+def test_a_control_test_shows_the_result_to_add(summarize: Any) -> None:
+    def reserve(verdict: str) -> dict[str, Any]:
+        checks = [
+            {"key": key, "verdict": verdict}
+            for key in ("reserve_charge", "reserve_floor")
+        ]
+        report = {
+            "mode": "battery_reserve",
+            "firmware_version": "3.0.22.23`@x",
+            "features": [],
+            "checks": checks,
+        }
+        return {"control_test": {"reports": {"battery_reserve": report}}}
+
+    new = summarize(_download(inverter_model="ocean_2", **reserve("failed")))
+    assert (
+        "- **Native Battery Reserve** does not work on the Ocean 2 Three Phase, "
+        "firmware `3.0.22.23x`. **New:** add `InverterModel.OCEAN_2_THREE_PHASE: "
+        'Result(False, "3.0.22.23x", <issue>)` to `native_reserve` in '
+        "`feature_results.py`."
+    ) in new
+
+    assert "Known, see #346." in summarize(_download(**reserve("passed")))
+    assert "Tested features" not in summarize(_download(**reserve("skipped")))

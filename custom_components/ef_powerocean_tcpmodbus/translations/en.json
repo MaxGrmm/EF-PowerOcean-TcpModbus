@@ -72,7 +72,7 @@
           "calc_solar_power": "Calculation of solar power",
           "calc_grid_energy": "Calculation of grid energy",
           "alert_verbosity": "Alert verbosity",
-          "firmware_checks": "Check after firmware updates",
+          "firmware_checks": "Help test features",
           "battery_reserve": "Battery Reserve",
           "battery_hold": "Battery Hold"
         },
@@ -85,7 +85,7 @@
           "calc_solar_power": "In some inverters, the modbus register delivers 0W of solar power. This switch allows the solar power to be calculated from the individual powers of the string.",
           "calc_grid_energy": "In some inverters, the grid import and export registers stay at 0 while Grid Power reads right. This switch calculates grid import and export from Grid Power instead. An estimate: it can differ from your meter by a few percent.",
           "alert_verbosity": "How much the integration raises in Settings → Repairs. Essential: only what you must act on, such as an inverter that stopped updating. Readings: also readings that cannot be trusted. Detailed: also the connection's health, such as frequent reconnects or late polls. Debug: also every warning and error the integration logs. Each alert can be ignored. Setting it back to Essential forgets the ignored alerts.",
-          "firmware_checks": "Reads all registers once in the background, and again after each firmware update of the inverter, and shows which registers were added or removed. Also offers the control test in Settings → Repairs for each firmware. The control test never starts by itself.",
+          "firmware_checks": "Some features are unknown on some models, and testing needs the real inverter. With this on, Settings → Repairs asks you for the control tests that are missing for your model, and once after each firmware update. No test runs without your yes. It also reads all registers once in the background for each new firmware, and shows which were added or removed. Off, nothing is scanned or asked.",
           "battery_reserve": "Native: the same setting as the backup reserve in the EcoFlow app. A change in either shows in both, and the inverter keeps it itself, charging from the grid when below it. Emulated: the integration keeps a reserve of its own, separate from the app's, while Modbus Control is on. Not every model and firmware supports native. Switching to native here takes over the app's value.",
           "battery_hold": "Emulated: a +1 W setpoint, under which the battery swings a few hundred watts with each load step. Native: the inverter's battery power switch keeps the battery at 0 W, also if Home Assistant goes down while holding. Only the PowerOcean Plus is shown to follow it for now, so Emulated is the default on all other models."
         },
@@ -201,33 +201,13 @@
         }
       }
     },
-    "control_test_due": {
-      "title": "Test the controls on firmware {firmware} of the inverter at {host}",
+    "feature_test_wanted": {
+      "title": "Your {model} can help test features ({host})",
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Run the control test",
-            "description": "The control test has not run on firmware {firmware} yet. It shows which control methods the inverter follows, and what a firmware update changed.\n\nFor about 10 minutes, the test charges and discharges the battery with up to {power} W, and Modbus Control pauses. The EcoFlow app is back in control at the end, or your Battery Mode if Modbus Control is on. The Control Test sensor shows the progress, and the **Cancel control test** action stops it.\n\nThe battery is at {soc}%. It needs room to charge and to discharge: near full, or near its reserve, part of the test is skipped.\n\nClose this dialog to run it later. Ignore it to skip it for this firmware. You can turn these offers off under the integration's [settings]({settings_page}): choose Configure and switch off Check after firmware updates.",
-            "menu_options": {
-              "fix": "Start the control test",
-              "ignore": "Ignore for this firmware"
-            }
-          }
-        },
-        "abort": {
-          "not_needed": "The control test already ran on this firmware, is running, or its option is off.",
-          "cannot_fix": "The control test did not start: {error}",
-          "ignored": "The control test is ignored for this firmware. To run it after all, choose Show ignored repairs from the ⋮ menu in Repairs."
-        }
-      }
-    },
-    "beta_test_wanted": {
-      "title": "Your {model} can help test this beta ({host})",
-      "fix_flow": {
-        "step": {
-          "init": {
-            "title": "Help test this beta",
-            "description": "Version {version} has a change that only a {model} can confirm. [See what it is about]({url}).\n\nSay yes, and the test **starts by itself** when the conditions are right. That can be today or in a few days, usually in the evening or at night. You don't have to be there.\n\n**What happens then:**\n\n- For about {minutes} minutes, the test charges the battery for a moment and lets it discharge again. Modbus Control pauses meanwhile, but a battery command from you or an automation ends the test and goes first.\n- It takes roughly up to {energy} kWh from the grid, at up to {power} kW. Most of it stays in your battery.\n- Your settings are put back at the end.\n\n**When it starts:** the battery is between {low} and {high}% (now {soc}%), the house uses more than the solar makes, and no battery mode other than Automatic is selected.\n\nA notification says when it is done and how to share the result. To call it off, run the **Cancel control test** action.",
+            "title": "Help test features",
+            "description": "Nobody has confirmed yet how your {model} behaves on firmware {firmware}. You can find out:\n\n{features}\n\nSay yes, and the test **starts by itself** when the conditions are right. That can be today or in a few days, usually in the evening or at night. You don't have to be there.\n\n**What happens then:**\n\n- For about {minutes} minutes, the test charges and discharges the battery. Modbus Control pauses meanwhile, but a battery command from you or an automation ends the test and goes first.\n- It takes roughly up to {energy} kWh from the grid, at up to {power} kW. Most of it stays in your battery.\n- Your settings are put back at the end.\n\n**When it starts:** the battery is between {low} and {high}% (now {soc}%), the house uses more than the solar makes, and no battery mode other than Automatic is selected.\n\nA notification says when it is done and how to share the result. To call it off, run the **Cancel control test** action. To stop these questions, turn off Help test features in the integration's [settings]({settings_page}).",
             "menu_options": {
               "fix": "Yes, start it by itself",
               "ignore": "No thanks"
@@ -235,8 +215,28 @@
           }
         },
         "abort": {
-          "not_needed": "This test is no longer needed, or a control test is running.",
+          "not_needed": "This test is no longer needed, a control test is running, or Help test features is off.",
           "cannot_fix": "The test was not planned: {error}",
+          "ignored": "You will not be asked for this test again on this firmware. To run it after all, choose Show ignored repairs from the ⋮ menu in Repairs."
+        }
+      }
+    },
+    "watched_test_wanted": {
+      "title": "Your {model} can help test features, with you there ({host})",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Help test features",
+            "description": "Nobody has confirmed yet how your {model} behaves on firmware {firmware}. You can find out:\n\n{features}\n\n**Be at home for this one, and watch the inverter.** The test **starts as soon as you say yes** and takes about {minutes} minutes. It charges and discharges the battery with up to {power} W, and Modbus Control pauses. If something goes wrong, it can leave the battery blocked; running the same test again clears that.\n\nThe battery is at {soc}%. It needs room to charge and to discharge: near full, or near its reserve, part of the test is skipped.\n\nClose this dialog to run it later. The Control Test sensor shows the progress, and the **Cancel control test** action stops it. A notification says when it is done and how to share the result. To stop these questions, turn off Help test features in the integration's [settings]({settings_page}).",
+            "menu_options": {
+              "fix": "Start the test now",
+              "ignore": "No thanks"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "This test is no longer needed, a control test is running, or Help test features is off.",
+          "cannot_fix": "The test did not start: {error}",
           "ignored": "You will not be asked for this test again on this firmware. To run it after all, choose Show ignored repairs from the ⋮ menu in Repairs."
         }
       }
@@ -907,7 +907,7 @@
     },
     "cancel_control_test": {
       "name": "Cancel control test",
-      "description": "Stops a running control test. The inverter is returned to the default method and handed back to the EcoFlow app. Also calls off a beta test that waits to start.",
+      "description": "Stops a running control test. The inverter is returned to the default method and handed back to the EcoFlow app. Also calls off a test that waits to start.",
       "fields": {
         "device_id": {
           "name": "Inverter",

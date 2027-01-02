@@ -1,0 +1,71 @@
+"""Write the README's table of which feature works on which model.
+
+The table goes between a `<!-- features -->` and a `<!-- featuresstop -->` line, and
+comes from powerocean/feature_results.py. Exits 1 when the file changed, as pre-commit
+fixers do.
+"""
+
+from __future__ import annotations
+
+import importlib
+import sys
+import types
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+INTEGRATION = next(ROOT.glob("custom_components/*/manifest.json")).parent
+START, END = "<!-- features -->", "<!-- featuresstop -->"
+ISSUES = "https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues"
+
+
+def _load() -> types.ModuleType:
+    """Import the results without Home Assistant, which the package needs."""
+    parent = types.ModuleType("tabled")
+    parent.__path__ = [str(INTEGRATION)]
+    sys.modules["tabled"] = parent
+    return importlib.import_module("tabled.powerocean.feature_results")
+
+
+def table() -> list[str]:
+    """Return the table as Prettier formats it, so the two never disagree."""
+    results = _load()
+
+    def cell(feature: object, model: object) -> str:
+        if (result := feature.results.get(model)) is None:
+            return "Unknown" if model in feature.models else "Assumed to work"
+        where = f" on {result.firmware}" if result.firmware else ""
+        text = f"{'Works' if result.works else 'Does not work'}{where}"
+        return f"[{text}]({ISSUES}/{result.issue})"
+
+    rows = [
+        ["Model", *(feature.name for feature in results.FEATURES)],
+        *(
+            [
+                model.traits.display_name,
+                *(cell(feature, model) for feature in results.FEATURES),
+            ]
+            for model in results.MODELS
+        ),
+    ]
+    widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
+    rows.insert(1, ["-" * width for width in widths])
+    return [
+        f"| {' | '.join(text.ljust(w) for text, w in zip(row, widths, strict=True))} |"
+        for row in rows
+    ]
+
+
+def main(path: Path) -> int:
+    original = path.read_text(encoding="utf-8")
+    before, _, rest = original.partition(START)
+    _, _, after = rest.partition(END)
+    updated = "\n".join([f"{before}{START}", "", *table(), "", f"{END}{after}"])
+    if updated == original:
+        return 0
+    path.write_text(updated, encoding="utf-8")
+    print(f"Updated the feature table in {path}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(ROOT / "README.md"))

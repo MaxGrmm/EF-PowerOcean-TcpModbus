@@ -1,16 +1,16 @@
-"""Asks the users of a beta for the control test that it needs from their model.
+"""Asks owners who turned on Help test features for the tests their model lacks.
 
-Each question is one entry in BETA_TESTS. While a beta runs on a model it names, a
-repairs issue asks for the test, once for each firmware. Once the user agrees, it waits
-for a moment when the test can show something, and starts by itself. Releases never ask.
-Remove the entry once the question is answered.
+What is missing follows from the results in powerocean/feature_results.py, less what a
+control test on this inverter already answered. A repairs issue asks for the tests that
+may run with nobody there. Once the user agrees, they wait for a moment when they can
+show something, and start by themselves. Another issue asks for the tests that someone
+must watch, which start at once.
 """
 
 from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.components import persistent_notification
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt
 
 from ..const import DOMAIN
@@ -26,7 +25,7 @@ from ..powerocean.const import CONF_MAX_BATTERY_CHARGED_POWER, CONF_MAX_GRID_POW
 from ..powerocean.control_test_checks import (
     MODE_MINUTES,
     RESERVE_S,
-    CheckVerdict,
+    RUN_ORDER,
     ControlTestMode,
 )
 from ..powerocean.control_test_core import (
@@ -35,9 +34,9 @@ from ..powerocean.control_test_core import (
     DEFAULT_TEST_POWER_W,
     RETURN_SETTLE_S,
     STATUS_BIT_WAIT_S,
-    Verdict,
 )
-from ..powerocean.models import ControlFeature, GridMode, InverterModel
+from ..powerocean.feature_results import FEATURES
+from ..powerocean.models import ControlFeature, GridMode
 
 if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator
@@ -60,59 +59,31 @@ MIN_DEFICIT_W: Final = 300.0
 STEADY_S: Final = 5 * 60.0
 # How long the user's yes counts. After that the issue asks again.
 WAIT: Final = timedelta(days=7)
-# Verdicts that leave the question open.
-NO_RESULT: Final = frozenset(
-    {
-        CheckVerdict.INCONCLUSIVE,
-        CheckVerdict.SKIPPED,
-        Verdict.UNREACHABLE,
-        Verdict.NOT_TESTED,
-    }
-)
 
 
 @dataclass(frozen=True)
-class BetaTest:
-    """A question that only a test on someone's inverter can answer."""
+class RequestedTests:
+    """Control tests that one yes covers."""
 
-    # Names it in the issue's id, so that ignoring one does not ignore the next.
-    key: str
-    models: frozenset[InverterModel]
     modes: tuple[ControlTestMode, ...]
-    # The pull request or issue that asks, and where the result goes.
-    url: str
 
     @property
     def minutes(self) -> int:
         return sum(MODE_MINUTES[mode] for mode in self.modes)
 
-
-BETA_TESTS: Final[tuple[BetaTest, ...]] = (
-    # Whether the inverter acts on a written reserve, as the PowerOcean Plus does
-    # from 3.0.22.23. Where it does, the model gets a from_firmware entry.
-    BetaTest(
-        "native_reserve",
-        frozenset(
-            {
-                InverterModel.POWEROCEAN_SINGLE_PHASE,
-                InverterModel.OCEAN_2_THREE_PHASE,
-                InverterModel.OCEAN_2_SINGLE_PHASE,
-                InverterModel.OCEAN_2_PLUS_SINGLE_PHASE,
-            }
-        ),
-        (ControlTestMode.BATTERY_RESERVE,),
-        "https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/pull/346",
-    ),
-)
+    @property
+    def names(self) -> str:
+        """Return what they test, as the README's table names it."""
+        return "\n".join(f"- {f.name}" for f in FEATURES if f.mode in self.modes)
 
 
-class BetaTests:
-    """Finds the test this inverter is asked for, and runs it once agreed to."""
+class FeatureTests:
+    """Finds the tests this inverter is asked for, and runs them once agreed to."""
 
     def __init__(self, coordinator: EcoflowCoordinator) -> None:
         self._coordinator = coordinator
-        # What the user agreed to, as saved: the test, the firmware and when.
-        self._agreed: dict[str, str] | None = None
+        # What the user agreed to, as saved: the modes, the firmware and when.
+        self._agreed: dict[str, Any] | None = None
         # Since when, on the loop's clock, the conditions have held.
         self._steady_since: float | None = None
         # Which notification is up: "waiting", "running" or none.
@@ -121,58 +92,62 @@ class BetaTests:
     # ── What is asked for ─────────────────────────────────────────────────────
 
     @property
-    def version(self) -> str:
-        """Return the version of the integration that runs."""
-        integration = async_get_loaded_integration(self._coordinator.hass, DOMAIN)
-        return str(integration.version)
+    def wanted(self) -> RequestedTests | None:
+        """Return the tests to ask for that run by themselves, if any."""
+        return None if self._busy else _tests(self._missing & UNATTENDED)
 
     @property
-    def wanted(self) -> BetaTest | None:
-        """Return the test to ask the user for, if any."""
-        if self._coordinator.control_test.running or self.waiting is not None:
-            return None
-        return self._open
+    def wanted_watched(self) -> RequestedTests | None:
+        """Return the tests to ask for that someone must watch, if any.
+
+        Only once no other test is asked for, so there is one question at a time.
+        """
+        missing = self._missing
+        return None if self._busy or missing & UNATTENDED else _tests(missing)
 
     @property
-    def waiting(self) -> BetaTest | None:
-        """Return the test the user agreed to, until it starts."""
-        agreed, test = self._agreed, self._open
+    def waiting(self) -> RequestedTests | None:
+        """Return the tests the user agreed to, until they start."""
+        agreed = self._agreed
         if (
             agreed is None
-            or test is None
-            or agreed["key"] != test.key
             or agreed["firmware"] != self._coordinator.identity.firmware_version
             or (at := dt.parse_datetime(agreed["at"])) is None
             or dt.utcnow() - at > WAIT
         ):
             return None
-        return test
+        # A release or a test run by hand can have answered some since.
+        return _tests(self._missing & UNATTENDED & set(agreed["modes"]))
 
     @property
-    def _open(self) -> BetaTest | None:
-        """Return the first test without an answer from this firmware, if any."""
-        coordinator = self._coordinator
-        if coordinator.identity.firmware_version is None or "-" not in self.version:
-            return None
-        return next(
-            (
-                test
-                for test in BETA_TESTS
-                if coordinator.inverter_model in test.models
-                and not all(self._answered(mode) for mode in test.modes)
-            ),
-            None,
-        )
+    def _busy(self) -> bool:
+        return self._coordinator.control_test.running or self.waiting is not None
 
-    def _answered(self, mode: ControlTestMode) -> bool:
-        """Return whether a finished test of this firmware showed anything."""
-        report = self._coordinator.control_test.reports.get(mode)
-        firmware = self._coordinator.identity.firmware_version
-        return (
-            report is not None
-            and report["firmware_version"] == firmware
-            and _shows_something(report)
-        )
+    @property
+    def _missing(self) -> frozenset[ControlTestMode]:
+        """Return the modes without an answer from this firmware.
+
+        None until the scan of a new firmware is done: a test would stop it.
+        """
+        coordinator = self._coordinator
+        firmware = coordinator.identity.firmware_version
+        if firmware is None or not coordinator.firmware_checks.settled:
+            return frozenset()
+        reports = {
+            mode: report
+            for mode, report in coordinator.control_test.reports.items()
+            if report["firmware_version"] == firmware
+        }
+        missing = {
+            feature.mode
+            for feature in FEATURES
+            if feature.wanted(coordinator.inverter_model, firmware)
+            and feature.judge(reports.get(feature.mode, {})) is None
+        }
+        # Once for each firmware on every model, to see what an update changed.
+        if ControlTestMode.METHODS not in reports:
+            missing.add(ControlTestMode.METHODS)
+        return frozenset(missing)
 
     # ── What it takes ─────────────────────────────────────────────────────────
 
@@ -195,11 +170,11 @@ class BetaTests:
         )
         return float(min(bound for bound in bounds if bound))
 
-    def grid_import_kwh(self, test: BetaTest) -> float:
-        """Return about how much a test imports at most, rounded up to 0.1 kWh."""
+    def grid_import_kwh(self, tests: RequestedTests) -> float:
+        """Return about how much these tests import at most, rounded up to 0.1 kWh."""
         house = float((self._coordinator.data or {}).get("house_power") or 0)
         joules = 0.0
-        for mode in test.modes:
+        for mode in tests.modes:
             if mode is ControlTestMode.METHODS:
                 each = STATUS_BIT_WAIT_S + CONTROL_SETTLE_S + RETURN_SETTLE_S
                 charging = float(each * sum(core.charges for core in CORE_TESTS))
@@ -236,19 +211,19 @@ class BetaTests:
 
     # ── Waiting and starting ──────────────────────────────────────────────────
 
-    def dump_state(self) -> dict[str, str] | None:
+    def dump_state(self) -> dict[str, Any] | None:
         return self._agreed
 
-    def load_state(self, stored: dict[str, str] | None) -> None:
+    def load_state(self, stored: dict[str, Any] | None) -> None:
         self._agreed = stored
 
     @callback
     def agree(self) -> None:
-        """Start the wanted test as soon as the conditions are right."""
-        if (test := self.wanted) is None:
+        """Start the wanted tests as soon as the conditions are right."""
+        if (tests := self.wanted) is None:
             return
         self._agreed = {
-            "key": test.key,
+            "modes": [str(mode) for mode in tests.modes],
             "firmware": str(self._coordinator.identity.firmware_version),
             "at": dt.utcnow().isoformat(),
         }
@@ -258,7 +233,7 @@ class BetaTests:
 
     @callback
     def withdraw(self) -> None:
-        """Call off a test that waits."""
+        """Call off tests that wait."""
         if self._agreed is None:
             return
         self._agreed = None
@@ -271,16 +246,16 @@ class BetaTests:
         try:
             self._update()
         except Exception:
-            _LOGGER.exception("Could not follow the test this beta asks for")
+            _LOGGER.exception("Could not follow the feature tests")
 
     def _update(self) -> None:
         coordinator = self._coordinator
         if coordinator.control_test.running:
             return
-        if (test := self.waiting) is None:
+        if (tests := self.waiting) is None:
             self._tell(None)
             return
-        self._tell("waiting", test)
+        self._tell("waiting", tests)
         now = coordinator.hass.loop.time()
         if not self._ready():
             self._steady_since = None
@@ -291,33 +266,33 @@ class BetaTests:
             return
         self._steady_since = None
         try:
-            coordinator.control_test.async_start(modes=test.modes, share_at=test.url)
+            coordinator.control_test.async_start(modes=tests.modes, unattended=True)
         except HomeAssistantError as err:
-            _LOGGER.debug("The test this beta asks for did not start yet: %s", err)
+            _LOGGER.debug("The feature tests did not start yet: %s", err)
             return
-        # One yes is one run: a test that shows nothing is asked for again.
+        # One yes is one run: tests that show nothing are asked for again.
         self._agreed = None
         coordinator.save_state_now()
-        self._tell("running", test)
+        self._tell("running", tests)
 
     @callback
     def stop(self) -> None:
         """Take down the notification, as the entry unloads."""
         self._tell(None)
 
-    def _tell(self, what: str | None, test: BetaTest | None = None) -> None:
+    def _tell(self, what: str | None, tests: RequestedTests | None = None) -> None:
         """Say that the test waits or runs, or take that down again."""
         if what == self._told:
             return
         self._told = what
         hass = self._coordinator.hass
-        name = f"{DOMAIN}_beta_test_{self._coordinator.config_entry.entry_id}"
-        if what is None or test is None:
+        name = f"{DOMAIN}_feature_test_{self._coordinator.config_entry.entry_id}"
+        if what is None or tests is None:
             persistent_notification.async_dismiss(hass, name)
             return
         low, high = self.soc_range
         if what == "waiting":
-            title = "Beta test waits for the right moment"
+            title = "Control test waits for the right moment"
             text = (
                 f"The test starts by itself once the battery is between {low:.0f} and "
                 f"{high:.0f}% and the house has used at least {MIN_DEFICIT_W:.0f} W "
@@ -327,9 +302,9 @@ class BetaTests:
                 "off, run the **Cancel control test** action."
             )
         else:
-            title = "Beta test is running"
+            title = "Control test is running"
             text = (
-                f"It takes about {test.minutes} minutes, and another notification says "
+                f"It takes about {tests.minutes} minutes. Another notification says "
                 "when it is done. To stop it, run the **Cancel control test** action."
             )
         persistent_notification.async_create(
@@ -337,10 +312,9 @@ class BetaTests:
         )
 
 
-def _shows_something(report: Mapping[str, Any]) -> bool:
-    """Return whether any check of a report got as far as a result."""
-    # The control methods are judged as features, the other modes as checks.
-    return any(
-        result["verdict"] not in NO_RESULT
-        for result in (*report["features"], *report["checks"])
+def _tests(modes: frozenset[ControlTestMode]) -> RequestedTests | None:
+    return (
+        RequestedTests(tuple(mode for mode in RUN_ORDER if mode in modes))
+        if modes
+        else None
     )

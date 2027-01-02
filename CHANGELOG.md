@@ -5,10 +5,12 @@
 ### Added
 
 - Releases are signed with a build attestation, so you can [check a downloaded zip](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#manual).
-- A beta can ask in Repairs for a control test that it needs from your model. If you agree, it starts by itself at the right moment.
+- The **Help test features** setting asks in Repairs for the control tests that are missing for your model. Most start by themselves at the right moment once you agree.
+- The README shows which special features have been tested on each model.
 
 ### Changed
 
+- **Help test features** replaces **Check after firmware updates** and keeps what you chose. Off by default.
 - A command sent with **Expire in** now continues after a restart of Home Assistant until its time is over. A mode selected without it still returns to Automatic.
 
 ### Fixed

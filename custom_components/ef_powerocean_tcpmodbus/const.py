@@ -46,6 +46,7 @@ CONF_CALC_GRID_ENERGY: Final = "calc_grid_energy"
 # How much the integration raises in repairs, beyond what the user must act on.
 CONF_ALERT_VERBOSITY: Final = "alert_verbosity"
 # Scan each new firmware, and offer the control test for it.
+# Help test features. The key is from when it only checked new firmware.
 CONF_FIRMWARE_CHECKS: Final = "firmware_checks"
 CONF_MODBUS_CONTROL: Final = "modbus_control"
 CONF_INVERTER_MODEL: Final = "inverter_model"
@@ -66,6 +67,8 @@ STATE_SAVE_DELAY_S: Final = 30
 # Where a user reports a held total they believe is wrong, with the bug form's
 # fields filled in from the device.
 BUG_REPORT_URL: Final = "https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/new"
+# Where the result of a control test goes.
+TEST_REPORT_URL: Final = f"{BUG_REPORT_URL}?template=control_test_report.yml"
 MODBUS_DISABLED_READ_THRESHOLD: Final = 3
 
 

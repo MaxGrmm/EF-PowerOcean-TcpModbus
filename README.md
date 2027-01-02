@@ -118,10 +118,10 @@ Before you add the inverter:
 | ---------------------------- | ------------ | ------------ |
 | EcoFlow PowerOcean Plus      | ✅ Confirmed | ✅ Confirmed |
 | EcoFlow PowerOcean 3-phase   | ✅ Confirmed | ✅ Confirmed |
-| EcoFlow PowerOcean 1-phase   | ✅ Confirmed | ✅ Confirmed |
+| EcoFlow PowerOcean 1-phase   | ✅ Confirmed | ❓ Untested  |
 | EcoFlow PowerOcean DC Fit    | ❓ Untested  | ❓ Untested  |
 | EcoFlow Ocean 2 3-phase      | ⚠️ Partial   | ✅ Confirmed |
-| EcoFlow Ocean 2 1-phase      | ⚠️ Partial   | ✅ Confirmed |
+| EcoFlow Ocean 2 1-phase      | ⚠️ Partial   | ⚠️ Partial   |
 | EcoFlow Ocean 2 Plus 1-phase | ✅ Confirmed | ✅ Confirmed |
 
 <details>
@@ -134,6 +134,26 @@ Some Ocean 2 users report:
 - Grid power doesn't match the EcoFlow app ([#254](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/254)).
 
 These values come from the inverter itself, so EcoFlow's Modbus support for the Ocean 2 looks incomplete. For grid energy, switch on **Calculation of grid energy** in the settings.
+
+</details>
+
+<details>
+<summary>Special features by model</summary>
+
+Some features depend on the model and its firmware, as an inverter can ignore them. This is what has been tested so far; features not listed here are assumed to work. Is yours unknown? Turn on [**Help test features**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md#help-test-features) in the settings.
+
+<!-- features -->
+
+| Model                     | Charge, discharge, import and export                                                         | Native Battery Reserve                                                              | Native Battery Hold                                                                         | One-way battery switches                                                                    | Newer control registers                                                                     |
+| ------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| PowerOcean Single Phase   | Unknown                                                                                      | Unknown                                                                             | Unknown                                                                                     | Unknown                                                                                     | Unknown                                                                                     |
+| PowerOcean Three Phase    | [Works](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/71)                        | [Works](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/50)               | [Does not work on 5.2.38.81](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/301) | Unknown                                                                                     | Unknown                                                                                     |
+| PowerOcean Plus           | [Works on 3.0.20.54](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/71)           | [Works on 3.0.22.23](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/346) | [Works on 3.0.21.24](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/264)         | [Does not work on 3.0.22.23](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/271) | [Does not work on 3.0.22.23](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/327) |
+| Ocean 2 Three Phase       | Assumed to work                                                                              | Unknown                                                                             | [Does not work on 1.0.4.70](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/295)  | Unknown                                                                                     | [Does not work on 1.0.4.70](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/327)  |
+| Ocean 2 Single Phase      | [Does not work on 6.50.99.65](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/132) | Unknown                                                                             | Unknown                                                                                     | Unknown                                                                                     | Unknown                                                                                     |
+| Ocean 2 Plus Single Phase | [Works on 1.0.3.37](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/144)           | Unknown                                                                             | Unknown                                                                                     | Unknown                                                                                     | [Does not work on 1.0.4.43](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/issues/327)  |
+
+<!-- featuresstop -->
 
 </details>
 
@@ -197,7 +217,7 @@ gh attestation verify ef_powerocean_tcpmodbus.zip -R MaxGrmm/EF-PowerOcean-TcpMo
 1. Go to **Settings → Devices & Services → EF-PowerOcean-TcpModbus**.
 2. Select **Configure**.
 
-Configure also has **Battery Reserve**, **Battery Hold**, **Alert verbosity** and [**Check after firmware updates**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md#checking-each-firmware-automatically). Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
+Configure also has **Battery Reserve**, **Battery Hold**, **Alert verbosity** and [**Help test features**](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/control-test.md#help-test-features). Use the **Correct energy totals** section only if the inverter reset a lifetime counter. See [Correcting a lifetime total](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/blob/main/docs/sensors.md#correcting-a-lifetime-total).
 
 #### Change the IP address
 

@@ -120,8 +120,8 @@ from .powerocean.telemetry import (
     is_modbus_disabled,
 )
 from .powerocean.util import parse_datetime
-from .tools.beta_tests import BetaTests
 from .tools.control_test import ControlTest
+from .tools.feature_tests import FeatureTests
 from .tools.firmware_checks import FirmwareChecks
 from .tools.history_export import HistoryExport
 from .tools.register_scan import RegisterScan
@@ -259,7 +259,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.control_test = ControlTest(self)
         self.register_scan = RegisterScan(self)
         self.firmware_checks = FirmwareChecks(self)
-        self.beta_tests = BetaTests(self)
+        self.feature_tests = FeatureTests(self)
         self.history_export = HistoryExport(self)
         # Context of the last expiry event, taken once by the Battery Mode select so its
         # change to automatic shows the expiry as the cause.
@@ -372,7 +372,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **self.control.dump_state(),
             **self._energy_processor.dump_state(),
             "grid_energy": self._grid_energy.dump_state(),
-            "beta_test": self.beta_tests.dump_state(),
+            "feature_test": self.feature_tests.dump_state(),
         }
 
     @callback
@@ -413,7 +413,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _load_stored_state(self, stored: dict[str, Any]) -> None:
         self.control.load_state(stored)
-        self.beta_tests.load_state(stored.get("beta_test"))
+        self.feature_tests.load_state(stored.get("feature_test"))
         # Which readings the model reports at all, so an outage or a dropped battery
         # that outlasts a restart is still caught.
         self.reading_checks.load_state(
@@ -1181,7 +1181,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else CoordinatorStatus.SUCCESS
             )
             self._schedule_save()
-            self.beta_tests.update()
+            self.feature_tests.update()
             self.repair_offers.update()
 
             return dict(result)
