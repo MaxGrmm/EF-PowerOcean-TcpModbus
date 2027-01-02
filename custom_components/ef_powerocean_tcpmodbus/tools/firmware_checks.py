@@ -65,7 +65,7 @@ class FirmwareChecks:
         # Oldest first, one per firmware.
         self._scans: list[Report] = []
         self._tests: list[Report] = []
-        # When the last control test looked at ended, so each is looked at once.
+        # When the last control test looked at ended; the offer waits for a newer one.
         self._test_seen: datetime | None = None
         self._scanning = False
         self._failures = 0
@@ -170,10 +170,11 @@ class FirmwareChecks:
     @callback
     def _keep_control_test(self, firmware: str) -> None:
         test = self._coordinator.control_test
-        if test.finished_at is None or test.finished_at == self._test_seen:
+        if test.running:
             return
         self._test_seen = test.finished_at
-        # Only finished ones, and still there after a later run of another mode.
+        # Only finished ones, and still there after a later run of another mode. Also
+        # one saved before a restart that cut off the rest of its run.
         report = test.reports.get(ControlTestMode.METHODS)
         if (
             report is None

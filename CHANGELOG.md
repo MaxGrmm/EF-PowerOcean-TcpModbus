@@ -18,6 +18,7 @@
 - Stopping Home Assistant during the **Battery power switch** control test no longer leaves the battery blocked. If the test could not finish its clean-up, the next start does, which takes about a minute.
 - Modbus control no longer pauses when the system clock is set back.
 - Removing the integration also deletes the saved choices of ignored alerts.
+- Repairs no longer offers the control test again when a restart cut off a later mode of the same run.
 
 ## [2.15.0] - 2026-12-29
 
