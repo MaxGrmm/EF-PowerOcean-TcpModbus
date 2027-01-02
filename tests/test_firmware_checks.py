@@ -481,6 +481,42 @@ async def test_a_run_of_several_modes_keeps_its_control_methods(
     assert entry.runtime_data.firmware_checks.tests is kept
 
 
+async def test_a_restart_during_a_later_mode_keeps_the_control_methods(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    """Stopping ends the run after the last poll, so nothing looked at it."""
+    entry = await set_up()
+    coordinator = entry.runtime_data
+    assert len(offers(hass)) == 1
+    listeners = coordinator.async_update_listeners
+    coordinator.async_update_listeners = Mock()
+    finish_test(entry, OLD)
+    finish_test(entry, OLD, mode="battery_switch", outcome="aborted")
+    await coordinator.control_test._store.async_save(coordinator.control_test.reports)
+    coordinator.async_update_listeners = listeners
+    assert coordinator.firmware_checks.tests == []
+
+    await reload(hass, entry)
+
+    assert offers(hass) == []
+    kept = entry.runtime_data.firmware_checks.tests
+    assert [test["firmware_version"] for test in kept] == [OLD]
+
+
+async def test_a_saved_test_of_another_firmware_leaves_the_offer(
+    hass: HomeAssistant, set_up: SetUp, device: Updatable
+) -> None:
+    entry = await set_up()
+    test = entry.runtime_data.control_test
+    finish_test(entry, OLD)
+    await test._store.async_save(test.reports)
+    device.update_to(NEW)
+
+    await reload(hass, entry)
+
+    assert len(offers(hass)) == 1
+
+
 async def test_saved_reports_it_cannot_read_never_stop_the_updates(
     hass: HomeAssistant, set_up: SetUp, hass_storage: dict[str, Any]
 ) -> None:
