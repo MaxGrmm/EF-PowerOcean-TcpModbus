@@ -352,6 +352,51 @@ class ControlTestOffer(ConfirmedOffer):
         self.coordinator.control_test.async_start()
 
 
+class BetaTestOffer(ConfirmedOffer):
+    """This beta needs a control test from the inverter's model: see beta_tests.py."""
+
+    kind = "beta_test_wanted"
+    ignorable = True
+
+    @property
+    def needed(self) -> bool:
+        return self.coordinator.beta_tests.wanted is not None
+
+    @property
+    def issue_id(self) -> str:
+        """Return an id per test and firmware, so ignoring it skips only this one."""
+        test = self.coordinator.beta_tests.wanted
+        firmware = self.coordinator.identity.firmware_version
+        return f"{super().issue_id}_{test.key if test else None}_{firmware}"
+
+    @property
+    def issue_placeholders(self) -> dict[str, str]:
+        model = self.coordinator.inverter_model.traits.display_name
+        return {**super().issue_placeholders, "model": model}
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        beta = self.coordinator.beta_tests
+        test = beta.wanted
+        assert test is not None
+        low, high = beta.soc_range
+        soc = (self.coordinator.data or {}).get("battery_soc")
+        return {
+            "version": beta.version,
+            "model": self.coordinator.inverter_model.traits.display_name,
+            "url": test.url,
+            "minutes": str(test.minutes),
+            "low": f"{low:.0f}",
+            "high": f"{high:.0f}",
+            "soc": "?" if soc is None else f"{soc:.0f}",
+        }
+
+    async def async_fix(self) -> None:
+        """Start the test, which goes on in the background."""
+        if (test := self.coordinator.beta_tests.wanted) is not None:
+            self.coordinator.beta_tests.start(test)
+
+
 OFFERS: Final[tuple[type[RepairOffer], ...]] = (
     ModbusDisabled,
     HeldTotalsOffer,
@@ -359,6 +404,7 @@ OFFERS: Final[tuple[type[RepairOffer], ...]] = (
     EmulatedHoldOffer,
     NativeReserveOffer,
     ControlTestOffer,
+    BetaTestOffer,
 )
 
 
@@ -385,11 +431,13 @@ class RepairOffers:
                 _LOGGER.exception("Could not update the %s issue", offer.kind)
 
     def _update(self, offer: RepairOffer) -> None:
-        needed = offer.needed
-        if needed == (offer.kind in self._raised):
+        raised = self._raised.get(offer.kind)
+        if (offer.issue_id if offer.needed else None) == raised:
             return
-        if not needed:
+        if raised is not None:
+            # Over, or now about something else, such as a newer firmware.
             self._delete(self._raised.pop(offer.kind))
+        if not offer.needed:
             return
         self._raised[offer.kind] = offer.issue_id
         offer.log_raised()

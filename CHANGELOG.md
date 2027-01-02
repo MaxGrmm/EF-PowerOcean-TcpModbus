@@ -5,6 +5,7 @@
 ### Added
 
 - Releases are signed with a build attestation, so you can [check a downloaded zip](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#manual).
+- A beta can ask in Repairs for a control test that it needs from your model.
 
 ### Changed
 

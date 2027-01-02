@@ -28,6 +28,7 @@ from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
 )
 
 KINDS = {
+    "beta_test_wanted",
     "battery_switch_ignored",
     "control_test_due",
     "energy_totals_held",
@@ -58,6 +59,7 @@ def _coordinator() -> Any:
         ),
         control=SimpleNamespace(battery_switch_ignored=False),
         firmware_checks=SimpleNamespace(control_test_due=False),
+        beta_tests=SimpleNamespace(wanted=None),
         identity=SimpleNamespace(firmware_version="3.0.22.23"),
         inverter_model=InverterModel.POWEROCEAN_PLUS,
         traits=InverterModel.POWEROCEAN_PLUS.traits,
@@ -76,6 +78,9 @@ def _start(coordinator: Any, kind: str, there: bool = True) -> None:
             coordinator.grid_energy.registers_not_counting = lambda _: there
         case "battery_switch_ignored":
             coordinator.control.battery_switch_ignored = there
+        case "beta_test_wanted":
+            test = SimpleNamespace(key="reserve") if there else None
+            coordinator.beta_tests.wanted = test
         case "control_test_due":
             coordinator.firmware_checks.control_test_due = there
         case "native_reserve_supported":
@@ -83,9 +88,12 @@ def _start(coordinator: Any, kind: str, there: bool = True) -> None:
 
 
 def _id(kind: str) -> str:
-    """The control test is offered per firmware, so its issue names one."""
-    firmware = "_3.0.22.23" if kind == "control_test_due" else ""
-    return f"{kind}_entry{firmware}"
+    """The tests are offered per firmware, so their issues name one."""
+    about = {
+        "control_test_due": "_3.0.22.23",
+        "beta_test_wanted": "_reserve_3.0.22.23",
+    }
+    return f"{kind}_entry{about.get(kind, '')}"
 
 
 def _ids(mock: Mock) -> list[str]:
@@ -159,6 +167,20 @@ def test_an_issue_is_raised_once_and_cleared_once(
 
     assert _ids(registry.deleted) == [_id(kind)]
     registry.created.assert_called_once()
+
+
+def test_an_offer_about_something_else_replaces_its_issue(
+    registry: SimpleNamespace,
+) -> None:
+    coordinator = _coordinator()
+    offers = RepairOffers(coordinator)
+    _start(coordinator, "beta_test_wanted")
+    offers.update()
+    coordinator.identity.firmware_version = "3.0.23.1"
+    offers.update()
+
+    assert _ids(registry.deleted) == [_id("beta_test_wanted")]
+    assert _ids(registry.created)[1:] == ["beta_test_wanted_entry_reserve_3.0.23.1"]
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))
@@ -236,6 +258,8 @@ def test_unloading_takes_down_every_issue_of_the_entry(
     issues.async_delete_all(cast(Any, None), coordinator.config_entry)
     RepairOffers(coordinator).delete_all()
 
-    assert {_id(kind) for kind in KINDS} <= set(_ids(registry.deleted))
+    # Its id names the test that is wanted, so without one there is nothing to delete.
+    kinds = KINDS - {"beta_test_wanted"}
+    assert {_id(kind) for kind in kinds} <= set(_ids(registry.deleted))
     assert "identity_mismatch_entry" in _ids(registry.deleted)
     assert {call.args[1] for call in registry.deleted.call_args_list} == {DOMAIN}

@@ -221,6 +221,26 @@
         }
       }
     },
+    "beta_test_wanted": {
+      "title": "Ihr {model} kann beim Testen dieser Beta helfen ({host})",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Beim Testen dieser Beta helfen",
+            "description": "Version {version} enthält eine Änderung, die nur ein {model} bestätigen kann. [Worum es geht]({url}).\n\nDer Test dauert etwa {minutes} Minuten. Er lädt die Batterie, auch aus dem Netz, und lässt sie entladen. Die Modbus-Steuerung pausiert solange, und am Ende werden Ihre Einstellungen wiederhergestellt. Bleiben Sie währenddessen in der Nähe des Wechselrichters. Die Aktion zum Abbrechen des Steuerungstests beendet ihn.\n\n**Bevor Sie starten:**\n\n- Die Batterie ist zwischen {low} und {high} %. Aktuell ist sie bei {soc} %.\n- Das Haus verbraucht mehr, als die Solaranlage liefert, zum Beispiel nach Sonnenuntergang.\n\nEine Benachrichtigung zeigt danach, wie Sie das Ergebnis teilen. Schließen Sie diesen Dialog, um den Test später zu starten.",
+            "menu_options": {
+              "fix": "Test starten",
+              "ignore": "Nein danke"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "Dieser Test wird nicht mehr benötigt, oder es läuft gerade ein Steuerungstest.",
+          "cannot_fix": "Der Test ist nicht gestartet: {error}",
+          "ignored": "Mit dieser Firmware werden Sie nicht erneut nach diesem Test gefragt. Um ihn doch zu starten, wählen Sie in den Reparaturen im Menü ⋮ die ignorierten Reparaturen anzeigen."
+        }
+      }
+    },
     "telemetry_stalled": {
       "title": "Der Wechselrichter unter {host} aktualisiert seine Messwerte nicht mehr",
       "description": "Der Wechselrichter antwortet noch, aber die meisten seiner Messwerte haben sich mindestens seit {since} nicht geändert. Stillstehende Messwerte werden als nicht verfügbar angezeigt, und die Modbus-Steuerung überlässt den Wechselrichter, falls aktiv, seiner eigenen Logik. Starten Sie den Wechselrichter gemäß der Bedienungsanleitung neu. Dieses Problem verschwindet, sobald sich die Messwerte wieder ändern. Wenn es immer wieder auftritt, melden Sie es mit den Diagnosedaten der Integration und der Firmware-Version des Wechselrichters."
@@ -1039,6 +1059,12 @@
     },
     "control_test_power_range": {
       "message": "Der Modus {mode} nimmt eine Testleistung von {low} bis {high} W. Es wurde nichts geschrieben."
+    },
+    "beta_test_soc": {
+      "message": "Die Batterie ist bei {soc} % und muss zwischen {low} und {high} % sein. Es wurde nichts geschrieben."
+    },
+    "beta_test_solar": {
+      "message": "Das Haus muss mindestens {deficit} W mehr verbrauchen, als die Solaranlage liefert. Es verbraucht {house} W, die Solaranlage liefert {solar} W. Versuchen Sie es nach Sonnenuntergang erneut. Es wurde nichts geschrieben."
     },
     "reconnect_failed": {
       "message": "Keine erneute Verbindung zum Wechselrichter. Der nächste Versuch folgt in 30 s."

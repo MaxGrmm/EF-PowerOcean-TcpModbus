@@ -221,6 +221,8 @@ class ControlTest:
         self._expected_end: datetime | None = None
         self._report: ControlTestReport | None = None
         self._report_path: str | None = None
+        # Where the run's report is asked for, None for a new issue.
+        self._share_at: str | None = None
         self._heartbeat: Heartbeat | None = None
         self._wrote = False
         self._loop_start = 0.0
@@ -321,10 +323,16 @@ class ControlTest:
         self,
         power: float | None = None,
         modes: Sequence[ControlTestMode] = (ControlTestMode.METHODS,),
+        *,
+        share_at: str | None = None,
     ) -> None:
-        """Start a run of these modes in the background, in RUN_ORDER."""
+        """Start a run of these modes in the background, in RUN_ORDER.
+
+        share_at is the pull request or issue that asks for the report.
+        """
         runs = [(mode, run_power(mode, power)) for mode in RUN_ORDER if mode in modes]
         self.check_preconditions()
+        self._share_at = share_at
         self._task = self._coordinator.hass.async_create_background_task(
             self._async_run(runs), name=f"{DOMAIN} control test"
         )
@@ -1540,11 +1548,16 @@ class ControlTest:
                 f"**Not put back:** {', '.join(left)}. Run the test again with "
                 f"the mode `{ControlTestMode.NEW_CONTROL}`, which clears them."
             )
+        where = (
+            f"a comment on [the request]({self._share_at})"
+            if self._share_at
+            else "a [Control test report](https://github.com/MaxGrmm/"
+            "EF-PowerOcean-TcpModbus/issues/new?template=control_test_report.yml) issue"
+        )
         lines.append(
             f"To share it, open the inverter's {device_page(self._coordinator)}, "
-            "choose **Download diagnostics** from its ⋮ menu, and attach the file to a "
-            "[Control test report](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus"
-            "/issues/new?template=control_test_report.yml) issue."
+            "choose **Download diagnostics** from its ⋮ menu, and attach the file to "
+            f"{where}."
         )
         persistent_notification.async_create(
             self._coordinator.hass,

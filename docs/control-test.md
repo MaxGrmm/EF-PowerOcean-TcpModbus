@@ -16,6 +16,7 @@ battery modes and guards, see [Battery Control](battery-control.md).
 
 - [Run the test](#run-the-test)
 - [Checking each firmware automatically](#checking-each-firmware-automatically)
+- [When a beta asks for a test](#when-a-beta-asks-for-a-test)
 - [Modes](#modes)
 
 <!-- tocstop -->
@@ -93,6 +94,20 @@ To run the test later, close the dialog. To skip it for this firmware, choose
 **Ignore for this firmware** in it.
 The scans and tests of the current and the previous firmware are kept across restarts,
 and are part of the diagnostics download.
+
+## When a beta asks for a test
+
+Some changes can only be confirmed on a model that the developers do not have. A beta
+can then ask you for a control test under Settings → Repairs. Releases never ask.
+
+1. Open the repair. It says what the test does, how long it takes and where to read more.
+2. Check that the battery is in the range it names, and that the house uses more than the
+   solar makes, such as after sunset. Otherwise the test does not start and says why.
+3. Select **Start the test**, and stay near the inverter while it runs.
+4. When the notification appears, attach the diagnostics download where it says.
+
+Select **No thanks** to skip it for this firmware. If the result leaves the question open,
+or after a firmware update, the repair shows again.
 
 ## Modes
 

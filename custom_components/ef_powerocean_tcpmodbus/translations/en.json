@@ -221,6 +221,26 @@
         }
       }
     },
+    "beta_test_wanted": {
+      "title": "Your {model} can help test this beta ({host})",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Help test this beta",
+            "description": "Version {version} has a change that only a {model} can confirm. [See what it is about]({url}).\n\nThe test takes about {minutes} minutes. It charges the battery, also from the grid, and lets it discharge. Modbus Control pauses meanwhile, and your settings are put back at the end. Stay near the inverter while it runs. The **Cancel control test** action stops it.\n\n**Before you start:**\n\n- The battery is between {low} and {high}%. It is at {soc}% now.\n- The house uses more than the solar makes, such as after sunset.\n\nA notification then says how to share the result. Close this dialog to run the test later.",
+            "menu_options": {
+              "fix": "Start the test",
+              "ignore": "No thanks"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "This test is no longer needed, or a control test is running.",
+          "cannot_fix": "The test did not start: {error}",
+          "ignored": "You will not be asked for this test again on this firmware. To run it after all, choose Show ignored repairs from the ⋮ menu in Repairs."
+        }
+      }
+    },
     "telemetry_stalled": {
       "title": "The inverter at {host} stopped updating its readings",
       "description": "The inverter still answers, but most of its readings haven't changed since at least {since}. Readings that stand still show as unavailable, and Modbus Control, if on, leaves the inverter to its own logic. Restart the inverter according to its manual. This issue goes away once the readings move again. If it keeps coming back, report it with the integration's diagnostics and the inverter's firmware version."
@@ -1031,6 +1051,12 @@
     },
     "control_test_power_range": {
       "message": "The {mode} mode takes a test power from {low} to {high} W. Nothing was written."
+    },
+    "beta_test_soc": {
+      "message": "The battery is at {soc}% and has to be between {low} and {high}%. Nothing was written."
+    },
+    "beta_test_solar": {
+      "message": "The house has to use at least {deficit} W more than the solar makes. It uses {house} W and the solar makes {solar} W. Try again after sunset. Nothing was written."
     },
     "reconnect_failed": {
       "message": "Could not reconnect to the inverter. The next try is in 30 s."

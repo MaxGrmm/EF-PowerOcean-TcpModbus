@@ -285,6 +285,10 @@ It takes 5 to 10 minutes. `--power` sets the test power (default 1500 W), `--ski
 
 The control methods can also be tested from Home Assistant with the `run_control_test` action, which is what users run after a firmware update (see [Control Test](docs/control-test.md)). Both run the tests in [control_test_core.py](custom_components/ef_powerocean_tcpmodbus/powerocean/control_test_core.py): the same plans, the same verdicts and the same JSON report. The action covers the control methods and the hand-back only; the write order, the app checks, the grid feed switch and the reserve probe stay in the script and show as `not_tested` in its reports. A verdict is one of `followed`, `not_followed`, `unreachable` (battery full or at its reserve), `inconclusive` (already at the target before the command), `skipped`, `write_refused` and `not_tested`.
 
+### Asking for a Test in a Beta
+
+When a change needs a control test from a model you do not have, add an entry to `BETA_TESTS` in [beta_tests.py](custom_components/ef_powerocean_tcpmodbus/tools/beta_tests.py) with the models, the test modes and the pull request or issue that the result goes to. Users of a beta on those models are then offered the test in Repairs, with the right modes selected. It starts only while the battery and the solar leave something to see. Remove the entry once the question is answered.
+
 ### Comparing Firmware
 
 [scripts/compare_reports.py](scripts/compare_reports.py) lists what changed between two control test reports, typically one per firmware version of the same model:
