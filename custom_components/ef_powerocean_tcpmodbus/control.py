@@ -56,11 +56,10 @@ from .powerocean.models import (
     ControlMode,
     ControlStatus,
     GridFeedMode,
-    HoldSupport,
     InverterModel,
     ModelTraits,
     ReserveSource,
-    ReserveSupport,
+    Support,
 )
 from .powerocean.plans import (
     CHARGE,
@@ -346,7 +345,7 @@ class ControlManager:
         self._save_state = save_state
         # Where the reserve is native, the inverter keeps it and _reserve mirrors
         # its register; otherwise the reserve guard keeps it.
-        self._reserve_native = traits.battery_reserve is ReserveSupport.NATIVE
+        self._reserve_native = traits.battery_reserve is Support.NATIVE
 
         self._enabled = enabled
         # One beating on another clock can be passed in, as for a simulation.
@@ -359,7 +358,7 @@ class ControlManager:
             self._heartbeat,
             registers_by_key=registers_by_key,
             inverter_model=inverter_model,
-            native_hold=traits.battery_hold is HoldSupport.NATIVE,
+            native_hold=traits.battery_hold is Support.NATIVE,
             is_enabled=lambda: self._enabled,
             require_authority=self._async_require_control_authority,
         )

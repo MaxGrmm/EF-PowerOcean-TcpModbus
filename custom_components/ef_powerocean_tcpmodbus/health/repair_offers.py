@@ -28,7 +28,7 @@ from ..const import (
 )
 from ..powerocean.const import BATTERY_RESERVE_REGISTER_KEY
 from ..powerocean.control_test_core import DEFAULT_TEST_POWER_W
-from ..powerocean.models import HoldSupport
+from ..powerocean.models import Support
 from . import issues
 
 if TYPE_CHECKING:
@@ -211,7 +211,7 @@ class EmulatedHoldOffer(ConfirmedOffer):
     async def async_fix(self) -> None:
         """Hold the battery with a +1 W setpoint."""
         _LOGGER.warning("Using the emulated Battery Hold, as confirmed in repairs")
-        self._save_options(**{CONF_BATTERY_HOLD: HoldSupport.EMULATED.value})
+        self._save_options(**{CONF_BATTERY_HOLD: Support.EMULATED.value})
 
 
 class FirmwareOffer(ConfirmedOffer):

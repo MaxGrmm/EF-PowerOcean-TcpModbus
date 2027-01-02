@@ -289,9 +289,9 @@ The control methods can also be tested from Home Assistant with the `run_control
 
 An inverter can silently ignore some features, such as the native Battery Reserve. What tests showed is in the `results` of each model's traits, in [models.py](custom_components/ef_powerocean_tcpmodbus/powerocean/models.py). Owners who turned on **Help test features** are asked in Repairs for the tests that are missing for their model, in betas and releases alike. The README's table is made from the same results by pre-commit.
 
-- **A new result:** the comment that summarizes a shared diagnostics download shows the line to add to the model's `results`, with the number of the issue:
+- **A new result:** the comment that summarizes a shared diagnostics download shows the line to set in the model's `results`, with the number of the issue:
   - `Works(346, since="3.0.22.23")` for a feature that works from that firmware on. Without `since`, it works on any. Battery Reserve and Battery Hold are then native by default, or offered in Repairs from that firmware on.
-  - `Ignored(301, on="5.2.38.81")` for one that the inverter ignored or refused. Owners with newer firmware are asked to test it again.
+  - `Ignored(301, until="5.2.38.81")` for one that the inverter still ignored or refused on that firmware. Owners with newer firmware are asked to test it again.
 - **A new feature:** add it to `SpecialFeature` in `models.py`, and to `FEATURES` in [special_features.py](custom_components/ef_powerocean_tcpmodbus/powerocean/special_features.py) with the control test and the checks that prove it. All models start as unknown.
 - **A new model or firmware:** nothing to add. A model without results starts as unknown on every feature.
 

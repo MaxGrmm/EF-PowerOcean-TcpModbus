@@ -277,9 +277,7 @@ class Simulation:
     """A control manager wired to the fake inverter and stepped one poll at a time."""
 
     # How the manager holds the battery: the setpoint, or the battery power switch.
-    battery_hold: ClassVar[device_models.HoldSupport] = (
-        device_models.HoldSupport.EMULATED
-    )
+    battery_hold: ClassVar[device_models.Support] = device_models.Support.EMULATED
 
     def __init__(
         self,
@@ -401,7 +399,7 @@ class Simulation:
 class SwitchSimulation(Simulation):
     """A simulation of a model with the battery power switch."""
 
-    battery_hold = device_models.HoldSupport.NATIVE
+    battery_hold = device_models.Support.NATIVE
 
 
 def select(sim: Simulation, feature: device_models.ControlFeature) -> None:

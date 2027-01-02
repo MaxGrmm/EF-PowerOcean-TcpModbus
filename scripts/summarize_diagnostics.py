@@ -208,26 +208,30 @@ def feature_findings(data: Mapping[str, Any]) -> Iterator[str]:
     model = models.InverterModel(data["inverter_model"])
     reports = section(section(data, "control_test"), "reports")
     for report, feature in product(reports.values(), special_features.FEATURES):
+        firmware = str(report.get("firmware_version"))
+        # Compared and quoted below, so only a real version will do.
+        if not re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){1,5}", firmware):
+            continue
         if (works := feature.judge(report)) is None:
             continue
-        firmware = code(report.get("firmware_version"))
         known = model.traits.results.get(feature.key)
-        if isinstance(known, models.Works if works else models.Ignored) and known.issue:
+        if isinstance(
+            known, models.Works if works else models.Ignored
+        ) and known.covers(firmware):
             note = f"Known, see #{known.issue}."
         else:
-            version = firmware.strip("`")
             result = (
-                f'Works(<issue>, since="{version}")'
+                f'Works(<issue>, since="{firmware}")'
                 if works
-                else f'Ignored(<issue>, on="{version}")'
+                else f'Ignored(<issue>, until="{firmware}")'
             )
             note = (
-                f"**New:** add `SpecialFeature.{feature.key.name}: {result}` to the "
+                f"**New:** set `SpecialFeature.{feature.key.name}: {result}` in the "
                 f"`results` of `{model.name}` in `models.py`."
             )
         yield (
             f"**{feature.name}** {'works' if works else 'does not work'} on the "
-            f"{model.traits.display_name}, firmware {firmware}. {note}"
+            f"{model.traits.display_name}, firmware `{firmware}`. {note}"
         )
 
 

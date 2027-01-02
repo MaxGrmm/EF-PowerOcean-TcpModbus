@@ -48,13 +48,12 @@ def test_every_feature_is_proven_by_checks_its_test_makes() -> None:
     (
         (None, True),
         (Works(1), False),
-        (Works(None), False),
         # Older firmware than the first known to work: an update is the answer.
         (Works(1, since="3.0.11.1"), False),
         # Compared as numbers: as text, 9 would come after 10.
-        (Ignored(1, on="3.0.9.1"), True),
-        (Ignored(1, on="3.0.10.1"), False),
-        (Ignored(1, on="3.0.11.1"), False),
+        (Ignored(1, until="3.0.9.1"), True),
+        (Ignored(1, until="3.0.10.1"), False),
+        (Ignored(1, until="3.0.11.1"), False),
     ),
 )
 def test_only_what_would_tell_something_new_is_asked(

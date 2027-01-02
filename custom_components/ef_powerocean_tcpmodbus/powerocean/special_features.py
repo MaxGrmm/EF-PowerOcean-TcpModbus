@@ -23,7 +23,7 @@ from .control_test_checks import (
     target_check,
 )
 from .control_test_core import Verdict
-from .models import Ignored, InverterModel, SpecialFeature, firmware_number
+from .models import Ignored, InverterModel, SpecialFeature
 
 WORKED: Final = frozenset({CheckVerdict.PASSED, Verdict.FOLLOWED})
 DID_NOT: Final = frozenset(
@@ -58,7 +58,7 @@ class Feature:
             return False
         result = model.traits.results.get(self.key)
         if isinstance(result, Ignored):
-            return firmware_number(firmware) > firmware_number(result.on)
+            return not result.covers(firmware)
         return result is None
 
     def judge(self, report: Mapping[str, Any]) -> bool | None:

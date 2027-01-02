@@ -57,9 +57,8 @@ from .powerocean.const import (
     MAX_BATTERY_COUNT,
 )
 from .powerocean.models import (
-    HoldSupport,
     InverterModel,
-    ReserveSupport,
+    Support,
 )
 from .powerocean.registers import (
     DEVICE_INFO_BLOCK,
@@ -525,7 +524,7 @@ class EcoflowOptionsFlow(OptionsFlow):
                 CONF_BATTERY_RESERVE, default=traits.battery_reserve.value
             ): SelectSelector(
                 SelectSelectorConfig(
-                    options=[support.value for support in ReserveSupport],
+                    options=[support.value for support in Support],
                     translation_key=CONF_BATTERY_RESERVE,
                     mode=SelectSelectorMode.DROPDOWN,
                 )
@@ -534,7 +533,7 @@ class EcoflowOptionsFlow(OptionsFlow):
                 CONF_BATTERY_HOLD, default=traits.battery_hold.value
             ): SelectSelector(
                 SelectSelectorConfig(
-                    options=[support.value for support in HoldSupport],
+                    options=[support.value for support in Support],
                     translation_key=CONF_BATTERY_HOLD,
                     mode=SelectSelectorMode.DROPDOWN,
                 )

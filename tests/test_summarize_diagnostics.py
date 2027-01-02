@@ -289,27 +289,45 @@ def test_a_saved_report_of_another_integration_version_is_pointed_out(
     assert "Saved reports" not in summary("2.15.0", None)
 
 
-def test_a_control_test_shows_the_result_to_add(summarize: Any) -> None:
-    def reserve(verdict: str) -> dict[str, Any]:
+def test_a_control_test_shows_the_result_to_set(summarize: Any) -> None:
+    def summary(verdict: str, firmware: str, model: str = "powerocean_plus") -> str:
         checks = [
             {"key": key, "verdict": verdict}
             for key in ("reserve_charge", "reserve_floor")
         ]
         report = {
             "mode": "battery_reserve",
-            "firmware_version": "3.0.22.23`@x",
+            "firmware_version": firmware,
             "features": [],
             "checks": checks,
         }
-        return {"control_test": {"reports": {"battery_reserve": report}}}
+        reports = {"reports": {"battery_reserve": report}}
+        return str(summarize(_download(inverter_model=model, control_test=reports)))
 
-    new = summarize(_download(inverter_model="ocean_2", **reserve("failed")))
     assert (
         "- **Native Battery Reserve** does not work on the Ocean 2 Three Phase, "
-        "firmware `3.0.22.23x`. **New:** add `SpecialFeature.NATIVE_RESERVE: "
-        'Ignored(<issue>, on="3.0.22.23x")` to the `results` of '
+        "firmware `3.0.22.23`. **New:** set `SpecialFeature.NATIVE_RESERVE: "
+        'Ignored(<issue>, until="3.0.22.23")` in the `results` of '
         "`OCEAN_2_THREE_PHASE` in `models.py`."
-    ) in new
+    ) in summary("failed", "3.0.22.23", "ocean_2")
+    assert "Tested features" not in summary("failed", "3.0.22.23`@x")
+    # The result covers newer firmware too, but not older.
+    assert "Known, see #346." in summary("passed", "3.0.23.1")
+    assert 'since="3.0.21.24"' in summary("passed", "3.0.21.24")
+    assert "Tested features" not in summary("skipped", "3.0.22.23")
 
-    assert "Known, see #346." in summarize(_download(**reserve("passed")))
-    assert "Tested features" not in summarize(_download(**reserve("skipped")))
+
+def test_a_feature_still_ignored_on_newer_firmware_is_new(summarize: Any) -> None:
+    """Otherwise every owner of the newer firmware would be asked to test it again."""
+
+    def summary(firmware: str) -> str:
+        report = {
+            "mode": "battery_switch",
+            "firmware_version": firmware,
+            "checks": [{"key": "switch_3_charge", "verdict": "failed"}],
+        }
+        reports = {"reports": {"battery_switch": report}}
+        return str(summarize(_download(inverter_model="ocean_2", control_test=reports)))
+
+    assert "Known, see #295." in summary("1.0.4.70")
+    assert 'NATIVE_HOLD: Ignored(<issue>, until="1.0.5.1")' in summary("1.0.5.1")

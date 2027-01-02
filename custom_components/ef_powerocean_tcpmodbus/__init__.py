@@ -37,7 +37,7 @@ from .coordinator import (
 from .health import issues, outage, watchdog
 from .modbus import async_prepare
 from .models import AlertVerbosity
-from .powerocean.models import HoldSupport
+from .powerocean.models import Support
 from .powerocean.reading_checks import KEYS as READING_CHECK_KEYS
 from .services import async_setup_services
 from .tools.control_test import control_test_store
@@ -144,7 +144,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         options = {
             key: value
             for key, value in entry.options.items()
-            if not (key == CONF_BATTERY_HOLD and value == HoldSupport.NATIVE)
+            if not (key == CONF_BATTERY_HOLD and value == Support.NATIVE)
         }
         hass.config_entries.async_update_entry(
             entry, options=without_model_defaults(options), minor_version=3

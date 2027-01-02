@@ -34,10 +34,8 @@ def table() -> list[str]:
         result = model.traits.results.get(feature.key)
         if result is None:
             return "Unknown"
-        if result.issue is None:
-            return "Assumed to work"
-        if on := getattr(result, "on", None):
-            text = f"Does not work on {on}"
+        if until := getattr(result, "until", None):
+            text = f"Does not work on {until}"
         else:
             text = f"Works from {result.since}" if result.since else "Works"
         return f"[{text}]({ISSUES}/{result.issue})"
