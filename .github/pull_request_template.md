@@ -15,3 +15,5 @@ Closes #<!-- issue number -->
 - [ ] Tests added or updated for changed behavior
 - [ ] `Unreleased` in CHANGELOG.md is updated
 - [ ] README or docs/ updated (if new sensors, features or behavior changes)
+
+Tested on hardware: <!-- model and firmware, or "not tested" -->
