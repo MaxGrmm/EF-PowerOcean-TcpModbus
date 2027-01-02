@@ -244,3 +244,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await state_store(hass, entry.entry_id).async_remove()
     await firmware_store(hass, entry.entry_id).async_remove()
     await control_test_store(hass, entry.entry_id).async_remove()
+    await watchdog.alert_store(hass, entry.entry_id).async_remove()

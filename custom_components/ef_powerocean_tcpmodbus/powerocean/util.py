@@ -19,6 +19,17 @@ def parse_datetime(raw: Any) -> datetime | None:
         return None
 
 
+def seconds_since(then: datetime, now: datetime) -> float:
+    """Return how long ago *then* was, for the waits that timing control needs.
+
+    A time that lies ahead means the clock was set back since. How long ago it was is
+    then unknown, and counts as long ago: a heartbeat must not look fresh, nor a wait
+    last, for as long as the clock went back.
+    """
+    seconds = (now - then).total_seconds()
+    return seconds if seconds >= 0 else math.inf
+
+
 def portal_history_url(language: str) -> str:
     """Return EcoFlow's portal page with the energy totals in this language.
 

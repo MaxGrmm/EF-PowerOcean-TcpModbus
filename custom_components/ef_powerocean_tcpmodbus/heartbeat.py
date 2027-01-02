@@ -32,6 +32,7 @@ from .powerocean.const import (
     HEARTBEAT_VALUE,
     HEARTBEAT_WINDOW_S,
 )
+from .powerocean.util import seconds_since
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ class Heartbeat:
     def _age(self) -> float:
         if self._last_success is None:
             return inf
-        return (dt.now() - self._last_success).total_seconds()
+        return seconds_since(self._last_success, dt.now())
 
     async def _run(self) -> None:
         while True:
