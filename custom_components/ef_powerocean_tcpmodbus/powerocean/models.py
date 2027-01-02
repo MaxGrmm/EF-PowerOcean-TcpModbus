@@ -302,6 +302,7 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
             ProductId(2),
         ),
         guard_tracks_setpoints=False,
+        results={SpecialFeature.CONTROL_MODES: Works(221)},
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1772090325968/EcoFlow%20PowerOcean%20(Three-phase)_Datasheet_EN.pdf
     InverterModel.POWEROCEAN_THREE_PHASE: ModelTraits(
@@ -362,9 +363,7 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         max_register_gap=0,
         rejects_unimplemented=True,
         guard_tracks_setpoints=False,
-        results={
-            SpecialFeature.CONTROL_MODES: Ignored(132, until="6.50.99.65"),
-        },
+        results={SpecialFeature.CONTROL_MODES: Works(221)},
     ),
     # https://enterprise-service-eu-cdn.ecoflow.com/enterprise/documentation/1789469573432/EcoFlow%20OCEAN%202%20Plus%20Single-Phase_Datasheet_EN.pdf
     InverterModel.OCEAN_2_PLUS_SINGLE_PHASE: ModelTraits(
