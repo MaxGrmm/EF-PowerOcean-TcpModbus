@@ -120,7 +120,7 @@ Before you add the inverter:
 | EcoFlow PowerOcean 3-phase   | ✅ Confirmed | ✅ Confirmed |
 | EcoFlow PowerOcean 1-phase   | ✅ Confirmed | ✅ Confirmed |
 | EcoFlow PowerOcean DC Fit    | ❓ Untested  | ❓ Untested  |
-| EcoFlow Ocean 2 3-phase      | ⚠️ Partial   | ✅ Confirmed |
+| EcoFlow Ocean 2 3-phase      | ⚠️ Partial   | ❓ Untested  |
 | EcoFlow Ocean 2 1-phase      | ⚠️ Partial   | ✅ Confirmed |
 | EcoFlow Ocean 2 Plus 1-phase | ✅ Confirmed | ✅ Confirmed |
 
