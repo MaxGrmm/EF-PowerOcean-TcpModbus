@@ -5,40 +5,42 @@ from __future__ import annotations
 import pytest
 
 from custom_components.ef_powerocean_tcpmodbus.powerocean.models import (
-    HoldSupport,
+    OPTIONS,
+    Ignored,
     InverterModel,
     ModelTraits,
-    ReserveSupport,
+    Result,
+    SpecialFeature,
+    Support,
+    Works,
 )
 
 PLUS = InverterModel.POWEROCEAN_PLUS.traits
 OCEAN = InverterModel.OCEAN_2_THREE_PHASE.traits
 
 
-def test_the_overridable_traits_are_the_battery_reserve_and_hold() -> None:
-    assert [item.name for item in ModelTraits.options()] == [
-        "battery_reserve",
-        "battery_hold",
-    ]
+def test_the_options_are_the_battery_reserve_and_hold() -> None:
+    assert set(PLUS.option_values()) == set(OPTIONS)
+    assert set(OPTIONS) == {"battery_reserve", "battery_hold"}
 
 
 def test_without_a_choice_the_models_traits_apply() -> None:
     assert PLUS.with_options({}) == PLUS
-    assert OCEAN.with_options({}).battery_hold is HoldSupport.EMULATED
+    assert OCEAN.with_options({}).battery_hold is Support.EMULATED
 
 
 def test_a_choice_overrides_the_model() -> None:
     traits = OCEAN.with_options({"battery_hold": "native", "battery_reserve": "native"})
 
-    assert traits.battery_hold is HoldSupport.NATIVE
-    assert traits.battery_reserve is ReserveSupport.NATIVE
+    assert traits.battery_hold is Support.NATIVE
+    assert traits.battery_reserve is Support.NATIVE
     # Everything else stays the model's.
     assert traits.high_word_first is OCEAN.high_word_first
 
 
 def test_a_choice_that_is_no_value_of_the_trait_is_ignored() -> None:
     assert OCEAN.with_options({"battery_hold": "bogus"}).battery_hold is (
-        HoldSupport.EMULATED
+        Support.EMULATED
     )
 
 
@@ -74,33 +76,28 @@ def test_the_plus_keeps_a_written_reserve_from_a_firmware_on(
     firmware: str | None, supported: dict[str, str]
 ) -> None:
     assert PLUS.firmware_options(firmware) == supported
-    assert PLUS.battery_reserve is ReserveSupport.EMULATED
+    assert PLUS.battery_reserve is Support.EMULATED
 
 
-def test_a_later_firmware_rule_wins() -> None:
-    traits = ModelTraits(
-        "Test",
-        startup_voltage=90,
-        from_firmware={
-            "1.0.10.0": {"battery_reserve": ReserveSupport.EMULATED},
-            "1.0.9.0": {
-                "battery_reserve": ReserveSupport.NATIVE,
-                "battery_hold": HoldSupport.NATIVE,
-            },
-        },
-    )
+@pytest.mark.parametrize(
+    ("result", "default", "offered"),
+    (
+        (None, "emulated", {}),
+        (Ignored(1, until="1.0.9.0"), "emulated", {}),
+        (Works(1), "native", {}),
+        (Works(1, since="1.0.9.0"), "emulated", {"battery_hold": "native"}),
+        (Works(1, since="1.0.11.0"), "emulated", {}),
+    ),
+)
+def test_a_result_decides_the_option(
+    result: Result | None, default: str, offered: dict[str, str]
+) -> None:
+    results = {SpecialFeature.NATIVE_HOLD: result} if result else {}
+    traits = ModelTraits("Test", startup_voltage=90, results=results)
 
-    assert traits.firmware_options("1.0.9.5")["battery_reserve"] == "native"
-    assert traits.firmware_options("1.0.10.0") == {
-        "battery_reserve": "emulated",
-        "battery_hold": "native",
-    }
-
-
-@pytest.mark.parametrize("model", InverterModel)
-def test_every_firmware_rule_sets_valid_options(model: InverterModel) -> None:
-    for since, changes in model.traits.from_firmware.items():
-        options = model.traits.firmware_options(since)
-        chosen = model.traits.with_options(options)
-        for name, value in changes.items():
-            assert getattr(chosen, name) is value
+    assert traits.battery_hold == default
+    assert traits.battery_reserve == "emulated"
+    assert traits.firmware_options("1.0.10.0") == offered
+    # The user's choice goes first, both ways.
+    for choice in Support:
+        assert traits.with_options({"battery_hold": choice}).battery_hold is choice

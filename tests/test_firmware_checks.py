@@ -8,7 +8,6 @@ import struct
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import fields, replace
 from pathlib import Path
-from string import Formatter
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import parse_qs, urlsplit
@@ -17,7 +16,6 @@ import pytest
 from homeassistant.components import persistent_notification
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt
@@ -145,7 +143,7 @@ def offers(hass: HomeAssistant) -> list[ir.IssueEntry]:
     return [
         issue
         for (domain, name), issue in ir.async_get(hass).issues.items()
-        if domain == const.DOMAIN and name.startswith("control_test_due")
+        if domain == const.DOMAIN and name.startswith("feature_test_wanted")
     ]
 
 
@@ -208,7 +206,7 @@ async def test_turning_it_on_scans_at_once_and_quietly(
     assert scans(entry) == [OLD]
     assert not persistent_notification._async_get_or_create_notifications(hass)
     assert [issue.translation_placeholders for issue in offers(hass)] == [
-        {"host": HOST, "firmware": OLD}
+        {"host": HOST, "model": "PowerOcean Three Phase"}
     ]
 
 
@@ -454,6 +452,8 @@ async def test_a_finished_control_test_ends_the_offer_and_is_kept(
 
     assert offers(hass) == []
     assert notification(hass, entry) is None
+    test = entry.runtime_data.control_test
+    await test._store.async_save(test.reports)
     await reload(hass, entry)
     assert offers(hass) == []
 
@@ -603,7 +603,7 @@ async def test_a_test_after_an_update_shows_what_control_lost(
     device.update_to(NEW)
     await reload(hass, entry)
     assert [issue.issue_id for issue in offers(hass)] == [
-        f"control_test_due_{entry.entry_id}_{NEW}"
+        f"feature_test_wanted_{entry.entry_id}_{NEW}_methods"
     ]
 
     finish_test(entry, NEW, Verdict.NOT_FOLLOWED)
@@ -639,7 +639,7 @@ async def test_ignoring_the_offer_skips_only_this_firmware(
     device.update_to(NEW)
     await reload(hass, entry)
     shown = [issue for issue in offers(hass) if issue.dismissed_version is None]
-    assert [issue.issue_id.endswith(NEW) for issue in shown] == [True]
+    assert [issue.issue_id.endswith(f"{NEW}_methods") for issue in shown] == [True]
 
 
 async def test_turning_it_off_removes_even_an_ignored_offer(
@@ -663,23 +663,6 @@ async def _flow(hass: HomeAssistant) -> Any:
     return flow
 
 
-async def test_the_control_test_starts_only_once_confirmed(
-    hass: HomeAssistant, set_up: SetUp, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    entry = await set_up()
-    start = Mock()
-    monkeypatch.setattr(entry.runtime_data.control_test, "async_start", start)
-    flow = await _flow(hass)
-
-    menu = await flow.async_step_init({"issue_id": offers(hass)[0].issue_id})
-    assert (menu["type"], menu["menu_options"]) == ("menu", ["fix", "ignore"])
-    start.assert_not_called()
-
-    done = await flow.async_step_fix()
-    assert done["type"] == "create_entry"
-    start.assert_called_once_with()
-
-
 async def test_a_dialog_left_open_does_nothing_once_the_offer_is_gone(
     hass: HomeAssistant, set_up: SetUp
 ) -> None:
@@ -695,46 +678,10 @@ async def test_a_dialog_left_open_does_nothing_once_the_offer_is_gone(
         assert (result["type"], result["reason"]) == ("abort", "not_needed")
 
 
-async def test_a_control_test_that_cannot_start_says_why(
-    hass: HomeAssistant, set_up: SetUp, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    entry = await set_up()
-    start = Mock(side_effect=ServiceValidationError("held by another controller"))
-    monkeypatch.setattr(entry.runtime_data.control_test, "async_start", start)
-
-    result = await (await _flow(hass)).async_step_fix()
-
-    assert (result["type"], result["reason"]) == ("abort", "cannot_fix")
-    assert result["description_placeholders"] == {"error": "held by another controller"}
-    assert len(offers(hass)) == 1
-
-
-async def test_every_language_uses_only_what_the_offer_fills_in(
-    hass: HomeAssistant, set_up: SetUp
-) -> None:
-    await set_up()
-    menu = await (await _flow(hass)).async_step_init()
-    title = offers(hass)[0].translation_placeholders or {}
-
-    def used(text: str) -> set[str]:
-        return {name for _, name, _, _ in Formatter().parse(text) if name}
-
-    for path in sorted(Path(const.__file__).parent.glob("translations/*.json")):
-        issue = json.loads(path.read_text(encoding="utf-8"))["issues"][
-            "control_test_due"
-        ]
-        assert used(issue["title"]) == set(title), path.name
-        step = issue["fix_flow"]["step"]["init"]
-        assert used(step["description"]) == set(menu["description_placeholders"])
-        assert set(step["menu_options"]) == set(menu["menu_options"])
-        assert "ignored" in issue["fix_flow"]["abort"]
-        assert used(issue["fix_flow"]["abort"]["cannot_fix"]) == {"error"}
-
-
 async def test_the_offered_test_runs_and_ends_the_offer_for_good(
     hass: HomeAssistant, set_up: SetUp
 ) -> None:
-    """The real control test, from the dialog to the saved report."""
+    """The real control test, up to the saved report."""
     entry = await set_up()
     coordinator = entry.runtime_data
     test = coordinator.control_test
@@ -746,7 +693,7 @@ async def test_the_offered_test_runs_and_ends_the_offer_for_good(
         lambda event: raised.append((event.data["action"], event.data["issue_id"])),
     )
 
-    await (await _flow(hass)).async_step_fix()
+    test.async_start()
     async with asyncio.timeout(30):
         while test.running:
             await coordinator.async_refresh()
@@ -758,5 +705,5 @@ async def test_the_offered_test_runs_and_ends_the_offer_for_good(
     assert [t["firmware_version"] for t in coordinator.firmware_checks.tests] == [OLD]
     assert offers(hass) == []
     # Never raised again in between, not even for the poll right after the test.
-    offered = [action for action, issue in raised if "control_test_due" in issue]
+    offered = [action for action, issue in raised if "feature_test_wanted" in issue]
     assert offered == ["remove"]

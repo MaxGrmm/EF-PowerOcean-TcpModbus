@@ -201,6 +201,7 @@ class FakeCoordinator:
             end_test=Mock(),
             note_test_switch=Mock(),
             note_test_repair=Mock(),
+            note_test_reserve=Mock(),
         )
         self.data: dict[str, Any] | None = inverter.frame()
         self._listeners: list[Any] = []
@@ -570,6 +571,33 @@ async def test_no_command_or_battery_saver_reaches_the_inverter_during_a_test() 
 
     write = cast(AsyncMock, manager._sender._modbus_client.async_write)
     write.assert_not_awaited()
+
+
+async def test_a_command_goes_before_a_test_that_nobody_watches() -> None:
+    manager = control_manager()
+    await manager.async_set_enabled(True)
+    manager._heartbeat.async_ensure_fresh = AsyncMock(return_value=True)
+
+    async def cancel() -> None:
+        manager.end_test()
+
+    await manager.async_begin_test(cancel)
+    await manager.async_set_command(ControlFeature.AUTOMATIC)
+    assert manager.test_running
+
+    await manager.async_set_command(ControlFeature.CHARGE_BATTERY, power=1000)
+    assert not manager.test_running
+    assert manager.selected_feature is ControlFeature.CHARGE_BATTERY
+
+    await manager.async_begin_test(cancel)
+    await manager.async_select_feature(ControlFeature.HOLD_BATTERY)
+    assert not manager.test_running
+
+    await manager.async_set_enabled(False)
+    await manager.async_begin_test(cancel)
+    await manager.async_set_enabled(True)
+    assert not manager.test_running
+    await manager.async_stop()
 
 
 async def test_control_status_shows_the_test() -> None:

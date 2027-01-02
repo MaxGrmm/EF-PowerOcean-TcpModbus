@@ -26,6 +26,7 @@ import types
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from datetime import datetime, timedelta
+from itertools import product
 from pathlib import Path
 from typing import Any, Final
 
@@ -46,6 +47,7 @@ def _load(name: str) -> types.ModuleType:
 
 
 control_test_core = _load("control_test_core")
+special_features = _load("special_features")
 models = _load("models")
 reading_checks = _load("reading_checks")
 registers = _load("registers")
@@ -201,6 +203,38 @@ def firmware_findings(checks: Mapping[str, Any]) -> Iterator[str]:
                 )
 
 
+def feature_findings(data: Mapping[str, Any]) -> Iterator[str]:
+    """Yield what the control tests show about a feature, and the entry to add."""
+    model = models.InverterModel(data["inverter_model"])
+    reports = section(section(data, "control_test"), "reports")
+    for report, feature in product(reports.values(), special_features.FEATURES):
+        firmware = str(report.get("firmware_version"))
+        # Compared and quoted below, so only a real version will do.
+        if not re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){1,5}", firmware):
+            continue
+        if (works := feature.judge(report)) is None:
+            continue
+        known = model.traits.results.get(feature.key)
+        if isinstance(
+            known, models.Works if works else models.Ignored
+        ) and known.covers(firmware):
+            note = f"Known, see #{known.issue}."
+        else:
+            result = (
+                f'Works(<issue>, since="{firmware}")'
+                if works
+                else f'Ignored(<issue>, until="{firmware}")'
+            )
+            note = (
+                f"**New:** set `SpecialFeature.{feature.key.name}: {result}` in the "
+                f"`results` of `{model.name}` in `models.py`."
+            )
+        yield (
+            f"**{feature.name}** {'works' if works else 'does not work'} on the "
+            f"{model.traits.display_name}, firmware `{firmware}`. {note}"
+        )
+
+
 def _update(old: Mapping[str, Any], new: Mapping[str, Any]) -> str:
     versions = (code(report.get("firmware_version")) for report in (old, new))
     return f"Firmware {' to '.join(versions)}"
@@ -277,6 +311,7 @@ def summarize(download: Any, link: str | None = None) -> str | None:
     version = section(download, "integration_manifest").get("version")
     reports = list(older_reports(checks, version))
     setup = list(setup_findings(data, options, readings))
+    features = list(feature_findings(data)) if known else []
     facts = {
         "Integration": version,
         "Home Assistant": section(download, "home_assistant").get("version"),
@@ -298,6 +333,9 @@ def summarize(download: Any, link: str | None = None) -> str | None:
         *(f"| {name} | {code(value)} |" for name, value in facts.items()),
         "",
     ]
+    if features:
+        lines += ["**Tested features**", ""]
+        lines += [f"- {finding}" for finding in features] + [""]
     if inverter:
         lines += ["**What the inverter reported**", ""]
         lines += [f"- {finding}" for finding in inverter] + [""]

@@ -5,9 +5,12 @@
 ### Added
 
 - Releases are signed with a build attestation, so you can [check a downloaded zip](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#manual).
+- The **Help test features** setting asks in Repairs for the control tests that are missing for your model. Most start by themselves at the right moment once you agree.
+- The README shows which special features have been tested on each model.
 
 ### Changed
 
+- **Help test features** replaces **Check after firmware updates** and keeps what you chose. Off by default.
 - A command sent with **Expire in** now continues after a restart of Home Assistant until its time is over. A mode selected without it still returns to Automatic.
 
 ### Fixed
@@ -16,6 +19,7 @@
 - Two commands sent at the same moment no longer mix, which could leave the battery running without its power limit.
 - Stopping or restarting Home Assistant during a native Battery Hold releases the battery.
 - Stopping Home Assistant during the **Battery power switch** control test no longer leaves the battery blocked. If the test could not finish its clean-up, the next start does, which takes about a minute.
+- A crash during the **Battery reserve register** control test no longer leaves the backup reserve changed.
 - Modbus control no longer pauses when the system clock is set back.
 - Removing the integration also deletes the saved choices of ignored alerts.
 - Repairs no longer offers the control test again when a restart cut off a later mode of the same run.

@@ -1949,7 +1949,7 @@ def test_only_the_three_phase_keeps_its_own_reserve() -> None:
     native = [
         model
         for model in device_models.InverterModel
-        if model.traits.battery_reserve is device_models.ReserveSupport.NATIVE
+        if model.traits.battery_reserve is device_models.Support.NATIVE
     ]
     assert native == [device_models.InverterModel.POWEROCEAN_THREE_PHASE]
 
@@ -1959,7 +1959,7 @@ def test_only_the_plus_holds_the_battery_natively() -> None:
     native = [
         model
         for model in device_models.InverterModel
-        if model.traits.battery_hold is device_models.HoldSupport.NATIVE
+        if model.traits.battery_hold is device_models.Support.NATIVE
     ]
     assert native == [device_models.InverterModel.POWEROCEAN_PLUS]
 

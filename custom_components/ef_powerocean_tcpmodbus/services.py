@@ -158,7 +158,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         )
 
     async def async_cancel_control_test(call: ServiceCall) -> None:
-        await _coordinator_for(hass, call.data).control_test.async_cancel()
+        coordinator = _coordinator_for(hass, call.data)
+        coordinator.feature_tests.withdraw()
+        await coordinator.control_test.async_cancel()
 
     hass.services.async_register(
         DOMAIN,

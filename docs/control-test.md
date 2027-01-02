@@ -6,8 +6,8 @@ EcoFlow firmware updates can change how the inverter follows Modbus control. The
 **Run control test** action checks this and writes a report that you can attach to an
 issue. Then a change in behaviour shows before it surprises an automation.
 
-To be offered the test for each new firmware, see
-[Checking each firmware automatically](#checking-each-firmware-automatically). For the
+To be asked for the tests that your model needs, see
+[Help test features](#help-test-features). For the
 battery modes and guards, see [Battery Control](battery-control.md).
 
 <!-- toc -->
@@ -15,7 +15,7 @@ battery modes and guards, see [Battery Control](battery-control.md).
 ## Contents
 
 - [Run the test](#run-the-test)
-- [Checking each firmware automatically](#checking-each-firmware-automatically)
+- [Help test features](#help-test-features)
 - [Modes](#modes)
 
 <!-- tocstop -->
@@ -75,24 +75,59 @@ may be refused for about a minute then. A check shows as
 **skipped** when the battery has no room, and as **inconclusive** when the house and
 the sun gave nothing to see. These are not failures.
 
-## Checking each firmware automatically
+<a id="checking-each-firmware-automatically"></a>
 
-Turn on **Check after firmware updates** in the integration's settings, before an update
-if you can. It is off by default. The integration then:
+## Help test features
 
-1. Scans the registers once in the background and saves the result. The scan only reads
-   and takes 1 to 2 minutes.
-2. Scans again about 30 minutes after it sees a new firmware, also if the inverter
-   updated while Home Assistant was down.
-3. Shows a notification if registers now answer or no longer answer, with a link to a
+Some features are unknown on some models, as the developers do not have every inverter.
+The README lists [what has been tested](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#supported-devices)
+on each. To help, turn on **Help test features** in the integration's settings. It is off
+by default, and nothing is scanned or asked while it is off.
+
+With it on, Settings → Repairs asks for the tests that are missing for your model, and for
+the control methods once for each firmware. It says what is tested, how long it takes and
+roughly how much it takes from the grid. No test runs without your yes.
+
+- **Most start by themselves**, and you don't have to be there.
+- **Some need you there**, as they can leave the battery blocked if something goes wrong.
+  They are asked for separately, after the others, and start as soon as you agree.
+
+When a notification says that a test is done, attach the diagnostics download where it
+says. Select **No thanks** to skip a test for this firmware. If the result leaves the
+question open, the repair asks again.
+
+<details>
+<summary>When a test starts by itself</summary>
+
+It starts once all of this is true for 5 minutes:
+
+- The battery is between 15 and 85 %, and at least 5 points above the backup reserve.
+- The house uses at least 300 W more than the solar makes.
+- Modbus Control is off, or **Battery Mode** is Automatic.
+
+It waits for up to 7 days, also across restarts, and runs once. **Cancel control test**
+calls it off. A battery mode that you or an automation select during the test ends it and
+goes first. If Home Assistant crashes during the test, its next start puts the backup
+reserve back.
+
+</details>
+
+<details>
+<summary>What happens after a firmware update</summary>
+
+1. The registers are scanned once when you turn the setting on, and again about 30 minutes
+   after the integration sees a new firmware, also if the inverter updated while Home
+   Assistant was down. The scan only reads and takes 1 to 2 minutes.
+2. A notification shows which registers now answer or no longer answer, with a link to a
    filled-in report. Without a change, there is no notification.
-4. Offers the control test under Settings → Repairs, once for each firmware. It never
-   starts by itself. Run it before an update too, so there is something to compare with.
+3. Repairs offers the control methods test for the new firmware, and again the tests of
+   features that your model ignored before. Run the test before an update too, so there is
+   something to compare with.
 
-To run the test later, close the dialog. To skip it for this firmware, choose
-**Ignore for this firmware** in it.
-The scans and tests of the current and the previous firmware are kept across restarts,
-and are part of the diagnostics download.
+The scans and tests of the current and the previous firmware are kept across restarts, and
+are part of the diagnostics download.
+
+</details>
 
 ## Modes
 

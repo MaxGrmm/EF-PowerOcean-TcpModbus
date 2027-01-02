@@ -56,11 +56,10 @@ from .powerocean.models import (
     ControlMode,
     ControlStatus,
     GridFeedMode,
-    HoldSupport,
     InverterModel,
     ModelTraits,
     ReserveSource,
-    ReserveSupport,
+    Support,
 )
 from .powerocean.plans import (
     CHARGE,
@@ -126,6 +125,12 @@ class CommandExpired(Protocol):
     """Announces that a command was not renewed and the mode is back to automatic."""
 
     def __call__(self, feature: ControlFeature) -> None: ...
+
+
+class CancelTest(Protocol):
+    """Ends the control test, which hands the inverter back first."""
+
+    async def __call__(self) -> None: ...
 
 
 class SaveState(Protocol):
@@ -340,7 +345,7 @@ class ControlManager:
         self._save_state = save_state
         # Where the reserve is native, the inverter keeps it and _reserve mirrors
         # its register; otherwise the reserve guard keeps it.
-        self._reserve_native = traits.battery_reserve is ReserveSupport.NATIVE
+        self._reserve_native = traits.battery_reserve is Support.NATIVE
 
         self._enabled = enabled
         # One beating on another clock can be passed in, as for a simulation.
@@ -353,7 +358,7 @@ class ControlManager:
             self._heartbeat,
             registers_by_key=registers_by_key,
             inverter_model=inverter_model,
-            native_hold=traits.battery_hold is HoldSupport.NATIVE,
+            native_hold=traits.battery_hold is Support.NATIVE,
             is_enabled=lambda: self._enabled,
             require_authority=self._async_require_control_authority,
         )
@@ -408,11 +413,16 @@ class ControlManager:
         self._inputs = ControlInputs()
         # While the control test drives the inverter itself, nothing here writes.
         self._test_running = False
+        # Ends a test that nobody watches, for a command to go first.
+        self._cancel_test: CancelTest | None = None
         # Whether the test may have set a battery power switch it has yet to lift.
         self._test_switch_set = False
         # Whether the test lifted a switch without a heartbeat and has yet to repair
         # the battery, which may not discharge until then.
         self._test_repair_needed = False
+        # The reserve (40536) the test wrote and the one to put back, while it may
+        # still be at the test's.
+        self._test_reserve: tuple[int, int] | None = None
         # Once stopped for good, nothing is sent any more, such as by a poll that was
         # still running.
         self._stopped_for_good = False
@@ -446,17 +456,20 @@ class ControlManager:
         """
         return self._heartbeat.in_control
 
-    async def async_begin_test(self) -> None:
+    async def async_begin_test(self, cancel: CancelTest | None = None) -> None:
         """Stand aside for the control test: refuse commands and write nothing.
 
         The heartbeat stops too, as the test beats on its own; it starts within the
         inverter's window, so control is not handed back in between. The selected
         mode, its power and its expiry stay as they are, to resume after the test.
+
+        With cancel, a command ends the test instead of being refused.
         """
         self._test_running = True
         async with self._lock:
             await self._sender.async_release_switch()
             await self._heartbeat.async_stop()
+        self._cancel_test = cancel
         self._on_update()
 
     def end_test(self) -> None:
@@ -466,6 +479,7 @@ class ControlManager:
         the selected mode again, as after a restart.
         """
         self._test_running = False
+        self._cancel_test = None
         if self._test_switch_set:
             self._test_switch_set = False
             self._lift_test_switch()
@@ -489,6 +503,20 @@ class ControlManager:
         """Remember that the battery needs the control test's repair, across a crash."""
         if needed != self._test_repair_needed:
             self._test_repair_needed = needed
+            self._save_state()
+
+    @property
+    def test_reserve(self) -> tuple[int, int] | None:
+        """Return the reserve a control test left behind, and the one before it."""
+        return self._test_reserve
+
+    def note_test_reserve(self, reserve: tuple[int, int] | None) -> None:
+        """Remember the reserve the control test writes, saved before it goes out.
+
+        It is a setting, so the inverter would keep it if Home Assistant crashed.
+        """
+        if reserve != self._test_reserve:
+            self._test_reserve = reserve
             self._save_state()
 
     def _lift_test_switch(self) -> None:
@@ -530,6 +558,12 @@ class ControlManager:
                 _LOGGER.exception("Could not release the battery power switch")
             await self._heartbeat.async_stop()
         self._on_update()
+
+    async def _async_go_before_test(self) -> None:
+        """End a test that nobody watches, so that it cannot lose a command."""
+        if self._cancel_test is not None:
+            _LOGGER.info("Stopping the control test for a battery command")
+            await self._cancel_test()
 
     def _require_no_test(self) -> None:
         if self._test_running:
@@ -796,6 +830,7 @@ class ControlManager:
                 self._test_switch_set or self._sender.release_with_heartbeat
             ),
             "test_repair_needed": self._test_repair_needed,
+            "test_reserve": self._test_reserve,
             "timed_command": (
                 {
                     "feature": str(self._feature),
@@ -842,6 +877,8 @@ class ControlManager:
         if stored.get("test_switch_set"):
             self._lift_test_switch()
         self._test_repair_needed = bool(stored.get("test_repair_needed"))
+        if reserve := stored.get("test_reserve"):
+            self._test_reserve = (int(reserve[0]), int(reserve[1]))
         self._grid_feed_restore = stored.get("grid_feed_restore") or None
         self._grid_feed_stopped = bool(stored.get("grid_feed_stopped"))
         # Inside a guard's band the next frame cannot tell whether it was on, so it
@@ -885,6 +922,8 @@ class ControlManager:
         the heartbeat is enough, and the inverter returns to its app settings once
         its 60 s window runs out.
         """
+        if enabled and not self._enabled:
+            await self._async_go_before_test()
         async with self._lock:
             if enabled == self._enabled:
                 return
@@ -954,6 +993,7 @@ class ControlManager:
     async def async_select_feature(self, feature: ControlFeature) -> None:
         """Select a control feature."""
         if feature is not ControlFeature.AUTOMATIC:
+            await self._async_go_before_test()
             self._require_modbus_control()
 
         self._feature = feature
@@ -976,6 +1016,7 @@ class ControlManager:
         again in time. Sending the same command again only moves that time.
         """
         if feature is not ControlFeature.AUTOMATIC:
+            await self._async_go_before_test()
             self._require_modbus_control()
 
         if power is not None:

@@ -37,7 +37,7 @@ from .coordinator import (
 from .health import issues, outage, watchdog
 from .modbus import async_prepare
 from .models import AlertVerbosity
-from .powerocean.models import HoldSupport
+from .powerocean.models import Support
 from .powerocean.reading_checks import KEYS as READING_CHECK_KEYS
 from .services import async_setup_services
 from .tools.control_test import control_test_store
@@ -144,7 +144,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         options = {
             key: value
             for key, value in entry.options.items()
-            if not (key == CONF_BATTERY_HOLD and value == HoldSupport.NATIVE)
+            if not (key == CONF_BATTERY_HOLD and value == Support.NATIVE)
         }
         hass.config_entries.async_update_entry(
             entry, options=without_model_defaults(options), minor_version=3
@@ -231,6 +231,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> 
 
     issues.async_delete_all(hass, entry)
     entry.runtime_data.repair_offers.delete_all()
+    entry.runtime_data.feature_tests.stop()
     # An outage outlives a reload, so its issue stays; async_setup drops it when
     # the entry is disabled.
     # Home Assistant also calls this once the entry is unloaded, but closes the

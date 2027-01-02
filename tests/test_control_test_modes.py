@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components import persistent_notification
@@ -20,6 +21,7 @@ from custom_components.ef_powerocean_tcpmodbus import const
 from custom_components.ef_powerocean_tcpmodbus.coordinator import EcoflowCoordinator
 from custom_components.ef_powerocean_tcpmodbus.heartbeat import Heartbeat
 from custom_components.ef_powerocean_tcpmodbus.modbus import (
+    ModbusError,
     ModbusReadRejected,
     ModbusRejected,
 )
@@ -416,6 +418,9 @@ async def test_the_reserve_checks_and_the_reserve_is_put_back(
 
     assert verdicts == {"reserve_charge": verdict, "reserve_floor": verdict}
     assert inverter.reserve == 20
+    # Noted before each write for after a crash, and cleared at the end.
+    noted = [call.args[0] for call in coordinator.control.note_test_reserve.mock_calls]
+    assert [note and note[1] for note in noted] == [20, 20, None]
 
 
 @pytest.mark.parametrize(
@@ -650,3 +655,32 @@ async def test_cancelling_between_two_modes_ends_the_run(
     assert test.state == "aborted"
     assert not test.running
     coordinator.control.end_test.assert_called_once()
+
+
+@pytest.mark.usefixtures("hass")
+@pytest.mark.parametrize(
+    ("refused", "error"),
+    (
+        ("async_read", ModbusError("lost")),
+        ("async_write", ModbusRejected("no", exception_code=2)),
+    ),
+)
+async def test_a_reserve_that_cannot_be_put_back_stays_noted(
+    coordinator: FakeCoordinator,
+    inverter: SwitchInverter,
+    refused: str,
+    error: Exception,
+) -> None:
+    inverter.reserve = 60
+    coordinator.control.test_reserve = (60, 20)
+    coordinator.control.test_repair_needed = False
+    inverter.async_read = AsyncMock(return_value=[60])
+    setattr(inverter, refused, AsyncMock(side_effect=error))
+    test = ControlTest(cast(EcoflowCoordinator, coordinator), timing=FAST)
+
+    test.async_start_repair()
+    assert test._task is not None
+    await test._task
+
+    coordinator.control.note_test_reserve.assert_not_called()
+    coordinator.control.async_begin_test.assert_not_called()

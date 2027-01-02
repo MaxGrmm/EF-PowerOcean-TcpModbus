@@ -52,6 +52,13 @@ Pre-commit runs Ruff checks and formatting, Prettier for Markdown, the contents 
 
 All checks should pass before requesting review.
 
+## How Changes Are Verified
+
+- **Every change:** the tests run in a real Home Assistant against a simulated inverter, on the oldest supported version and a recent one.
+- **Decoding:** recorded registers from real inverters are decoded and compared with the expected readings (see [Adding a Real Inverter](#adding-a-real-inverter)).
+- **Battery control:** simulated days with random solar, load, outages and settings check that the safety rules always hold.
+- **Writes to the inverter:** the tests can't prove these. They need a run on real hardware (see [Writable Registers and Battery Control](#writable-registers-and-battery-control)). The pull request names the model and firmware, or says that it is untested.
+
 ## Releases
 
 Keep unreleased user-facing changes under the `Unreleased` heading in [CHANGELOG.md](CHANGELOG.md). That is all a contributor has to do; the rest of this section is for maintainers.
@@ -61,6 +68,18 @@ When it is time to publish, run the `Prepare Release` workflow from the Actions 
 After that pull request is merged and `Validate` passes on `main`, the `Publish Release` workflow creates the matching `v<version>` tag and GitHub release. The release description starts with that version's changelog section, followed by GitHub's generated release notes. Versions containing a hyphen, such as `2.6.0-beta.7`, are published as prereleases. Both this and a manual run of `Publish Release` sign the zip with a [build attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). Betas made from a label have none, because it would name the commit on `main` instead of the pull request's.
 
 To test a pull request before release, add a `beta: patch`, `beta: minor` or `beta: major` label to it. The `Publish Release` workflow waits for `Validate` to pass on the PR head, bumps the manifest version accordingly, picks the next free `-beta.N` and publishes the PR head as a prerelease. The label is removed afterwards; add it again for another beta. Every issue under the PR's **Related Issue** heading gets a comment with the beta and how to install it, which a later beta updates. This works for pull requests from forks too, and only someone who can label pull requests can start it.
+
+### Beta Testing
+
+A change that writes to the inverter, or that affects a model the author does not own, is tested as a beta before its stable release:
+
+1. Comment on the pull request and tag the testers who signed up for that model in [this discussion](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus/discussions/376). Name one beta, one thing to run and one file to attach, usually the [control test](docs/control-test.md) and its report. A bot summarizes the attached file.
+2. Wait for one confirmation per affected model, for up to a week.
+3. If nobody answers for a model, release anyway and name the model as untested in the changelog entry.
+
+An urgent fix, such as for a release that leaves the battery in the wrong state, does not have to wait.
+
+Whether a model follows a control feature at all is asked for without a beta round. Owners with **Help test features** on get those tests in Repairs, see [Features That Depend on the Model](#features-that-depend-on-the-model).
 
 ## Architecture
 
@@ -279,11 +298,23 @@ uv run python scripts/control_feature_scan.py <inverter_ip>
 
 It takes 5 to 10 minutes. `--power` sets the test power (default 1500 W), `--skip-manual` leaves out the app checks, `--no-handback-wait` skips the final 80 s and `--json <path>` also writes the report as JSON. A method counts as followed once the measurement has stayed within the integration's tolerance for three samples in a row, so the verdicts match what the Control Status sensor would show.
 
-`--reserve-probe` runs a different path for one question: does writing the backup reserve (40536) do what setting it in the app does? Set in the app, a reserve above the SOC makes the inverter charge from the grid up to it, and one at the SOC stops it discharging. The probe tests both effects by writing the register under each control state: without a session, in a session on the default method, with the control word re-sent after the write, and under a battery hold. Before and after the register cases it asks you to set the reserve in the app, without and with a session, as the reference the register is judged against, and it ends by checking whether a value written in a session survives its end. Each case watches for two minutes and puts the reserve back. Run it while the battery is covering the house, as the floor cases are skipped otherwise; `--skip-manual` leaves out the app cases. A model whose register floor case passes can have its `battery_reserve` trait set to native, which makes the Battery Reserve write the inverter's own reserve.
+`--reserve-probe` runs a different path for one question: does writing the backup reserve (40536) do what setting it in the app does? Set in the app, a reserve above the SOC makes the inverter charge from the grid up to it, and one at the SOC stops it discharging. The probe tests both effects by writing the register under each control state: without a session, in a session on the default method, with the control word re-sent after the write, and under a battery hold. Before and after the register cases it asks you to set the reserve in the app, without and with a session, as the reference the register is judged against, and it ends by checking whether a value written in a session survives its end. Each case watches for two minutes and puts the reserve back. Run it while the battery is covering the house, as the floor cases are skipped otherwise; `--skip-manual` leaves out the app cases. A model whose register floor case passes can get a `Works` result for `NATIVE_RESERVE` in its traits, which makes the Battery Reserve write the inverter's own reserve.
 
 `--switch-probe` tests the battery power switch in bits 8-9 of 40534 against today's +1 W hold: each switch value on its own and against charge, discharge and grid draw commands, 40632 if the bits do nothing, a heartbeat lapse, a rewrite without the switch, changing from one switch to another, and lifting a block under a charge command. Steps run 5 minutes each and ask first (`--yes` skips that); `--steps` picks some. A step that discharges is skipped below 30 % SOC (`--discharge-from` lowers it; a few percent will do while the house draws more than the solar) and one that charges above 90 %; steps 8, 10-12 and 15 charge from the grid, so they run on a nearly empty battery too. Steps 13 and 16 test the switch on the inverter's own self-consumption: discharging into the house, and charging from the grid up to a backup reserve you raise in the app. It stops and restores on off-grid or a fault, and saves a log and JSON in `--out-dir`. About 90 minutes.
 
 The control methods can also be tested from Home Assistant with the `run_control_test` action, which is what users run after a firmware update (see [Control Test](docs/control-test.md)). Both run the tests in [control_test_core.py](custom_components/ef_powerocean_tcpmodbus/powerocean/control_test_core.py): the same plans, the same verdicts and the same JSON report. The action covers the control methods and the hand-back only; the write order, the app checks, the grid feed switch and the reserve probe stay in the script and show as `not_tested` in its reports. A verdict is one of `followed`, `not_followed`, `unreachable` (battery full or at its reserve), `inconclusive` (already at the target before the command), `skipped`, `write_refused` and `not_tested`.
+
+### Features That Depend on the Model
+
+An inverter can silently ignore some features, such as the native Battery Reserve. What tests showed is in the `results` of each model's traits, in [models.py](custom_components/ef_powerocean_tcpmodbus/powerocean/models.py). Owners who turned on **Help test features** are asked in Repairs for the tests that are missing for their model, in betas and releases alike. The README's table is made from the same results by pre-commit.
+
+- **A new result:** the comment that summarizes a shared diagnostics download shows the line to set in the model's `results`, with the number of the issue:
+  - `Works(346, since="3.0.22.23")` for a feature that works from that firmware on. Without `since`, it works on any. Battery Reserve and Battery Hold are then native by default, or offered in Repairs from that firmware on.
+  - `Ignored(301, until="5.2.38.81")` for one that the inverter still ignored or refused on that firmware. Owners with newer firmware are asked to test it again.
+- **A new feature:** add it to `SpecialFeature` in `models.py`, and to `FEATURES` in [special_features.py](custom_components/ef_powerocean_tcpmodbus/powerocean/special_features.py) with the control test and the checks that prove it. All models start as unknown.
+- **A new model or firmware:** nothing to add. A model without results starts as unknown on every feature.
+
+Leave out features that are safe to assume, as their users notice when they fail. Only the modes in `UNATTENDED`, in [feature_tests.py](custom_components/ef_powerocean_tcpmodbus/tools/feature_tests.py), start by themselves, as they leave nothing behind. The others ask the owner to be there.
 
 ### Comparing Firmware
 

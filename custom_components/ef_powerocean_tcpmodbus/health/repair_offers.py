@@ -28,11 +28,12 @@ from ..const import (
 )
 from ..powerocean.const import BATTERY_RESERVE_REGISTER_KEY
 from ..powerocean.control_test_core import DEFAULT_TEST_POWER_W
-from ..powerocean.models import HoldSupport
+from ..powerocean.models import Support
 from . import issues
 
 if TYPE_CHECKING:
     from ..coordinator import EcoflowCoordinator
+    from ..tools.feature_tests import RequestedTests
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -210,19 +211,19 @@ class EmulatedHoldOffer(ConfirmedOffer):
     async def async_fix(self) -> None:
         """Hold the battery with a +1 W setpoint."""
         _LOGGER.warning("Using the emulated Battery Hold, as confirmed in repairs")
-        self._save_options(**{CONF_BATTERY_HOLD: HoldSupport.EMULATED.value})
+        self._save_options(**{CONF_BATTERY_HOLD: Support.EMULATED.value})
 
 
 class FirmwareOffer(ConfirmedOffer):
     """The firmware supports an option that the entry does not use yet.
 
     Never changed by itself, as it can change what the inverter does. Ignoring the
-    issue keeps the option as it is. A subclass names the option of a trait that a
-    model has under from_firmware, and its texts say what the change means.
+    issue keeps the option as it is. A subclass names an option that a model supports
+    from a firmware on, and its texts say what the change means.
     """
 
     ignorable = True
-    # The option's key, which is the trait's OPTION.
+    # The option's key in OPTIONS.
     option: ClassVar[str]
 
     @property
@@ -314,15 +315,19 @@ class NativeReserveOffer(FirmwareOffer):
             await self.coordinator.async_write_app_reserve(self._battery_reserve)
 
 
-class ControlTestOffer(ConfirmedOffer):
-    """The inverter runs a firmware the control test has not run on."""
+class FeatureTestOffer(ConfirmedOffer):
+    """The inverter can answer a question with nobody there: see feature_tests.py."""
 
-    kind = "control_test_due"
+    kind = "feature_test_wanted"
     ignorable = True
 
     @property
+    def _tests(self) -> RequestedTests | None:
+        return self.coordinator.feature_tests.wanted
+
+    @property
     def needed(self) -> bool:
-        return self.coordinator.firmware_checks.control_test_due
+        return self._tests is not None
 
     @property
     def _firmware(self) -> str:
@@ -330,26 +335,64 @@ class ControlTestOffer(ConfirmedOffer):
 
     @property
     def issue_id(self) -> str:
-        """Return an id per firmware, so ignoring it skips only this one."""
-        return f"{super().issue_id}_{self._firmware}"
+        """Return an id per firmware and tests, so ignoring it skips only these."""
+        modes = self._tests.modes if self._tests else ()
+        return "_".join((super().issue_id, self._firmware, *modes))
 
     @property
     def issue_placeholders(self) -> dict[str, str]:
-        return {**super().issue_placeholders, "firmware": self._firmware}
+        model = self.coordinator.inverter_model.traits.display_name
+        return {**super().issue_placeholders, "model": model}
 
     @property
     def placeholders(self) -> dict[str, str]:
+        tests = self._tests
+        assert tests is not None
+        feature_tests = self.coordinator.feature_tests
+        low, high = feature_tests.soc_range
+        return {
+            **self._about(tests),
+            "energy": f"{feature_tests.grid_import_kwh(tests):.1f}",
+            "power": f"{max(map(feature_tests.charge_power, tests.modes)) / 1000:.1f}",
+            "low": f"{low:.0f}",
+            "high": f"{high:.0f}",
+        }
+
+    def _about(self, tests: RequestedTests) -> dict[str, str]:
+        """Return what every dialog about tests says."""
         soc = (self.coordinator.data or {}).get("battery_soc")
         return {
             **super().placeholders,
+            "model": self.coordinator.inverter_model.traits.display_name,
             "firmware": self._firmware,
+            "features": tests.names,
+            "minutes": str(tests.minutes),
             "soc": "?" if soc is None else f"{soc:.0f}",
-            "power": str(DEFAULT_TEST_POWER_W),
         }
 
     async def async_fix(self) -> None:
-        """Start the control test, which goes on in the background."""
-        self.coordinator.control_test.async_start()
+        """Let the tests start by themselves when the conditions are right."""
+        self.coordinator.feature_tests.agree()
+
+
+class WatchedTestOffer(FeatureTestOffer):
+    """The same for tests that someone must watch, so they start at once."""
+
+    kind = "watched_test_wanted"
+
+    @property
+    def _tests(self) -> RequestedTests | None:
+        return self.coordinator.feature_tests.wanted_watched
+
+    @property
+    def placeholders(self) -> dict[str, str]:
+        assert self._tests is not None
+        return {**self._about(self._tests), "power": str(DEFAULT_TEST_POWER_W)}
+
+    async def async_fix(self) -> None:
+        """Start the tests, which go on in the background."""
+        assert self._tests is not None
+        self.coordinator.control_test.async_start(modes=self._tests.modes)
 
 
 OFFERS: Final[tuple[type[RepairOffer], ...]] = (
@@ -358,7 +401,8 @@ OFFERS: Final[tuple[type[RepairOffer], ...]] = (
     GridEnergyOffer,
     EmulatedHoldOffer,
     NativeReserveOffer,
-    ControlTestOffer,
+    FeatureTestOffer,
+    WatchedTestOffer,
 )
 
 
@@ -385,11 +429,13 @@ class RepairOffers:
                 _LOGGER.exception("Could not update the %s issue", offer.kind)
 
     def _update(self, offer: RepairOffer) -> None:
-        needed = offer.needed
-        if needed == (offer.kind in self._raised):
+        raised = self._raised.get(offer.kind)
+        if (offer.issue_id if offer.needed else None) == raised:
             return
-        if not needed:
+        if raised is not None:
+            # Over, or now about something else, such as a newer firmware.
             self._delete(self._raised.pop(offer.kind))
+        if not offer.needed:
             return
         self._raised[offer.kind] = offer.issue_id
         offer.log_raised()
