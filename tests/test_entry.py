@@ -323,7 +323,7 @@ async def test_settings_are_saved_while_polls_keep_coming(
     # command was saved at once.
     assert await saved_limit_after_polling(80.0) == 80.0
     entry.runtime_data._schedule_save()
-    entry.runtime_data._save_state_now()
+    entry.runtime_data.save_state_now()
     await asyncio.sleep(0.05)
     assert await saved_limit_after_polling(70.0) == 70.0
 
@@ -1215,3 +1215,28 @@ async def test_the_next_start_repairs_the_battery_after_a_test_that_was_cut_off(
     # Kept for the next start if it did not get to its end.
     assert coordinator.control.test_repair_needed is cut_off_again
     assert not coordinator.control.test_running
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize(("found", "written"), ((60, [(40536, [20])]), (35, [])))
+async def test_the_next_start_puts_back_the_reserve_of_a_test_that_was_cut_off(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    inverter: FakeInverter,
+    found: int,
+    written: list[tuple[int, list[int]]],
+) -> None:
+    """Unless it was changed since, which the user or the app did."""
+    entry = await set_up()
+    entry.runtime_data.control.note_test_reserve((60, 20))
+    inverter.registers[40536] = found
+    inverter.writes.clear()
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    coordinator = entry.runtime_data
+    async with asyncio.timeout(10):
+        while coordinator.control_test.running:  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
+
+    assert [write for write in inverter.writes if write[0] == 40536] == written
+    assert coordinator.control.test_reserve is None

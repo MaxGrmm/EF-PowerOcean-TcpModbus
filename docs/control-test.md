@@ -100,14 +100,24 @@ and are part of the diagnostics download.
 Some changes can only be confirmed on a model that the developers do not have. A beta
 can then ask you for a control test under Settings → Repairs. Releases never ask.
 
-1. Open the repair. It says what the test does, how long it takes and where to read more.
-2. Check that the battery is in the range it names, and that the house uses more than the
-   solar makes, such as after sunset. Otherwise the test does not start and says why.
-3. Select **Start the test**, and stay near the inverter while it runs.
-4. When the notification appears, attach the diagnostics download where it says.
+1. Open the repair. It says what the test does, how long it takes and roughly how much it
+   takes from the grid.
+2. Select **Yes, start it by itself**. You don't have to be there.
+3. When a notification says that the test is done, attach the diagnostics download where
+   it says.
 
-Select **No thanks** to skip it for this firmware. If the result leaves the question open,
-or after a firmware update, the repair shows again.
+The test starts once all of this is true for 5 minutes:
+
+- The battery is between 15 and 85 %, and at least 5 points above the backup reserve.
+- The house uses at least 300 W more than the solar makes.
+- Modbus Control is off, or **Battery Mode** is Automatic.
+
+It waits for up to 7 days, also across restarts, and runs once. **Cancel control test**
+calls it off. Select **No thanks** to skip it for this firmware. If the result leaves the
+question open, or after a firmware update, the repair asks again.
+
+A battery mode that you or an automation select during the test ends it and goes first.
+If Home Assistant crashes during the test, its next start puts the backup reserve back.
 
 ## Modes
 

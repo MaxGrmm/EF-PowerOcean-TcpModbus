@@ -227,16 +227,16 @@
         "step": {
           "init": {
             "title": "Help test this beta",
-            "description": "Version {version} has a change that only a {model} can confirm. [See what it is about]({url}).\n\nThe test takes about {minutes} minutes. It charges the battery, also from the grid, and lets it discharge. Modbus Control pauses meanwhile, and your settings are put back at the end. Stay near the inverter while it runs. The **Cancel control test** action stops it.\n\n**Before you start:**\n\n- The battery is between {low} and {high}%. It is at {soc}% now.\n- The house uses more than the solar makes, such as after sunset.\n\nA notification then says how to share the result. Close this dialog to run the test later.",
+            "description": "Version {version} has a change that only a {model} can confirm. [See what it is about]({url}).\n\nSay yes, and the test **starts by itself** when the conditions are right. That can be today or in a few days, usually in the evening or at night. You don't have to be there.\n\n**What happens then:**\n\n- For about {minutes} minutes, the test charges the battery for a moment and lets it discharge again. Modbus Control pauses meanwhile, but a battery command from you or an automation ends the test and goes first.\n- It takes roughly up to {energy} kWh from the grid, at up to {power} kW. Most of it stays in your battery.\n- Your settings are put back at the end.\n\n**When it starts:** the battery is between {low} and {high}% (now {soc}%), the house uses more than the solar makes, and no battery mode other than Automatic is selected.\n\nA notification says when it is done and how to share the result. To call it off, run the **Cancel control test** action.",
             "menu_options": {
-              "fix": "Start the test",
+              "fix": "Yes, start it by itself",
               "ignore": "No thanks"
             }
           }
         },
         "abort": {
           "not_needed": "This test is no longer needed, or a control test is running.",
-          "cannot_fix": "The test did not start: {error}",
+          "cannot_fix": "The test was not planned: {error}",
           "ignored": "You will not be asked for this test again on this firmware. To run it after all, choose Show ignored repairs from the ⋮ menu in Repairs."
         }
       }
@@ -907,7 +907,7 @@
     },
     "cancel_control_test": {
       "name": "Cancel control test",
-      "description": "Stops a running control test. The inverter is returned to the default method and handed back to the EcoFlow app.",
+      "description": "Stops a running control test. The inverter is returned to the default method and handed back to the EcoFlow app. Also calls off a beta test that waits to start.",
       "fields": {
         "device_id": {
           "name": "Inverter",
@@ -1051,12 +1051,6 @@
     },
     "control_test_power_range": {
       "message": "The {mode} mode takes a test power from {low} to {high} W. Nothing was written."
-    },
-    "beta_test_soc": {
-      "message": "The battery is at {soc}% and has to be between {low} and {high}%. Nothing was written."
-    },
-    "beta_test_solar": {
-      "message": "The house has to use at least {deficit} W more than the solar makes. It uses {house} W and the solar makes {solar} W. Try again after sunset. Nothing was written."
     },
     "reconnect_failed": {
       "message": "Could not reconnect to the inverter. The next try is in 30 s."

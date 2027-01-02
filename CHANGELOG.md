@@ -5,7 +5,7 @@
 ### Added
 
 - Releases are signed with a build attestation, so you can [check a downloaded zip](https://github.com/MaxGrmm/EF-PowerOcean-TcpModbus#manual).
-- A beta can ask in Repairs for a control test that it needs from your model.
+- A beta can ask in Repairs for a control test that it needs from your model. If you agree, it starts by itself at the right moment.
 
 ### Changed
 
@@ -17,6 +17,7 @@
 - Two commands sent at the same moment no longer mix, which could leave the battery running without its power limit.
 - Stopping or restarting Home Assistant during a native Battery Hold releases the battery.
 - Stopping Home Assistant during the **Battery power switch** control test no longer leaves the battery blocked. If the test could not finish its clean-up, the next start does, which takes about a minute.
+- A crash during the **Battery reserve register** control test no longer leaves the backup reserve changed.
 - Modbus control no longer pauses when the system clock is set back.
 - Removing the integration also deletes the saved choices of ignored alerts.
 - Repairs no longer offers the control test again when a restart cut off a later mode of the same run.

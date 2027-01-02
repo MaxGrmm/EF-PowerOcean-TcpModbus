@@ -248,7 +248,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             on_refresh=self.async_refresh,
             write_setting=self._async_write_register,
             on_command_expired=self._command_expired,
-            save_state=self._save_state_now,
+            save_state=self.save_state_now,
             # A background task of the entry's: Home Assistant cancels it when the
             # entry unloads or its setup fails, and does not wait for it at startup.
             start_task=lambda coro, name: config_entry.async_create_background_task(
@@ -372,6 +372,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **self.control.dump_state(),
             **self._energy_processor.dump_state(),
             "grid_energy": self._grid_energy.dump_state(),
+            "beta_test": self.beta_tests.dump_state(),
         }
 
     @callback
@@ -394,7 +395,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._persisted_state()
 
     @callback
-    def _save_state_now(self) -> None:
+    def save_state_now(self) -> None:
         """Save a changed command at once, so that a crash cannot bring an old one back.
 
         It replaces the save that may be waiting, so it clears that one's mark too.
@@ -412,6 +413,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _load_stored_state(self, stored: dict[str, Any]) -> None:
         self.control.load_state(stored)
+        self.beta_tests.load_state(stored.get("beta_test"))
         # Which readings the model reports at all, so an outage or a dropped battery
         # that outlasts a restart is still caught.
         self.reading_checks.load_state(
@@ -1179,6 +1181,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else CoordinatorStatus.SUCCESS
             )
             self._schedule_save()
+            self.beta_tests.update()
             self.repair_offers.update()
 
             return dict(result)

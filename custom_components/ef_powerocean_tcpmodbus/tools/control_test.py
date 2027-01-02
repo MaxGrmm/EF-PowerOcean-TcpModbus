@@ -53,7 +53,12 @@ from ..const import (
     STORAGE_VERSION,
 )
 from ..heartbeat import Heartbeat
-from ..modbus import TRANSPORT_ERRORS, ModbusReadRejected, ModbusRejected
+from ..modbus import (
+    TRANSPORT_ERRORS,
+    ModbusError,
+    ModbusReadRejected,
+    ModbusRejected,
+)
 from ..powerocean import control_test_checks as checks
 from ..powerocean.const import (
     BATTERY_RESERVE_REGISTER_KEY,
@@ -349,12 +354,14 @@ class ControlTest:
 
     @callback
     def async_start_repair(self) -> None:
-        """Let the battery discharge again after a run that was cut off.
+        """Undo what a run that was cut off left on the inverter.
 
         Does nothing unless one was. Until it ends, control stands aside for it as for
         a run.
         """
-        if self._coordinator.control.test_repair_needed and not self.running:
+        control = self._coordinator.control
+        left = control.test_repair_needed or control.test_reserve is not None
+        if left and not self.running:
             self._task = self._coordinator.hass.async_create_background_task(
                 self._async_repair(), name=f"{DOMAIN} control test repair"
             )
@@ -362,6 +369,9 @@ class ControlTest:
     async def _async_repair(self) -> dict[str, Any]:
         control = self._coordinator.control
         self._loop_start = asyncio.get_running_loop().time()
+        await self._put_reserve_back()
+        if not control.test_repair_needed:
+            return {}
         await control.async_begin_test()
         _LOGGER.info("Repairing the battery after a control test that was cut off")
         try:
@@ -388,6 +398,29 @@ class ControlTest:
                 "Battery Mode to Hold battery for a minute and back to Automatic"
             )
         return {}
+
+    async def _put_reserve_back(self) -> None:
+        """Put back the reserve of a run that was cut off, unless changed since."""
+        control = self._coordinator.control
+        if control.test_reserve is None:
+            return
+        written, original = control.test_reserve
+        try:
+            words = await self._coordinator.modbus_client.async_read(RESERVE_ADDRESS, 1)
+        except ModbusError as err:
+            _LOGGER.debug("Could not read the reserve, still noted: %r", err)
+            return
+        if words[0] == written:
+            _LOGGER.info("Putting back the reserve after a control test was cut off")
+            if failure := await self._write(RESERVE_ADDRESS, [original], "reserve"):
+                _LOGGER.warning(
+                    "Could not put the battery reserve back to %s%% after a control "
+                    "test that was cut off (%s); trying again at the next start",
+                    original,
+                    failure,
+                )
+                return
+        control.note_test_reserve(None)
 
     async def async_cancel(self) -> None:
         """Stop a run; it hands control back before it ends."""
@@ -420,7 +453,10 @@ class ControlTest:
         # Held across the modes, so the selected battery mode does not resume between
         # them.
         took_over = coordinator.control.enabled
-        await coordinator.control.async_begin_test()
+        # One that a beta asked for started by itself, so the user's commands go first.
+        await coordinator.control.async_begin_test(
+            self.async_cancel if self._share_at else None
+        )
         # Polled for the run even with their entities disabled; the next poll
         # follows at once, and is the first one read below.
         release = coordinator.async_require(
@@ -720,10 +756,10 @@ class ControlTest:
                 await self._write_control_word(
                     compose_control_word(ControlMode.DEFAULT, saver)
                 )
-            if self._reserve_original is not None:
-                await self._write(
-                    RESERVE_ADDRESS, [self._reserve_original], "reserve back"
-                )
+            if self._reserve_original is not None and not await self._write(
+                RESERVE_ADDRESS, [self._reserve_original], "reserve back"
+            ):
+                self._coordinator.control.note_test_reserve(None)
         except Exception as err:
             _LOGGER.warning(
                 "Could not restore the inverter after the control test (%r); it "
@@ -1008,6 +1044,9 @@ class ControlTest:
                 continue
             before = checks.battery_did(await self._watch(self._timing.phase_s))
             await self._ensure_fresh()
+            self._coordinator.control.note_test_reserve(
+                (target, self._reserve_original)
+            )
             await self._write(RESERVE_ADDRESS, [target], f"reserve {target}%")
             after = checks.battery_did(await self._watch(self._timing.reserve_s))
             await self._write(RESERVE_ADDRESS, [self._reserve_original], "reserve back")

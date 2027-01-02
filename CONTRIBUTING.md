@@ -287,7 +287,7 @@ The control methods can also be tested from Home Assistant with the `run_control
 
 ### Asking for a Test in a Beta
 
-When a change needs a control test from a model you do not have, add an entry to `BETA_TESTS` in [beta_tests.py](custom_components/ef_powerocean_tcpmodbus/tools/beta_tests.py) with the models, the test modes and the pull request or issue that the result goes to. Users of a beta on those models are then offered the test in Repairs, with the right modes selected. It starts only while the battery and the solar leave something to see. Remove the entry once the question is answered.
+When a change needs a control test from a model you do not have, add an entry to `BETA_TESTS` in [beta_tests.py](custom_components/ef_powerocean_tcpmodbus/tools/beta_tests.py) with the models, the test modes and the pull request or issue that the result goes to. Users of a beta on those models are then asked in Repairs. Once they agree, the test starts by itself when the battery and the solar leave something to see. So only the modes in `UNATTENDED` are allowed, which leave nothing behind when nobody is there; ask for the others in the pull request. Remove the entry once the question is answered.
 
 ### Comparing Firmware
 

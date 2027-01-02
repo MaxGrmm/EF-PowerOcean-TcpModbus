@@ -386,15 +386,16 @@ class BetaTestOffer(ConfirmedOffer):
             "model": self.coordinator.inverter_model.traits.display_name,
             "url": test.url,
             "minutes": str(test.minutes),
+            "energy": f"{beta.grid_import_kwh(test):.1f}",
+            "power": f"{max(map(beta.charge_power, test.modes)) / 1000:.1f}",
             "low": f"{low:.0f}",
             "high": f"{high:.0f}",
             "soc": "?" if soc is None else f"{soc:.0f}",
         }
 
     async def async_fix(self) -> None:
-        """Start the test, which goes on in the background."""
-        if (test := self.coordinator.beta_tests.wanted) is not None:
-            self.coordinator.beta_tests.start(test)
+        """Let the test start by itself when the conditions are right."""
+        self.coordinator.beta_tests.agree()
 
 
 OFFERS: Final[tuple[type[RepairOffer], ...]] = (

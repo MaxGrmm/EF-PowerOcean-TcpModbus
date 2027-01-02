@@ -46,6 +46,7 @@ def inverter(hass: HomeAssistant) -> SimpleNamespace:
     history_export = SimpleNamespace(async_run=AsyncMock())
     entry.runtime_data = SimpleNamespace(
         control=control,
+        beta_tests=Mock(),
         control_test=control_test,
         register_scan=register_scan,
         history_export=history_export,
